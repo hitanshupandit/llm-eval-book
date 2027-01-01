@@ -1,0 +1,266 @@
+---
+title: "Day 5 — LLM judges: design and biases"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Build an LLM judge, choose between pointwise, pairwise and reference-guided designs, know its main biases and their fixes, score factuality claim by claim, and see what changes when a judge becomes a training target. **Sources.** [[S]](https://www.youtube.com/watch?v=8fNP4N46RRo) (28:18 to 59:38), [[C5]](https://www.youtube.com/watch?v=uQFLY8rQVYA) (29:54 to 48:41), [[C15]](https://www.youtube.com/watch?v=nlyxlKD5cvU) (6:11 to 12:31); for second viewpoints, [[CS224N]](https://www.youtube.com/watch?v=TO0CqzqiArM) (40:43 to 54:39), [[CS336]](https://www.youtube.com/watch?v=JpAxdTWQJxM) (38:26 to 43:04), [[S5]](https://www.youtube.com/watch?v=PmW_TMQ3l0I) and [[S6]](https://www.youtube.com/watch?v=k5Fh-UgTuCo). **Prerequisites.** Day 3 (reference-based metrics and the airline example), Day 4 (human raters and agreement).
+:::
+
+Days 3 and 4 left a gap. Code checks cannot score open-ended quality, and humans cannot score it at scale. An LLM judge fills the gap: a second model reads the output and applies a rubric ([C5 29:54](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1794s)). C5 claims that most real pipelines are model-graded. That is plausible for subjective criteria, but the video does not establish it ([C5 30:28](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1828s)). Either way, the judge is a measuring instrument, a cheap and biased proxy for an expensive label. Today covers how to build one, how it goes wrong, and what happens when a system is trained against it. Day 6 covers how to validate the judge and how to correct estimates for its errors.
+
+## 5.1 Setting up a judge
+
+The case for a judge rests on how LLMs are trained. They are pretrained on large corpora and then tuned towards human preferences, so they carry some approximation of what people would judge good ([S 28:18](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1698s)).
+
+**Definition 5.1 (LLM judge).** An LLM judge is a language model prompted to grade an output. Its inputs are the prompt that produced the response, the response, and the criteria to grade against, with an optional reference answer or extra context such as retrieved documents or a policy text ([S 28:53](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1733s)). Its outputs are a score, often binary pass/fail, and a rationale ([S 29:32](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1772s)).
+
+The rationale is something rule-based metrics never give: a reason we can read when a score looks wrong. The optional reference produces the reference-guided judge of Section 5.2.
+
+*Example (C5's essay grader).* C5 shows a complete judge prompt. A tutoring business wants to replace the experts who grade answers to civil-service (UPSC) essay questions with an LLM. It first needs to know whether the LLM grades as the experts do ([C5 31:01](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1861s), [C5 36:09](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2169s)). An expert writes a rubric with five dimensions for each question ([C5 37:17](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2237s)). The judge prompt then has six parts: the role, the question, the maximum marks, the rubric for that question, the candidate's answer, and grading rules with an output format ([C5 42:27](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2547s)). The rules tell the judge to decide for each dimension whether the answer addresses it, to ignore verbosity and keyword stuffing, and to output the dimensions covered, the marks and a justification. Three features are worth copying. The judge decides per criterion first and aggregates second, and it is told explicitly about the failure modes to avoid. Day 6 returns to this case to compare the judge's marks with the expert's.
+
+Two further choices concern the output.
+
+*Rationale before score.* Asking the judge to write its reasoning before the verdict improves results in practice ([S 31:20](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1880s)). The mechanism is the one behind chain-of-thought prompting (Wei et al. 2022). The score token is then conditioned on the analysis, instead of being produced first and rationalized afterwards ([S 31:57](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1917s)).
+
+*Structured outputs.* A prompt that asks for a rationale and then a score in JSON does not guarantee output we can parse, because decoding is sampling ([S 32:31](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1951s)).
+
+**Definition 5.2 (Constrained decoding).** Constrained decoding allows, at each step of generation, only the tokens that keep the output valid under a target grammar such as a JSON schema ([S 33:42](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2022s)).
+
+Major API providers expose constrained decoding as structured output. We declare a schema with, say, a `rationale` string field followed by a `score` field restricted to an enum, and the response is guaranteed to fit the schema ([S 34:17](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2057s), [S 34:56](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2096s)). The rationale field should come first in the schema, so that the reasoning is still generated before the score.
+
+The lecture stresses two benefits of a judge. No references or human labels are needed to start scoring, and the rationale makes each score interpretable ([S 35:33](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2133s)). The first benefit is also a trap. We still need human labels to know whether to trust the judge, and that is the subject of Day 6.
+
+*Example (a policy judge for the airline bot).* The airline customer-support bot of Day 3 needs a judge for policy correctness. An illustrative design:
+
+| Prompt part | Content |
+|---|---|
+| Role | You grade customer-support replies for factual agreement with airline policy. |
+| Criteria | PASS if every policy statement in the reply agrees with the policy excerpt. FAIL if any statement contradicts it or adds a condition it does not contain. Omissions alone are not a FAIL. Length, tone and formatting are irrelevant. |
+| Few-shot | One short PASS, one long FAIL (to counter length bias), one PASS that omits a detail. |
+| Inputs | User question; policy excerpt; bot reply. |
+| Output schema | `{"rationale": string, "verdict": "PASS" or "FAIL"}`, rationale first. |
+| Decoding | Low temperature; structured output. |
+
+> **In an interview.** "A judge takes the prompt, the response and explicit criteria, and returns a rationale followed by a score, enforced with a structured-output schema. I write the criteria as a decision for each dimension and tell the judge explicitly what to ignore, such as length."
+
+## 5.2 Pointwise, pairwise and reference-guided judging
+
+**Definition 5.3 (Pointwise judging).** A pointwise judge scores one response at a time, as pass/fail or on a scale such as 1 to 5 ([S 36:46](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2206s)).
+
+Pointwise scores are absolute numbers that we can track over time and set thresholds on, and the cost grows linearly in the number of outputs. The weakness is calibration. A score of 4 out of 5 drifts with the judge model and with the prompt.
+
+**Definition 5.4 (Pairwise judging).** A pairwise judge sees two responses to the same prompt and says which is better ([S 37:22](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2242s)).
+
+Relative judgments are usually easier than absolute ones. Pairwise judging is the natural design for comparing two versions of a system. It is also how synthetic preference labels are produced to train reward models in preference tuning ([S 37:22](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2242s)). Pairwise verdicts can be aggregated into ratings with a Bradley–Terry model (Bradley and Terry 1952), the logit model $P(i \succ j) = \Lambda(\theta_i - \theta_j)$, as public preference leaderboards do (Chiang et al. 2024). Day 8 treats those leaderboards. The design has three costs. The number of possible comparisons grows quadratically in the number of systems. There is no absolute level, so the outcome that both answers are wrong is invisible unless we allow it as a verdict. And position bias appears (Section 5.3).
+
+Two other Stanford lectures support the pairwise design. Lecture 5 of CME295 gives the cognitive argument: picking the better of two answers is far easier than scoring one on an absolute scale, which is why preference data is collected in pairs ([S5 7:21](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=441s)). Liang adds that an absolute score of 7 against one of 8 carries much less signal than a pairwise verdict. He also argues that open-ended judging becomes well defined only once a rubric or a checklist for each prompt scopes it, as WildBench does ([CS336 43:04](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2584s), [CS336 42:28](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2548s)).
+
+**Definition 5.5 (Reference-guided judging).** A reference-guided judge is given a reference answer, or the points a correct answer must contain, and is asked to compare the response with it.
+
+This is the judge version of C5's reference-based evaluation ([C5 48:41](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2921s)). C15's correctness metric is a worked case. The judge sees the question, the expected answer and the bot's answer, and it scores their factual agreement ([C15 12:31](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=751s)). The design combines an anchor for correctness with a judge's tolerance of paraphrase. It is the safest way to judge factual or mathematical answers, where an unaided judge may share the generator's mistake. The Stanford lecture frames the judge as reference-free and does not discuss this variant.
+
+| Variant | Inputs | Best for | Main risk |
+|---|---|---|---|
+| Pointwise, reference-free | prompt, response, rubric | Tone, safety, faithfulness to given context; online monitoring | Score drift, leniency |
+| Pointwise, reference-guided | + reference answer | Correctness against an answer key | Penalizing valid answers that differ from the reference; references go stale |
+| Pairwise | prompt, two responses, rubric | A/B comparison of versions; preference data | Position bias; no absolute level |
+
+*Remark (whole-answer judgment and counting).* C15 contrasts a judge with count-based metrics such as faithfulness, which split an answer into claims and compute a ratio. Some properties, such as a teaching style, exist only at the level of the whole answer, and checks on single claims make no sense for them ([C15 6:11](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=371s)). Correctness can also fail under claim counting. An analogy inside a correct answer is not in the reference, so a check at the level of claims would wrongly penalize it ([C15 8:29](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=509s)). The count-based metrics also use an LLM to judge each claim, however. The real split is between a judge whose verdicts on parts are aggregated by a formula and a judge that gives one score for the whole answer. Section 5.5 treats one of the first kind, factuality over atomic facts, and Day 6 one of the second, G-Eval.
+
+*Example.* We compare two prompts for the airline bot on the same 300 questions. Pointwise, we score both versions' replies PASS or FAIL and compare the pass rates with a paired test. Pairwise, we show both replies in both orders and record wins, losses, and ties that depend on the order. Pairwise judging is usually more sensitive to small differences. It cannot tell us that both versions fail 20% of the time.
+
+> **In an interview.** "Pointwise judging gives me absolute scores I can track. Pairwise judging is more sensitive when I compare two versions, but it needs position-swapping and says nothing about absolute quality. Reference-guided judging anchors correctness to an answer key and still tolerates paraphrase."
+
+## 5.3 Judge biases and their mitigations
+
+The lecture names three biases ([S 38:31](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2311s) to [S 43:52](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2632s)). All three were catalogued in the MT-Bench paper that popularized LLM-as-a-judge (Zheng et al. 2023).
+
+**Definition 5.6 (Position bias).** In pairwise judging, position bias is a preference for a response because of where it appears, often in first place ([S 38:31](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2311s)).
+
+The mitigation is to run both orders. If the verdict flips, we treat the pair as a tie or as unreliable. Otherwise we keep the consistent verdict, or average the two probabilities ([S 39:06](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2346s)). Wang et al. (2024) show how far a ranking can move from order alone and propose the same swap-and-combine logic. Swapping doubles the cost, but it is the standard default. Research methods that modify position embeddings are not available off the shelf ([S 39:42](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2382s)).
+
+**Definition 5.7 (Verbosity bias).** Verbosity or length bias is a judge's preference for longer, more detailed answers because they are long, not because they are better ([S 40:15](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2415s)).
+
+Verbosity bias is harder to remove. The lecture gives three mitigations. We can state in the criteria that length is not a merit, include few-shot examples in which the shorter answer wins, or score pointwise and apply a length penalty ([S 40:49](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2449s), [S 41:25](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2485s), [S 41:58](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2518s)). A more principled version regresses length out. We model the judge's preference as a function of quality and of the length difference, and then report the preference at zero length difference. That is the idea behind length-controlled win rates (Dubois et al. 2024). To an economist it is controlling for a confounder.
+
+The clearest evidence comes from AlpacaEval (Li et al. 2023), described in CS224N by one of its authors. The evaluated model and a fixed baseline each answer an instruction. The judge returns the probability that it prefers the evaluated model's answer, and the average of these probabilities is a win rate ([CS224N 51:18](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3078s)). Dubois's sensitivity test prompted one strong model to be more detailed. Its win rate rose from 50%, its unprompted score, to 64.3%. Prompting the same model to be concise dropped it to 22.9% ([CS224N 52:59](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3179s)). A benchmark should not reorder models because of a one-line style instruction. After length adjustment the verbose score sits close to the default ([CS224N 53:33](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3213s)). Dubois calls the adjustment a reweighting, but the published method is the regression described above. AlpacaEval has more than one version, so a quoted number should name its version.
+
+AlpacaEval was itself validated by the correlation of its system rankings with those of Chatbot Arena, which both lecturers put at about 0.98 ([CS224N 50:43](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3043s), [CS336 40:06](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2406s)). Check which version a quoted figure refers to. The validation is weaker than it looks. MMLU, which uses no judge, also correlates highly with Arena ([CS224N 52:25](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3145s)). The correlation was estimated on a given set of models and may fail for models stronger than the judge ([CS336 40:46](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2446s)). And it is circular if Arena is not the ground truth. Day 6 takes up the validation of judges against human labels.
+
+Liang tells the same story from outside: once the bias was known, models fine-tuned to answer at length climbed the leaderboard ([CS336 39:31](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2371s)). Humans share the bias. Crowdworkers paid by the piece worked fast and preferred the longer output about 70% of the time ([CS224N 40:43](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2443s), [CS224N 49:04](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2944s)). A judge tuned on human preferences inherits the bias from them.
+
+**Definition 5.8 (Self-preference bias).** Self-preference, or self-enhancement, bias is a judge's preference for outputs that it generated itself ([S 41:58](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2518s)).
+
+The intuition is that the model produced that text because it assigned the text high probability, so the text looks right to it ([S 43:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2591s)). Panickssery et al. (2024) find that models can recognize their own outputs and that this self-recognition is linked to self-preference. The mitigation is to use a judge that is a different model from the generator ([S 43:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2591s)). Independence is never complete, because frontier models are trained on overlapping data ([S 43:52](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2632s)). A judge from a different model can still prefer outputs that resemble its own style ([S 46:00](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2760s)). Common practice is a judge from another model family that is at least as strong, often a reasoning model ([S 46:33](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2793s)). Liang suggests an ensemble of several judges ([CS336 38:59](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2339s)).
+
+How much self-preference matters depends on the estimand. Dubois shows a matrix of evaluated models against judge models. An open-weights judge rates its own outputs well above what other judges give them. It still ranks two stronger models above itself, and the ordering is almost the same whichever judge is used ([CS224N 54:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3246s)). Self-preference shifts levels more than ranks. That is reassuring for a leaderboard and not for a pass rate.
+
+The list of three is not exhaustive ([S 45:14](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2714s)). Other biases to know are leniency, which the simulated judge in the Day 6 drill shows, and sensitivity to the wording of the prompt and to the score scale. A judge can also follow instructions embedded in the text it is judging. That is a prompt-injection risk whenever users control the content.
+
+*Example.* A pairwise judge compares a new answer style X with the current style Y on 500 questions. X is always shown first, and X wins 66% of the time. With the order swapped, X wins only 48%, so the order effect is as large as any quality effect. We keep the pairs whose verdict survives the swap and report the pairs that depend on the order as ties. The win rate is then computed among decided pairs, with an interval clustered by question. Part C of the Day 6 drill simulates this design and shows how much accuracy the swap recovers.
+
+> **In an interview.** "The three classic judge biases are position, verbosity and self-preference. I swap orders and treat flips as ties, control for length in the rubric or statistically, and use a judge from a different model family. Then I validate the debiased judge against human labels, because the list of biases is never complete."
+
+## 5.4 Best practices and the proxy warning
+
+The lecture ends its treatment of judges with a list of best practices ([S 47:06](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2826s) to [S 51:49](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3109s)). We give the list with comments.
+
+1. Crisp guidelines. Spell out what counts as good and what does not ([S 47:06](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2826s)).
+2. Binary pass/fail rather than graded scales ([S 47:38](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2858s)). The reasons given are that two options are easier for the judge and for the humans it is validated against, and that finer scales add more noise than signal ([S 48:12](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2892s)). This is a judgment call, not settled fact. Binary labels throw information away, and the lecture itself makes an exception for factuality (Section 5.5). A reasonable compromise is several binary criteria rather than one score from 1 to 10.
+3. Rationale before score ([S 48:47](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2927s)).
+4. Mitigate the known biases, with the fixes of Section 5.3.
+5. Calibrate against human ratings ([S 49:56](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2996s)). Label a sample, score it with the judge, measure agreement, and use the misses to improve the judge prompt. Day 6 makes this step precise.
+6. Low temperature, for reproducibility. Values around 0.1 to 0.2 are common ([S 50:31](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3031s)). Low temperature lowers variance, but it does not guarantee identical outputs. Nondeterminism on the provider's side and silent model updates also move scores. We therefore pin the version of the judge model and re-validate when it changes.
+
+The lecture closes with its most important warning. The judge score only approximates human ratings, and if we optimize a system against it, the two can drift apart ([S 51:49](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3109s)). This is Goodhart's law applied to evaluation (Goodhart 1975), in the form popularized by Strathern (1997): a measure that becomes a target ceases to be a good measure. The warning applies on two scales. On a small scale, an engineer can edit the judge until the numbers look right, which the G-Eval demonstration in Day 6 shows. On a large scale, a model can be trained against the judge, which Section 5.6 covers.
+
+The practices also fit together. Crisp guidelines and binary criteria make the judge easier to validate, because humans agree more on them. The rationale makes errors visible during validation. Low temperature and a pinned model version make the error rates measured in validation stay valid for the scores that follow.
+
+> **In an interview.** "My defaults are crisp criteria, several binary checks rather than one 1-to-10 score, a rationale before the score, the known bias fixes, low temperature with a pinned model version, and a human-labelled sample to calibrate against. And I never optimize a system hard against the same judge I report with."
+
+## 5.5 Factuality via atomic facts
+
+Factuality needs more machinery than other criteria ([S 53:39](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3219s)). It is the lecture's exception to the advice to prefer binary scores. A long text with one small error should not be marked as wrong outright, because we want to know how wrong it is ([S 54:52](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3292s)). The method has three steps.
+
+1. Decompose the text into atomic facts, each a short self-contained claim, with one LLM call ([S 56:02](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3362s)).
+2. Verify each fact as supported or not ([S 57:18](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3438s)), by retrieval against a knowledge base or web search, with an LLM call to judge support ([S 57:53](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3473s)).
+3. Aggregate with importance weights $\alpha_i$, because some facts matter more than others ([S 58:27](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3507s)).
+
+**Definition 5.9 (Weighted factuality score).**
+
+$$
+\text{Factuality} = \frac{\sum_i \alpha_i\,\mathbb{1}[\text{fact}_i \text{ supported}]}{\sum_i \alpha_i}.
+$$
+
+With equal weights this is the share of supported atomic facts, the FActScore metric (Min et al. 2023). The lecture does not name the paper or give the exact formula, and the normalized form above is the natural reading.
+
+*Remark.* Four properties follow.
+
+- It is a precision over the claims made and does not penalize omissions. A one-sentence answer with one true fact scores 1.0. When coverage matters, pair it with a completeness or recall metric against a reference.
+- Every step is a judge with its own error rates. Decomposition can split claims differently across runs, which changes the denominator, and a true fact that the knowledge source does not cover counts as unsupported.
+- The weights are a design choice. Report them, or the equal-weight version alongside.
+- The same pattern is the faithfulness metric of RAG evaluation (Day 12), with the retrieved context in place of the knowledge base.
+
+*Example.* The lecture's example is a short paragraph about the origin of the teddy bear with two planted errors, the decade and what the president did on the hunt ([S 54:15](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3255s)). It decomposes into four facts, two of them supported, and the lecture reports a weighted score of 0.6 ([S 59:38](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3578s)). With equal weights, two of four would give 0.5, so the 0.6 implies that the correct facts carry more weight. For example, weights of 1, 2, 1 and 1 on facts 1 to 4, with facts 2 and 3 correct, give $(2 + 1)/5 = 0.6$.
+
+> **In an interview.** "For factuality I split the answer into atomic claims, verify each against a trusted source, and report the share supported, optionally weighted. It is a precision metric, so I pair it with a completeness check, and I validate both the decomposition and the verifier against human judgments, as for any judge (Day 6)."
+
+## 5.6 When the judge becomes the training target
+
+Lectures 5 and 6 of CME295 show the proxy warning at industrial scale.
+
+**Definition 5.10 (Reward model).** In preference tuning, a reward model is a learned judge. It is trained on pairs of responses with the Bradley–Terry likelihood and then used pointwise to score a single response ([S5 26:15](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=1575s), [S5 38:29](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2309s)).
+
+A reward model needs its own meta-evaluation, and benchmarks such as RewardBench (Lambert et al. 2025) exist for it ([S5 40:50](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2450s)). When an LLM judge rather than people labels the pairs, the method is called RLAIF, reinforcement learning from AI feedback ([S5 28:06](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=1686s)), as in Constitutional AI (Bai et al. 2022). Lee et al. (2024) found that AI-labelled preferences gave results comparable to human ones on summarization and dialogue. The AlpacaFarm team (Dubois et al. 2023) used its judge in the same way ([CS224N 47:24](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2844s)).
+
+The difference from evaluation is that the policy is then optimized against the judge.
+
+**Definition 5.11 (Reward hacking).** Reward hacking is a rise in the proxy reward that is not matched by a rise in the quality the reward was meant to measure.
+
+The lecture's example is a lecturer rewarded by applause, who learns that jokes get applause. The proxy rises while the goal, an informative lecture, is missed ([S5 51:17](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=3077s)). The standard defense is a KL penalty that keeps the tuned model close to the starting model ([S5 48:13](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2893s)). To an economist it is a trust region. It stops the policy from extrapolating outside the support on which the proxy was estimated.
+
+Two corollaries for evaluation follow. A rising training reward is exactly what hacking looks like, so we monitor with a different, held-out instrument ([S5 1:18:08](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=4688s)). And best-of-N sampling, which returns the highest-scoring of N samples, is the judge used as a selector at inference time ([S5 1:23:24](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=5004s)).
+
+Lecture 6 covers the other end of the range. Reasoning models are trained on verifiable rewards with no reward model: a format check, which asks whether the reasoning tags are present, and a correctness check, which asks whether the tests pass or the parsed answer matches the key ([S6 51:26](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3086s)). Rules are not immune to Goodhart's law. In the example the lecture follows, scores rose while the reasoning chains mixed languages and became hard to read ([S6 1:34:21](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=5661s)). The same pipeline used a judge to keep only high-quality generated responses for further training ([S6 1:39:56](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=5996s)). A judge used as a data filter turns its errors into selection bias in the training set. The pipeline also scored harmlessness over the whole output, including the reasoning, but scored helpfulness only on the final answer ([S6 1:41:44](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=6104s)). That split is a useful rubric pattern.
+
+| Evaluator | Example | Typical errors | When optimized against |
+|---|---|---|---|
+| Deterministic check | Unit tests, exact match on a parsed answer | Weak tests, parser misses | Passes the check, not the task |
+| Heuristic score | Format tags, share of tokens in one language | Measures surface form | Satisfies the form |
+| Prompted LLM judge | Sections 5.1 to 5.5 | Position, length, self-preference | Learns the judge's taste |
+| Learned reward model | Preference tuning, best-of-N | Noise in labels, errors outside the training support | Reward hacking, hence the KL penalty |
+
+*Remark (for economists).* Holmström and Milgrom (1991) give a formal version of this problem in their multitask principal–agent model. An agent divides effort across several tasks, and the principal can measure only some of them. Strong rewards on the measured tasks pull effort away from the unmeasured ones. When the neglected tasks matter, the best contract can use weak incentives, or none at all. Read the policy being tuned as the agent and the judge or reward model as the performance measure. The judge sees some dimensions of quality well, such as format and apparent thoroughness, and sees others poorly, such as accuracy on hard items. Optimization moves the policy toward the dimensions the judge sees. The KL penalty then plays the part of a lower-powered incentive: it limits how far the policy can move in pursuit of the measured reward.
+
+The mapping is an analogy, not a theorem about language models. A model has no cost of effort and no preferences, and the paper's results on optimal contracts do not carry over directly. What carries over is the prediction that strong optimization on an incomplete measure degrades what the measure leaves out, and the advice that follows from it: measure the neglected dimensions separately, and weaken the incentive when they cannot be measured. Holmström's Nobel lecture discusses the model in plain terms ([free PDF](https://www.nobelprize.org/uploads/2018/06/holmstrom-lecture.pdf)). The paper is at [doi.org/10.1093/jleo/7.special_issue.24](https://doi.org/10.1093/jleo/7.special_issue.24).
+
+> **In an interview.** "A reward model is a judge that the policy is optimized against, so its errors get amplified rather than averaged. I keep the policy close to the starting model with a KL penalty, and I monitor quality with an instrument the policy never saw, such as fresh human labels or a judge from another family. A rising training reward on its own tells me nothing."
+
+## Exercises
+
+*Exercise 5.1.* What are the inputs and outputs of an LLM judge, and why put the rationale before the score?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The inputs are the prompt, the response, the criteria, and optionally a reference answer or context. The outputs are a score, often binary, and a rationale. With the rationale first, the score is generated conditional on an explicit analysis, as in chain-of-thought prompting. With the score first, the rationale is a justification written after the fact. I enforce the order with a structured-output schema whose first field is the rationale.
+:::
+
+*Exercise 5.2.* Name three biases of LLM judges and one mitigation for each.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Position bias in pairwise judging: run both orders and treat inconsistent verdicts as ties. Verbosity bias: state in the rubric that length is not a merit, add few-shot examples where the shorter answer wins, or control for length statistically, as length-controlled win rates do. Self-preference: use a judge from a different model family from the generator.
+:::
+
+*Exercise 5.3.* A colleague compares a new prompt X with the current prompt Y using a pairwise judge on 500 questions, always showing X's answer first. X wins 66% of the time. What is wrong with the design, and what would you do?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Order is confounded with the treatment. Judges often favour the first-shown answer, so part or all of the 66% may be position bias. I would rerun every pair with the order swapped. Pairs whose verdict survives the swap count as decided, and pairs whose verdict flips count as ties. I would report the win rate among decided pairs together with the share of ties, with an interval clustered by question. If X's win rate falls to about 48% in the swapped order, the order effect is as large as any quality effect, and the original 66% says little about X.
+:::
+
+*Exercise 5.4.* You need (a) a weekly dashboard of answer quality for a live product and (b) a decision between two candidate prompts. Which judging design would you use for each, and why?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+For the dashboard I would use a pointwise judge, ideally with several binary criteria. It gives an absolute level that can be tracked over time and given thresholds, and its cost grows linearly with traffic. For the choice between prompts I would use a pairwise judge with both orders, because relative judgments are easier and more sensitive to small differences. I would add a pointwise pass rate for both prompts as well, since a pairwise win says nothing about whether either prompt is good enough. If correctness against known answers matters, I would make either design reference-guided.
+:::
+
+*Exercise 5.5.* A model's win rate on a judge-based leaderboard rises from 50% to 64.3% when it is told to give more detailed answers, and falls to 22.9% when told to be concise. What does this show, and how would you fix the leaderboard?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+It shows verbosity bias: the judge rewards length, so a one-line style instruction reorders models without any change in their capability. These are Dubois's AlpacaEval numbers. The fix is to control for length. One way is to model the judge's preference as a function of quality and the length difference and report the predicted preference at zero length difference, as length-controlled AlpacaEval does. After that adjustment the verbose model's score sits close to its default. I would also state in the judge's rubric that length is not a merit, and I would check whether models have been tuned to answer at length.
+:::
+
+*Exercise 5.6.* Your team uses the same model to generate answers and to judge them, and reports an 85% pass rate. Should you trust the number? Would you trust a ranking of three models made the same way?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+I would not trust the level. A judge tends to favour its own outputs, so the pass rate is likely inflated. I would switch to a judge from a different model family that is at least as strong, and validate it on human labels. A ranking is more robust to this bias. In Dubois's matrix of models and judges, a judge rated its own outputs well above what other judges gave them, but the ordering of models was almost the same whichever judge was used. Self-preference shifts levels more than ranks. I would still check the ranking with a second judge, or an ensemble of judges, before relying on it.
+:::
+
+*Exercise 5.7.* A team proposes to use its LLM judge as the reward for fine-tuning. What can go wrong, and which safeguards would you ask for?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The policy will be optimized against the judge's errors as well as its signal. That is reward hacking: the reward rises while the quality it stands for does not, as with a lecturer who learns that jokes get applause. In multitask principal–agent terms, the judge measures some dimensions of quality well and others poorly, and strong optimization moves the model toward what is measured. Safeguards: a KL penalty that keeps the tuned model close to the starting model; monitoring with a different, held-out instrument, such as fresh human labels or a judge from another family, rather than the training reward; separate measures for the dimensions the judge sees poorly; and re-validation of the judge on the tuned model's outputs, which lie outside the distribution it was validated on. If the judge also filters training data, its errors become selection bias in that data, so I would audit a sample of what it keeps and drops.
+:::
+
+*Exercise 5.8.* (Behavioral) Tell me about a time a metric you relied on turned out to be misleading. What did you change?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Keep it to situation, signal, diagnosis and change. An economist might use an administrative outcome whose definition changed during the sample, or a survey measure with misreporting that differed by treatment arm. Name the mechanism and the check that revealed it, such as a validation subsample or a placebo outcome. Make the change structural, such as a standing validation sample. Then connect it: "That is why I never ship a judge-based metric without a human-labelled sample to estimate its error rates."
+:::
+
+## Further reading
+
+Zheng et al. (2023) is the MT-Bench paper that popularized LLM-as-a-judge. It catalogued the position, verbosity and self-enhancement biases of Section 5.3, and it is the usual citation for all three.
+
+Dubois et al. (2024) give the length-controlled version of AlpacaEval. The paper is a short and clear example of debiasing a judge by regression: the judge's preference is modelled with a length term, and the reported win rate sets that term to zero.
+
+Holmström and Milgrom (1991) is the multitask principal–agent paper behind the Remark in Section 5.6. Holmström's Nobel lecture is the easiest way in ([free PDF](https://www.nobelprize.org/uploads/2018/06/holmstrom-lecture.pdf)).
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: LLM-as-a-judge set-up and structured outputs ([28:18](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1698s)–[35:33](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2133s)); pointwise and pairwise variants ([36:46](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2206s)–[37:22](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2242s)); biases and mitigations ([38:31](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2311s)–[46:33](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2793s)); best practices and the proxy warning ([47:06](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2826s)–[51:49](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3109s)); factuality ([53:39](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3219s)–[59:38](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3578s)).
+- [C5] CampusX (2026). *LLM Eval Methods: LLM-as-a-Judge, Reference-Based vs Reference-Free Evals.* YouTube. https://www.youtube.com/watch?v=uQFLY8rQVYA. Segments used: the case for LLM judges and the UPSC grader's prompt ([29:54](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1794s)–[42:27](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2547s)); reference-based evaluation ([48:41](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2921s)).
+- [C15] CampusX (2026). *Mastering G-Eval: The Deterministic LLM-as-a-Judge Framework Explained.* YouTube. https://www.youtube.com/watch?v=nlyxlKD5cvU. Segments used: count-based versus judgment-based metrics and the correctness metric ([6:11](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=371s)–[12:31](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=751s)).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: crowdworker incentives and length preference ([40:43](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2443s), [49:04](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2944s)); AlpacaFarm's judge used for training ([47:24](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2844s)); AlpacaEval mechanics, correlation with Arena and MMLU, length sensitivity and the self-bias matrix ([50:43](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3043s)–[54:39](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3279s)).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Spring 2026, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: AlpacaEval, judge ensembles, length gaming and correlation with Arena ([38:26](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2306s)–[40:46](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2446s)); WildBench checklists and pairwise versus absolute judging ([42:28](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2548s)–[43:04](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2584s)).
+- [S5] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 5: LLM Tuning.* Stanford Online, YouTube. https://www.youtube.com/watch?v=PmW_TMQ3l0I. Segments used: why pairwise preferences ([7:21](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=441s)); RLHF, RLAIF and the reward model ([26:15](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=1575s)–[40:50](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2450s)); KL penalty and reward hacking ([48:13](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2893s)–[51:17](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=3077s)); average reward as a monitor ([1:18:08](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=4688s)); best-of-N ([1:23:24](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=5004s)).
+- [S6] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 6: LLM Reasoning.* Stanford Online, YouTube. https://www.youtube.com/watch?v=k5Fh-UgTuCo. Segments used: verifiable rewards ([51:26](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3086s)); unreadable chains, judge-filtered data and chain-level versus answer-level rewards ([1:34:21](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=5661s)–[1:41:44](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=6104s)).
+
+### Papers and tools
+
+- Bai, Y., Kadavath, S., Kundu, S., et al. (2022). Constitutional AI: Harmlessness from AI Feedback. arXiv:2212.08073. https://arxiv.org/abs/2212.08073
+- Bradley, R. A., & Terry, M. E. (1952). Rank Analysis of Incomplete Block Designs: I. The Method of Paired Comparisons. *Biometrika*, 39(3/4), 324–345. https://doi.org/10.2307/2334029
+- Chiang, W.-L., Zheng, L., Sheng, Y., et al. (2024). Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference. In *Proceedings of the 41st International Conference on Machine Learning (ICML 2024)*, PMLR 235, pp. 8359–8388. https://proceedings.mlr.press/v235/chiang24b.html
+- Dubois, Y., Galambosi, B., Liang, P., & Hashimoto, T. B. (2024). Length-Controlled AlpacaEval: A Simple Way to Debias Automatic Evaluators. *First Conference on Language Modeling (COLM 2024)*. https://arxiv.org/abs/2404.04475
+- Dubois, Y., Li, X., Taori, R., et al. (2023). AlpacaFarm: A Simulation Framework for Methods that Learn from Human Feedback. *Advances in Neural Information Processing Systems 36 (NeurIPS 2023)*. arXiv:2305.14387. https://arxiv.org/abs/2305.14387
+- Goodhart, C. A. E. (1975). Problems of Monetary Management: The U.K. Experience. *Papers in Monetary Economics*, Vol. I. Sydney: Reserve Bank of Australia. Reprinted in Goodhart, *Monetary Theory and Practice* (Macmillan, 1984). https://doi.org/10.1007/978-1-349-17295-5_4
+- Holmström, B., & Milgrom, P. (1991). Multitask Principal–Agent Analyses: Incentive Contracts, Asset Ownership, and Job Design. *Journal of Law, Economics, & Organization*, 7 (Special Issue), 24–52. https://doi.org/10.1093/jleo/7.special_issue.24. Holmström's Nobel lecture (2016), which discusses this work: https://www.nobelprize.org/uploads/2018/06/holmstrom-lecture.pdf [free]
+- Lambert, N., Pyatkin, V., Morrison, J., et al. (2025). RewardBench: Evaluating Reward Models for Language Modeling. In *Findings of the ACL: NAACL 2025*, pp. 1755–1797. https://aclanthology.org/2025.findings-naacl.96/
+- Lee, H., Phatale, S., Mansoor, H., et al. (2024). RLAIF vs. RLHF: Scaling Reinforcement Learning from Human Feedback with AI Feedback. In *Proceedings of the 41st International Conference on Machine Learning (ICML 2024)*, PMLR 235, pp. 26874–26901. https://arxiv.org/abs/2309.00267
+- Li, X., Zhang, T., Dubois, Y., Taori, R., Gulrajani, I., Guestrin, C., Liang, P., & Hashimoto, T. B. (2023). *AlpacaEval: An Automatic Evaluator of Instruction-following Models* [GitHub repository]. https://github.com/tatsu-lab/alpaca_eval (state whether AlpacaEval or AlpacaEval 2.0 was used)
+- Min, S., Krishna, K., Lyu, X., et al. (2023). FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation. In *Proceedings of EMNLP 2023*, pp. 12076–12100. https://aclanthology.org/2023.emnlp-main.741/
+- Panickssery, A., Bowman, S. R., & Feng, S. (2024). LLM Evaluators Recognize and Favor Their Own Generations. *Advances in Neural Information Processing Systems 37 (NeurIPS 2024)*. https://arxiv.org/abs/2404.13076
+- Strathern, M. (1997). 'Improving ratings': audit in the British University system. *European Review*, 5(3), 305–321. https://doi.org/10.1002/(SICI)1234-981X(199707)5:3<305::AID-EURO184>3.0.CO;2-4
+- Wang, P., Li, L., Chen, L., et al. (2024). Large Language Models are not Fair Evaluators. In *Proceedings of the 62nd Annual Meeting of the ACL (Volume 1: Long Papers)*, pp. 9440–9450. https://aclanthology.org/2024.acl-long.511/
+- Wei, J., Wang, X., Schuurmans, D., et al. (2022). Chain-of-Thought Prompting Elicits Reasoning in Large Language Models. *Advances in Neural Information Processing Systems 35 (NeurIPS 2022)*. https://arxiv.org/abs/2201.11903
+- Zheng, L., Chiang, W.-L., Sheng, Y., et al. (2023). Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena. *Advances in Neural Information Processing Systems 36 (NeurIPS 2023), Datasets and Benchmarks Track*. https://arxiv.org/abs/2306.05685

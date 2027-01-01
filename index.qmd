@@ -1,0 +1,106 @@
+---
+title: "About this book"
+---
+
+This is a seventeen-day course on evaluating large language models (LLMs) and the applications built on them. It is written for PhD economists who are moving into machine-learning and AI evaluation work, and who are preparing for interviews as data scientists, applied scientists or AI engineers. Each day takes about four hours.
+
+We assume a working knowledge of statistics and econometrics. The book teaches the machinery that is specific to LLMs: benchmarks, model judges, retrieval-augmented generation, tool-using agents and production monitoring. Much of evaluation is measurement under uncertainty. Labels are noisy, test sets are small, outcomes are misclassified, samples are selected, distributions drift, and measures that become targets stop measuring. Economists are trained to handle each of these problems, and the notes point out where that training applies.
+
+## How the notes are organized
+
+Each day is a set of lecture notes with the same parts.
+
+- Numbered sections, with definitions, examples and remarks in the usual order.
+- *In an interview*: one or two sentences a candidate could say about the section's main idea.
+- *Remark (for economists)*: a connection to econometrics or economic theory, where the connection is specific. Several days introduce an economic idea that bears on evaluation, such as mechanism design, proper scoring rules, the multitask principal–agent model, the Lucas critique or revealed preference, with a link for further reading.
+- *Exercises* with model answers. The answers are collapsed; answer aloud before opening them.
+- *Further reading*, including recent statistical papers on LLM evaluation, and *References*.
+
+Some days include a coding drill with its actual output. Every idea taken from a lecture carries a timestamped link to the point in the video where it is discussed.
+
+## The seventeen days
+
+| Day | Topic |
+| --- | --- |
+| [1](day01.qmd) | Why evaluate LLMs |
+| [2](day02.qmd) | Model evals, application evals and the evaluation loop |
+| [3](day03.qmd) | Reference-based metrics |
+| [4](day04.qmd) | Human raters and agreement |
+| [5](day05.qmd) | LLM judges: design and biases |
+| [6](day06.qmd) | Validating judges and inference with an imperfect judge |
+| [7](day07.qmd) | Benchmarks: anatomy and families |
+| [8](day08.qmd) | Benchmark validity and leaderboards |
+| [9](day09.qmd) | Choosing a model |
+| [10](day10.qmd) | The statistics of eval scores |
+| [11](day11.qmd) | Evaluating RAG I: the retriever |
+| [12](day12.qmd) | Evaluating RAG II: the generator and factuality |
+| [13](day13.qmd) | Safety evaluation and red-teaming |
+| [14](day14.qmd) | Production I: offline and online evaluation |
+| [15](day15.qmd) | Production II: operations and regression gates |
+| [16](day16.qmd) | Evaluating agents |
+| [17](day17.qmd) | The interview playbook |
+
+## Sources
+
+The notes are built on twenty-five lectures, about 30 hours in all: six Stanford lectures and the nineteen-video CampusX playlist. They are cited by the labels below.
+
+| Label | Video | Channel | Uploaded | Length |
+| --- | --- | --- | --- | --- |
+| S | [Stanford CME295 Transformers & LLMs · Autumn 2025 · Lecture 8 - LLM Evaluation](https://www.youtube.com/watch?v=8fNP4N46RRo) | Stanford Online | 2025-12-02 | 1:49:25 |
+| CS336 | [Stanford CS336 Language Modeling from Scratch · Spring 2026 · Lecture 12: Evaluation](https://www.youtube.com/watch?v=JpAxdTWQJxM) | Stanford Online | 2026-05-19 | 1:18:34 |
+| CS224N | [Stanford CS224N: NLP with Deep Learning · Spring 2024 · Lecture 11 - Benchmarking by Yann Dubois](https://www.youtube.com/watch?v=TO0CqzqiArM) | Stanford Online | 2025-03-04 | 1:24:24 |
+| S5 | [Stanford CME295 Transformers & LLMs · Autumn 2025 · Lecture 5 - LLM tuning](https://www.youtube.com/watch?v=PmW_TMQ3l0I) | Stanford Online | 2025-11-14 | 1:47:41 |
+| S6 | [Stanford CME295 Transformers & LLMs · Autumn 2025 · Lecture 6 - LLM Reasoning](https://www.youtube.com/watch?v=k5Fh-UgTuCo) | Stanford Online | 2025-11-14 | 1:47:10 |
+| S7 | [Stanford CME295 Transformers & LLMs · Autumn 2025 · Lecture 7 - Agentic LLMs](https://www.youtube.com/watch?v=h-7S6HNq0Vg) | Stanford Online | 2025-11-17 | 1:49:22 |
+| C1 | [Master LLM Evaluations: The Step-by-Step Playlist for 2026 · New Playlist](https://www.youtube.com/watch?v=6W92_t9FveA) | CampusX | 2026-06-16 | 0:23:24 |
+| C2 | [Introduction to LLM Evaluations – Model Evals vs Application Evals](https://www.youtube.com/watch?v=cNF_MO82Qew) | CampusX | 2026-06-19 | 0:24:31 |
+| C3 | [How to Evaluate LLM Applications: The Complete Workflow](https://www.youtube.com/watch?v=Pv4mkG2K_s8) | CampusX | 2026-06-24 | 0:17:00 |
+| C4 | [Why Your AI Application Needs Multiple Eval Pipelines?](https://www.youtube.com/watch?v=DcZ-XCk-O_M) | CampusX | 2026-07-03 | 0:28:06 |
+| C5 | [LLM Eval Methods · LLM-as-a-Judge · Reference Based Evals Vs Reference Free Evals](https://www.youtube.com/watch?v=uQFLY8rQVYA) | CampusX | 2026-07-05 | 0:53:09 |
+| C6 | [Offline Evals Vs Online Evals](https://www.youtube.com/watch?v=SahaDGzN-Bk) | CampusX | 2026-07-09 | 1:21:09 |
+| C7 | [LLM Model Evals & Capabilities](https://www.youtube.com/watch?v=FPS0rIAQwzo) | CampusX | 2026-07-16 | 0:37:52 |
+| C8 | [Whats is LLM Benchmarking · Benchmark Saturation vs. Contamination](https://www.youtube.com/watch?v=qIiU3lyjrhM) | CampusX | 2026-07-19 | 0:51:20 |
+| C9 | [What are LLM Benchmarks · The Evolution of AI Knowledge Benchmarks](https://www.youtube.com/watch?v=QSOB9lNrNj4) | CampusX | 2026-07-26 | 1:50:47 |
+| C10 | [How to Use LLM Leaderboards](https://www.youtube.com/watch?v=SoZPmKb5uGc) | CampusX | 2026-07-29 | 0:30:07 |
+| C11 | [Selecting the Right LLM for Your AI App: Running Custom Model Evals](https://www.youtube.com/watch?v=RG5A-W3eMHI) | CampusX | 2026-08-02 | 1:56:53 |
+| C12 | [How to Answer "How Do You Evaluate Your RAG App?" in GenAI Interviews](https://www.youtube.com/watch?v=4zn-gSckVTQ) | CampusX | 2026-08-06 | 0:46:20 |
+| C13 | [How to Test RAG Retrievers(Hands-On)](https://www.youtube.com/watch?v=9Dkz3ckRj8c) | CampusX | 2026-08-10 | 1:47:02 |
+| C14 | [Evaluating RAG: Testing the Generator & Full Pipeline with the RAG Triad](https://www.youtube.com/watch?v=PATGn2XhmCY) | CampusX | 2026-08-15 | 1:21:28 |
+| C15 | [Mastering G-Eval: The Deterministic LLM-as-a-Judge Framework Explained](https://www.youtube.com/watch?v=nlyxlKD5cvU) | CampusX | 2026-08-20 | 1:26:52 |
+| C16 | [Securing Your RAG Application: Testing for Toxicity, Leakage & Scope Drift](https://www.youtube.com/watch?v=uHulfbxXnSU) | CampusX | 2026-08-24 | 1:35:19 |
+| C17 | [RAG Operational Evals: Building Faster & Cheaper RAG Systems](https://www.youtube.com/watch?v=kuTgQM9zhq0) | CampusX | 2026-08-28 | 1:19:31 |
+| C18 | [RAG Regression Testing Explained: How to Prevent Silent AI Failures](https://www.youtube.com/watch?v=Aov5QczE3Vo) | CampusX | 2026-09-03 | 0:54:15 |
+| C19 | [Online RAG Evaluation: Monitoring Production LLMs with LangSmith with Code Demo](https://www.youtube.com/watch?v=wON2L2ZvKpE) | CampusX | 2026-09-13 | 1:14:23 |
+
+The CampusX lectures are taught in Hinglish. We worked from YouTube's auto-generated captions (Hindi, or YouTube's automatic English track), which contain recognition errors. Where a caption was garbled (often a number or a model name) and the context did not settle it, we left the point out. Where a lecture simplified or erred, the chapter says so.
+
+## Running the drills
+
+Every drill is a standalone script in [`code/`](code/). It needs only numpy and scipy:
+
+```{.bash}
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python code/day10_eval_stats.py
+```
+
+Most take a second or two. `day10_small_n.py` takes about ten seconds. The drills simulate data, or use toy functions in place of LLM calls, so they run offline, cost nothing and give the same output each time.
+
+## Accuracy {#accuracy}
+
+- **Code.** Every output block is the actual output of the script, run on 30 December 2026 with Python 3.14, numpy 2.5.3 and scipy 1.18.1. Other versions may change the last digit of a few numbers that come from random draws.
+- **Lectures.** The summaries are in our own words, from transcripts of the videos' captions. Timestamps point to where the idea starts; they come from caption timings and may be off by a few seconds.
+- **Recent research.** Several days list recent statistical work under *Further reading*: from 2023–2026 on evaluating LLMs (prediction-powered inference, judge limits, interval coverage with small eval sets, item response theory for benchmarks, contamination tests, anytime-valid monitoring). Each was checked on 31 December 2026 against its arXiv, OpenReview, PMLR or ACL page. Where only a workshop or preprint version exists, the reference says so.
+- **Papers.** Every paper in a References section was checked on 30–31 December 2026 against its arXiv, ACL Anthology, journal or conference page (title, authors, year, venue). Where a lecture named a paper or benchmark loosely, the reference gives the correct details. Descriptions of papers are summaries, not reviews. Read the original before relying on a detail.
+- **Economics references.** The economics introductions cite the original papers and, where one exists, a free copy or a university course page. Each link was checked on 31 December 2026.
+- **Models and products.** Lectures from 2025 and 2026 name specific commercial models, prices and scores. These change monthly, and some claims in the lectures could not be checked. The book therefore uses generic labels ("model A", "a frontier model") and treats any quoted numbers as the speaker's illustration.
+
+## Sources and licences
+
+- **Stanford lectures**: CME295 Lectures 5–8 (Afshine and Shervine Amidi, Stanford Online, 2025), CS336 Lecture 12 (Percy Liang and Tatsunori Hashimoto's course, Stanford Online, 2026) and CS224N Lecture 11 (Yann Dubois, Stanford Online, 2024); and the **CampusX "LLM Evaluation" playlist** (Nitish Singh, CampusX, 2026). No licence is stated for either, so both are treated as all rights reserved. Their ideas are explained here in our own words with timestamped citations. No transcripts, slides, figures or tables are reproduced, and quotations are limited to a few words. Watch the videos for the full explanations.
+- The transcripts used to write this book are kept as private working notes and are not part of the published book.
+- Papers are cited in the References section of the chapter that uses them. Tools (DeepEval, RAGAS, LangSmith, lm-evaluation-harness, TruLens) are cited by their official documentation.
+
+## Licence
+
+© 2026 Hitanshu Pandit. Text and code are released under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International licence](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0). Third-party material keeps its own licence, as listed above.

@@ -1,0 +1,9 @@
+_book/
+.quarto/
+.venv/
+__pycache__/
+.DS_Store
+.Rhistory
+
+/.quarto/
+**/*.quarto_ipynb

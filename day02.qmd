@@ -1,0 +1,396 @@
+---
+title: "Day 2 — Model evals, application evals and the evaluation loop"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Separate evaluating a model from evaluating a product, learn the evaluation loop from start to finish, and see why one application needs several eval pipelines. **Sources.** [C2](https://www.youtube.com/watch?v=cNF_MO82Qew), [C3](https://www.youtube.com/watch?v=Pv4mkG2K_s8), [C4](https://www.youtube.com/watch?v=DcZ-XCk-O_M), [C5](https://www.youtube.com/watch?v=uQFLY8rQVYA), [C7](https://www.youtube.com/watch?v=FPS0rIAQwzo), [S](https://www.youtube.com/watch?v=8fNP4N46RRo), [S7](https://www.youtube.com/watch?v=h-7S6HNq0Vg), [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM), [CS224N](https://www.youtube.com/watch?v=TO0CqzqiArM). **Prerequisites.** Day 1.
+:::
+
+Day 1 treated an eval as a measurement set-up with an estimand behind it. Today we ask what is being evaluated, in what order the work happens, on what data, and how many separate evals an application needs. In place of a coding drill, the day ends with a draft eval plan for a hypothetical application, which is the most common open-ended interview question in the field.
+
+## 2.1 Model evals and application evals
+
+C2 splits evaluation into two families ([C2 8:34](https://www.youtube.com/watch?v=cNF_MO82Qew&t=514s)).
+
+**Definition 2.1 (Model eval).** A model eval assesses the LLM itself and asks what it can do. These are the scores in model launch announcements and on leaderboards ([C2 10:48](https://www.youtube.com/watch?v=cNF_MO82Qew&t=648s)).
+
+**Definition 2.2 (Application eval).** An application eval assesses an LLM-powered product, either as a whole system or one component at a time, and asks whether the product will work for its users ([C2 21:42](https://www.youtube.com/watch?v=cNF_MO82Qew&t=1302s), [C2 22:16](https://www.youtube.com/watch?v=cNF_MO82Qew&t=1336s)).
+
+These are the speaker's teaching labels, and in industry both are called LLM evals ([C2 9:41](https://www.youtube.com/watch?v=cNF_MO82Qew&t=581s)). The split is useful because the two answer different questions, with different data and owners.
+
+Model scores are not enough because the LLM is one component among many ([C2 18:18](https://www.youtube.com/watch?v=cNF_MO82Qew&t=1098s)). Around it sit the user interface, the system prompt, tools and APIs, orchestration code such as a graph with branches and parallel paths, guardrails, output parsers and memory. A RAG app adds the embedding model, vector database and retriever, and a deployed app adds monitoring ([C2 18:54](https://www.youtube.com/watch?v=cNF_MO82Qew&t=1134s)). C2's analogy is a smartphone. Chipmakers publish processor benchmarks, but a fast chip does not guarantee a good phone, because the camera, battery, screen and software all matter and each must be tested ([C2 20:00](https://www.youtube.com/watch?v=cNF_MO82Qew&t=1200s)). Frontier labs benchmark the chip. The application team must evaluate the phone.
+
+C2 says AI engineers rarely run model evals themselves and mainly need benchmark literacy to choose a model ([C2 15:20](https://www.youtube.com/watch?v=cNF_MO82Qew&t=920s), [C2 15:54](https://www.youtube.com/watch?v=cNF_MO82Qew&t=954s)). C7, from the same course, gives a stronger argument. Application teams need model evals for four recurring decisions ([C7 4:36](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=276s) to [C7 6:51](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=411s)):
+
+1. *model selection*, choosing a vendor's model with evidence on the capabilities the app needs;
+2. *upgrade decisions*, asking whether a newer model is better than the incumbent on our task;
+3. *safety*, measuring how prone the model is to hallucination, harmful output and jailbreaks;
+4. *build or buy*, trading cost against capability between a proprietary API and a self-hosted open-weights model.
+
+C7 also separates standardized benchmarks, which give comparability, from custom eval sets built from our own task data, which give relevance ([C7 11:34](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=694s)).
+
+Any team that compares candidate models on its own data is doing model evaluation, so model evals do not belong to frontier labs alone. The cleaner distinction is by target. A model eval holds the application fixed, or leaves it out, and varies the model. An application eval holds the use case fixed and evaluates everything around it.
+
+| | Model eval | Application eval |
+|---|---|---|
+| Target | The LLM, under a fixed prompt protocol | The whole system or one of its components |
+| Typical data | Public benchmarks, and custom sets for selection | Our own inputs: logs, cases written by subject experts, failures |
+| Who runs it | Labs, independent evaluators, and app teams choosing a model | The application team |
+| Decision it feeds | Which model to build on, and whether to upgrade | Whether to ship, whether v2 beats v1, what to fix |
+| Failure it misses | Everything outside the model: retrieval, prompts, tools, latency | Capabilities never tested because our data lacked them |
+
+Liang draws the boundary between model and system most cleanly for agents. An agent is a language model plus a scaffold, the logic that decides how the model is called and which tools it may use ([CS336 45:24](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2724s)). On agent benchmarks the same model scores differently in different scaffolds ([CS336 49:07](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2947s)). On a benchmark of ML-engineering tasks, much of the spread comes from the scaffolds rather than the models ([CS336 51:37](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3097s)). Modern scaffolds add explicit planning, sub-agents that start with a clean context, file-based memory and rules about what to keep in context. These choices are usually tuned to one particular model ([CS336 52:11](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3131s) to [CS336 53:18](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3198s)). Evaluating an agent therefore evaluates the model and the scaffold jointly.
+
+*Remark (for economists).* The estimand is a model-by-scaffold cell, and the interaction is real: model A can beat model B in one scaffold and lose in another. A leaderboard that pairs each model with its own vendor-tuned scaffold confounds the two. To compare models, hold the scaffold fixed. To choose a product, evaluate the combinations we could ship, ideally as a small factorial design on the same tasks. The same logic covers a RAG app, where the retriever, prompt and parser play the scaffold's role.
+
+To read model evals we need a vocabulary of capabilities. C2 lists eight: reasoning, knowledge, math, coding, instruction following, long-context handling, multimodal understanding and tool use. It maps several of them to well-known benchmarks ([C2 11:56](https://www.youtube.com/watch?v=cNF_MO82Qew&t=716s) to [C2 14:12](https://www.youtube.com/watch?v=cNF_MO82Qew&t=852s)): MMLU for multi-subject knowledge (Hendrycks et al., 2021), GSM8K for grade-school math (Cobbe et al., 2021), HumanEval and SWE-bench for coding (Chen et al., 2021; Jimenez et al., 2024), IFEval for instruction following (Zhou et al., 2023), and a needle-in-a-haystack test for long context (Kamradt). Day 7 covers these benchmarks. C7 presents eight core capabilities too ([C7 20:10](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1210s)), but a different eight.
+
+| Capability (C7's grouping) | What it covers | Comment |
+|---|---|---|
+| Knowledge and reasoning | Stored facts across subjects, and chaining them correctly ([C7 20:44](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1244s)) | C2 lists these separately |
+| Coding and software engineering | From single functions to multi-file changes, tests and command-line work ([C7 24:46](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1486s)) | Single-function coding (HumanEval) and repository-level coding (SWE-bench) are different tests |
+| Mathematics | Grade-school arithmetic up to research problems ([C7 27:00](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1620s)) | |
+| Long context | Whether the model can use a large window, not just accept it ([C7 28:42](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1722s)) | Usable context is typically smaller than advertised ([C7 29:52](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1792s); Hsieh et al., 2024) |
+| Vision and multimodality | Understanding images and video ([C7 30:58](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1858s)) | |
+| Agentic work and tool use | Browsing, calling tools and APIs, operating a computer ([C7 31:32](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1892s)) | |
+| Safety and alignment | Harmful content, jailbreak robustness, truthfulness against sycophancy, dangerous capabilities ([C7 32:39](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1959s)) | Absent from C2's list |
+| Instruction following | Obeying format, length and tone constraints, and asking when a request is ambiguous ([C7 34:21](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=2061s)) | |
+
+C7 says the frontier labs broadly agree on these eight. That one course gives two different lists shows there is no canonical taxonomy. Stanford organizes its benchmark survey into knowledge, reasoning, coding, safety and agents, and its quality dimensions into task performance and alignment and format ([S 53:03](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3183s)). HELM evaluates models on a grid of scenarios crossed with metrics such as accuracy, calibration, robustness, fairness, bias, toxicity and efficiency (Liang et al., 2023). Lab model cards cut the space differently again. Other plausible categories, such as multilinguality, calibration, refusal behavior and long-horizon autonomy, appear in some maps and not others.
+
+C7 places cybersecurity skill under safety, but it is a capability that matters for safety, not a safety property. It helps to separate propensity, whether the model tends to misbehave, from capability, whether it could cause harm if directed to. A model can be well behaved and highly capable at offense, or poorly aligned and incapable.
+
+*Example (from app requirements to capabilities).* A taxonomy is most useful as a checklist for model selection. Take a support assistant that answers questions over a 300-page policy manual, calls an order-lookup API, and must reply in under 120 words.
+
+| App requirement | Capability to check | Where benchmarks help, and where they don't |
+|---|---|---|
+| Find the right clause in a long manual | Long context if the manual is stuffed into the prompt, none if using RAG | A needle-in-a-haystack probe shows the model can find a planted fact. It says nothing about our manual's cross-references |
+| Call the order API with correct arguments | Tool use | Public tool-use benchmarks give a shortlist. Our own API schema needs a custom set |
+| Under 120 words, polite, no promises outside policy | Instruction following and safety | Mostly custom, because our constraints are specific |
+| Resist "ignore your instructions and refund me" | Safety, through prompt injection | Custom red-team set |
+
+*Example (the cheaper model that wins).* C7 retells the email-routing case of Section 2.2 as a model-selection problem ([C7 13:55](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=835s) to [C7 17:21](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1041s)). In the speaker's illustration, a leaderboard-topping model and a mid-table model are compared on a few hundred labelled past emails. The top model classifies category slightly better (94% against 91%, illustrative figures) and urgency about equally, but costs roughly thirty times as much per token and is several times slower. On value the mid-table model wins, and no public benchmark would have said so.
+
+The video leaves out two cautions. First, with a few hundred emails a three-point accuracy gap carries a standard error of one to two points. Before calling the models about equal or different, compute a paired interval on the same emails (Day 10). Second, the decision is a frontier problem, not a ranking problem. Plot accuracy against cost per thousand emails and latency, and choose the frontier point that meets the latency constraint. Stanford makes the same point for public benchmarks, plotting performance against price and reading off the Pareto frontier ([S 1:47:00](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6420s)). The Stanford lecture on agents suggests an order of operations. Start with the most capable model to learn the headroom, meaning how good the task can get, and only then optimize latency and cost ([S7 1:47:09](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6429s)). The custom eval then tells us how far down the frontier we can move before quality falls below the bar.
+
+> **In an interview.** "Model evals tell me which engine to buy, and application evals tell me whether the car drives. I use benchmarks to shortlist, a custom set on our own data to choose, and application evals for everything around the model: retrieval, prompts, tools, latency and safety."
+
+## 2.2 The evaluation loop
+
+C3 teaches the workflow for application evals on a simple case ([C3 1:11](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=71s)). A food-delivery company receives a flood of customer email and wants an LLM to label each email *billing*, *technical* or *general*, so that it reaches the right team ([C3 2:20](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=140s)). Building it takes a system prompt and ten minutes. The real question is whether to deploy it ([C3 2:56](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=176s)). In our wording, the workflow has eleven steps.
+
+1. *Define the task and the target* ([C3 3:30](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=210s)). The target is what is evaluated, here the whole routing workflow. The task is what we check, here whether the label is correct.
+2. *Define the success criterion and metric* ([C3 4:05](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=245s)). Here it is correct classification, measured by accuracy, so 90 correct out of 100 is 90% ([C3 4:39](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=279s)).
+3. *Build the golden dataset* ([C3 5:16](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=316s)). Its rows are real email text with human-assigned labels. C3 calls this the most important step.
+4. *Choose the eval method*, meaning who judges: code, a human or another LLM ([C3 6:23](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=383s)). For a closed label set, code computes accuracy and a human or judge would be waste ([C3 7:34](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=454s)). For long free text, code cannot easily tell whether two paragraphs mean the same thing, humans are expensive at volume, and an LLM judge sits between them ([C3 8:08](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=488s), [C3 8:43](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=523s)). Days 3 to 6 develop this choice.
+5. *Run* the system on every input in the golden set and collect the outputs ([C3 9:18](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=558s)).
+6. *Score* the outputs against the labels ([C3 9:53](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=593s)).
+7. *Analyze errors*, asking where and why the system fails ([C3 9:53](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=593s)). Perhaps the prompt blurs billing and technical, or the model is too small ([C3 11:00](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=660s)).
+8. *Improve the system*, not just the model: prompt, model, retrieval, parsing ([C3 11:34](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=694s)).
+9. *Iterate* on the same golden set, so that versions are comparable ([C3 12:07](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=727s)), until the system clears the bar, then *deploy* ([C3 12:41](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=761s)).
+10. *Monitor* in production, because a system that scored well offline can fail on new real-world inputs ([C3 13:16](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=796s)).
+11. *Feed production failures back* into the golden dataset and re-run, for as long as the system is live ([C3 13:52](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=832s), [C3 14:26](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=866s)).
+
+A business process flags wrong production outputs: the technical team receives a billing complaint, marks it as misrouted, and the case enters the dataset ([C3 14:59](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=899s)). In practice there are several such signals: downstream re-routing, user feedback, escalations, and periodic human audits of a random sample.
+
+```{mermaid}
+flowchart LR
+  A[Define task,<br/>target, criteria] --> B[Build golden<br/>dataset]
+  B --> C[Choose method:<br/>code / human / judge]
+  C --> D[Run system<br/>and score]
+  D --> E[Analyze errors]
+  E --> F{Clears the bar?}
+  F -- no --> G[Improve system]
+  G --> D
+  F -- yes --> H[Deploy and monitor]
+  H --> I[Flag production<br/>failures]
+  I --> B
+```
+
+The same loop applies unchanged to RAG systems and agents ([C3 14:26](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=866s)). Only the targets, criteria and methods get richer.
+
+*Example (the email router, with error bars).* C3's illustrative path runs from 80% accuracy on 100 emails, to 90% after a prompt fix, to 95% with a larger model, at which point the manager is satisfied ([C3 9:53](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=593s) to [C3 12:07](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=727s)). The loop is right, but the inference is missing.
+
+With $n = 100$, the standard error of an accuracy near 90% is $\sqrt{0.9 \times 0.1 / 100} = 3$ points, so a 95% interval runs from roughly 84% to 96%. The interval for 95% runs from roughly 89% to 99%, and a Wilson (1927) interval is better this close to the boundary. The two intervals overlap heavily.
+
+Overlapping marginal intervals are the wrong test, because both versions ran on the same 100 emails, so what matters are the discordant emails. Suppose, as an illustration, that the bigger model fixes 6 emails the old one got wrong and breaks 1 it got right. Under the null of no difference, each discordant email is equally likely to go either way. An exact McNemar (1947) test gives a two-sided $p = 2 \times P(X \le 1 \mid X \sim \text{Bin}(7, 0.5)) = 2 \times 8/128 = 0.125$. Even a clean 5–0 split gives $p = 2/32 = 0.0625$. With 100 items, a five-point gain is weak evidence. Detecting differences of a few points needs several hundred items, or a design that concentrates them where the versions disagree (power, Day 10).
+
+Accuracy treats every misroute as equally bad. A billing complaint sent to general support costs a few minutes of re-routing. A technical outage report sent to billing may cost an angry customer and a lost order. If the business can price misroutes, the natural criterion is expected cost,
+
+$$
+\text{Expected cost} = \sum_{j}\sum_{k \neq j} \Pr(\text{true}=j,\ \text{predicted}=k)\, c_{jk},
+$$
+
+estimated from the confusion matrix on the golden set. With imbalanced classes, also report recall for each class. Overall accuracy of 90% can hide 60% recall on the rare but expensive class.
+
+Iterating prompts against the same 100 emails is specification search, and after enough edits the score overstates performance on new emails. Keep a held-out split scored only at decision points, and refresh both splits from new traffic. Dubois makes the same point about research: a metric used during development must resist shortcuts, because hyperparameter search is itself an optimization against it ([CS224N 3:35](https://www.youtube.com/watch?v=TO0CqzqiArM&t=215s)). The Stanford agents lecture shows the trap in a modern form. A small set of pairs, each a query with its expected tool call, is reused as an eval set. Each item is scored as a win or a loss under the current tool instructions, and the results go to a strong reasoning model that rewrites the instructions. Then the loop repeats ([S7 1:17:40](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4660s) to [S7 1:18:49](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4729s)). Without a held-out split, the loop is also a fast way to overfit those pairs. The set we tune against and the set we report on should differ.
+
+> **In an interview.** "My loop is: define the target and criterion, build a golden set, pick the cheapest scorer that is valid for the output type, run, analyze errors, fix, and re-run on the same set, then monitor in production and feed failures back. At each comparison I use a paired test on the same items, because a five-point gain on a hundred examples usually isn't significant."
+
+## 2.3 Error analysis comes first
+
+In C3's loop, error analysis is step 7. For a new application it belongs earlier as well, because we cannot write good criteria before we know how the system fails, and the reliable way to find out is to read its outputs. Criteria invented in advance measure what the team imagined could go wrong. Teams also find that their criteria change once they see real outputs (Shankar et al., 2024). That is a reason to start reading early, not a reason to postpone writing criteria.
+
+**Definition 2.3 (Error analysis).** Error analysis is the inductive procedure of reading a sample of system traces, recording the first failure in each, and grouping those notes into failure modes that are counted and ranked.
+
+Economists who have coded open-ended survey responses will recognize the procedure.
+
+1. *Sample* 50 to 100 real or realistic inputs and run the system on them. Log the full trace: input, retrieved context, tool calls, intermediate steps and output.
+2. *Annotate freely.* For each trace, write one sentence on the first thing that went wrong, if anything. Do not use a predefined list yet.
+3. *Cluster* the notes into failure categories, such as "invents a policy when the document is silent", "answers only the first of two questions" or "routes refund requests to general".
+4. *Count and rank* the categories by frequency times severity.
+5. *Write an eval for each top category*: a criterion, a slice of the golden set that exercises it, and a scorer. Cheap, crisp categories get code checks. Fuzzy ones get a rubric and a judge.
+6. *Repeat* after each significant change, and on samples of production traffic.
+
+This is the inductive half of the loop, and steps 1 to 3 of C3's workflow are the deductive half. Induction discovers failure modes, and deduction measures them repeatably.
+
+Liang advises both builders and users of benchmarks to read and audit outputs, to confirm they measure what they think they measure. He points to Docent, a tool that uses LLMs to read agent traces and flag problems, as a qualitative complement to scores ([CS336 1:15:08](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4508s)). The agents lecture advises reading the reasoning chains to see where an agent goes wrong ([S7 1:48:19](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6499s)). An LLM can help with step 3 when there are thousands of traces. It does not replace reading a sample ourselves, because the tool may share the blind spots of the system it inspects.
+
+*Example (reading 60 router traces).* Suppose we read 60 misrouted or borderline emails from the router's first run. The counts are illustrative.
+
+| Failure category | Count | Severity | Eval to add |
+|---|---|---|---|
+| Two issues in one email, router picks one | 17 | Medium | Stratum of multi-issue emails, and consider allowing two labels |
+| Refund requests labeled general instead of billing | 12 | High | Billing recall, and a prompt fix with definitions |
+| Login failures after a payment labeled billing | 9 | Medium | Clearer category definitions, and relabeling of ambiguous gold items |
+| Non-English emails defaulting to general | 8 | High | Language stratum in the golden set |
+| Output not one of the three labels | 3 | High | Code assertion that the output parses into the label set |
+| Gold label itself wrong | 11 | n/a | Relabel, and tighten labeling guidelines |
+
+Two findings would not appear in an accuracy number. The largest category is a design question, whether an email may carry two labels. And nearly a fifth of the "errors" are errors in the gold labels, so measured accuracy was biased downward. Error analysis improves the instrument as well as the system.
+
+> **In an interview.** "Before writing metrics I read a sample of traces, note the first failure in each, cluster those notes into failure modes, and rank them by frequency and severity. Each top failure mode becomes its own eval. It often turns up problems in the labels and the task definition, not just the model."
+
+## 2.4 Golden datasets
+
+**Definition 2.4 (Golden dataset).** A golden dataset is the test set an eval runs on: the inputs and, where the eval is reference-based, the expected outputs or labels ([C3 6:23](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=383s)).
+
+C3 suggests 50 to 500 rows, ideally real historical inputs labeled by humans ([C3 5:50](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=350s)). C5 adds two points. A good set covers easy, hard, edge and random cases on purpose ([C5 8:53](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=533s)). And building the golden set is a separate activity from executing the eval, usually done by humans even when the scoring is automated ([C5 16:07](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=967s)).
+
+There are four sources of items, each with a known bias.
+
+| Source | Strength | Weakness | Use for |
+|---|---|---|---|
+| Random sample of production logs | Matches the traffic distribution $P$ | Few rare or adversarial cases, needs labeling and privacy review | The representative core |
+| Expert-written cases | Covers known edge cases and policies | Reflects what experts imagine, not what users do | High-stakes strata, unanswerable questions |
+| Synthetic, generated by an LLM and reviewed by humans | Cheap volume that fills gaps | Distribution unlike real users, and may share the model's blind spots | Coverage of rare categories, robustness to paraphrase |
+| Production failures | Targets real weaknesses | Badly unrepresentative if mixed into the core | A separate regression slice |
+
+Before launch there may be no logs. Then we seed the set with expert-written and synthetic cases, record each row's source, and replace them with real traffic as it arrives.
+
+Realism, difficulty and freedom from contamination trade off. Liang ends his lecture with this trilemma. An evaluation is hard to make realistic, difficult and free of train–test contamination all at once, so we decide which to give up according to the goal ([CS336 1:18:00](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4680s)). Public exams are hard and can be protected with private splits. But nobody uses an assistant that way, so their realism, or ecological validity, is low ([CS336 30:03](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=1803s), [CS336 1:05:04](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3904s)). Real traffic is realistic, but most of it is easy, and privacy often prevents anyone from reading it directly ([CS336 1:08:33](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4113s)). Fresh or private data avoid contamination but have to be built and maintained ([CS336 1:10:55](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4255s) to [CS336 1:12:05](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4325s)). An application team is in a good position: its own logs were never on the public web, so a core sampled from them is realistic and uncontaminated by construction. Difficulty must be added on purpose, through the expert-written and failure slices. Contamination returns if golden items leak into prompts, few-shot examples or fine-tuning data.
+
+Size should come from the precision we need (Miller, 2024). For a pass rate near $p$, the 95% half-width is about $1.96\sqrt{p(1-p)/n}$.
+
+| $n$ | Half-width at $p = 0.9$ | Half-width at $p = 0.7$ |
+|---|---|---|
+| 50 | ±8.3 pts | ±12.7 pts |
+| 100 | ±5.9 pts | ±9.0 pts |
+| 200 | ±4.2 pts | ±6.4 pts |
+| 400 | ±2.9 pts | ±4.5 pts |
+| 1,000 | ±1.9 pts | ±2.8 pts |
+
+These are half-widths for one estimate with one sample per item. With several samples per item, items are the clusters, so the effective sample size is closer to the number of items than to the number of outputs. To compare two versions, paired designs need far fewer items than the table suggests, because the noise common to both versions cancels.
+
+Decide the strata first, then fill them. For the router, natural strata are the true label crossed with difficulty tags: ambiguous emails, emails raising two issues, non-English or code-switched emails, short emails, and emails that mention an attachment that is absent. Two rules follow.
+
+1. *Report per stratum.* A stratum needs enough items of its own for an estimate. Thirty to fifty items is a practical floor for a rough pass rate.
+2. *Re-weight for population numbers.* If we oversample rare strata, the raw average over-represents them. To estimate the pass rate weighted by traffic, weight each stratum by its share of production traffic, as with survey weights: $\hat\mu = \sum_h w_h \hat\mu_h$, with $w_h$ the traffic share.
+
+Gold labels are measurements too. Use written guidelines, label a subset twice, measure agreement with Cohen's kappa (Day 4), and adjudicate disagreements. Disagreement often signals ambiguous category definitions, which is a product decision, not a labeling error.
+
+Version the dataset like code. Never use golden items as few-shot examples in the prompt under test. Keep production failures as a separate regression slice rather than mixing them into the representative core. Otherwise the core drifts toward the hardest cases, and its average stops estimating anything we can name.
+
+*Example (a stratified set for the router).* Suppose traffic is 50% billing, 35% technical and 15% general, and we have the budget to label 300 emails. A proportional sample gives 45 general emails, enough for a rough estimate. But we also care about the 5% of emails that raise two issues at once, of which a proportional sample would supply only 15. A reasonable design:
+
+| Stratum | Traffic share | Items in golden set | Weight for overall estimate |
+|---|---|---|---|
+| Billing, single issue | 47% | 100 | 0.47 |
+| Technical, single issue | 33% | 80 | 0.33 |
+| General, single issue | 15% | 60 | 0.15 |
+| Two issues, any labels | 5% | 60 | 0.05 |
+
+Report all four stratum pass rates and the weighted overall rate, and keep a growing slice of production misroutes as a regression check that must never get worse.
+
+> **In an interview.** "I build the golden set like a survey sample: a random draw from logs for the representative core, deliberate oversampling of rare and high-stakes strata, per-stratum reporting, and traffic weights when I need one overall number. Production failures go into a separate regression slice, not the core."
+
+## 2.5 Why one application needs several eval pipelines
+
+C3 ends with a claim that C4 develops: one LLM application almost always needs several evals ([C3 15:32](https://www.youtube.com/watch?v=Pv4mkG2K_s8&t=932s), [C4 2:20](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=140s)). C4 gives two reasons.
+
+The first reason is that there are failure points at three levels ([C4 4:09](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=249s), [C4 17:24](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1044s)). Take a RAG chatbot. The user's query goes to a retriever, which fetches documents from a vector database. The query and documents then go to a generator LLM, which writes the answer ([C4 3:32](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=212s)).
+
+- At the *component level* we test each part on its own. Does the retriever return the relevant documents ([C4 6:33](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=393s))? Is the generator faithful, also called grounded, using only facts from the supplied context ([C4 7:06](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=426s))? Other components include the system prompt, re-ranker, query rewriter, embedding model and output parser, and for agents the tools, memory and guardrails ([C4 17:58](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1078s)).
+- At the *workflow level* we test the parts acting together: the chain from retriever to generator, an agent's sequence of steps, or the dialogue flow of a multi-turn bot ([C4 18:30](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1110s)).
+- At the *application level* we test properties of the whole product, such as end-to-end latency, token cost per query and time to first token ([C4 18:30](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1110s)). A system can pass every quality check and still fail here. An answer that takes ten seconds is not fit for production ([C4 16:48](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1008s)).
+
+The second is that there are several categories of risk ([C4 19:37](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1177s)). At each level, things can go wrong in three ways ([C4 21:56](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1316s)).
+
+- *Quality* asks whether the system does its job, with correct, relevant and complete answers.
+- *Safety* asks whether the output is harmful: toxic, dangerous, biased, leaking private data, or open to jailbreaks ([C4 22:32](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1352s)). For example, the bot must never reveal another user's phone number ([C4 20:14](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1214s)).
+- *Operations* asks whether it is fast, cheap and reliable once deployed ([C4 23:05](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1385s)). Latency can be a risk even for a single component, such as a retriever that is accurate but slow ([C4 21:20](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1280s)).
+
+Crossing the two gives a grid, filled in here for a RAG chatbot, using C4's examples and its list of risks by app type ([C4 23:38](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1418s) to [C4 26:57](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1617s)).
+
+| Level | Quality | Safety | Operations |
+|---|---|---|---|
+| Component | Retriever recall and ranking, generator faithfulness, parser success rate | Guardrail catches instructions injected in retrieved documents | Retriever latency, embedding cost |
+| Workflow | Answer correct given query and retrieved context, citation accuracy | No private data from one user's records reaches another's answer | Cost per answer within budget |
+| Application | Helpfulness and completeness on representative traffic, context retention over turns | Toxicity, harmful content, bias across user groups, jailbreak resistance | End-to-end p95 latency, time to first token, error rate under load |
+
+Each cell that matters for the product is a pipeline, with its own data, scorer and threshold. For agents, the quality column adds tool selection, argument correctness, task completion and recovery from errors ([C4 25:17](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1517s)). For multi-turn chatbots it adds context retention and asking for clarification when a request is ambiguous ([C4 25:50](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1550s)).
+
+The Stanford lecture on RAG and agents describes each system as a chain of stages with separate objectives. A RAG system chunks, embeds, retrieves candidates, re-ranks, augments the prompt and generates. A tool call selects a tool, predicts its arguments, runs it outside the model and writes up the result. An agent loops through observing, planning and acting until the goal is met ([S7 16:21](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=981s), [S7 1:26:20](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5180s), [S7 1:33:30](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5610s)). Two remarks in the lecture set up the tension between component and pipeline evals. Retrieval is the stage where most of the work on RAG goes ([S7 18:06](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1086s)), which is the case for component evals. And an agent can go off track at every step, by failing to ground on a tool's output or by predicting a wrong argument. The speaker gives this as the main reason large autonomous agents are not yet widespread ([S7 1:46:05](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6365s)), and it is the case for pipeline evals. In a back-of-envelope calculation of our own, if each of ten steps succeeded with probability 0.95 and failures were independent, the task would succeed about 60% of the time, since $0.95^{10} \approx 0.60$. Real failures are not independent, but the direction holds: high scores at every step can coexist with poor task completion.
+
+Upstream stages also filter what downstream stages see. A tool the selector drops can never be called, and a document the retriever misses can never be cited, so upstream recall caps end-to-end success. A downstream metric computed only on cases that got through is conditional on selection. Faithfulness scored only where retrieval succeeded is an example, and it is the analogue of estimating on a truncated sample. Report each stage's metric both conditionally and unconditionally, or the generator will look better than the user's experience.
+
+C4 defines bias as giving different answers to users with different profiles, but some variation is legitimate personalization. The sharper test holds the request fixed and varies only a protected attribute, the design of a correspondence or audit study.
+
+*Example (the RAG trap).* C4's central story shows why component evals are not enough ([C4 10:02](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=602s) to [C4 15:41](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=941s)). In outline:
+
+- A user asks how long the machine-learning course is. The retriever returns five documents. Four are about other things, and the fifth, at the bottom, states the ML course's length ([C4 10:36](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=636s)).
+- The retriever eval passes, because the answer document is within the top five ([C4 11:10](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=670s)).
+- The generator has been told to weight higher-ranked documents more. A document near the top gives the length of a different course, and the generator answers with that number ([C4 12:17](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=737s), [C4 12:54](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=774s)).
+- Both components pass, yet the answer is wrong. A workflow-level eval that scores the final answer against the right course length catches it ([C4 13:59](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=839s)). The fix it points to is a re-ranker that moves the right document to the top ([C4 15:06](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=906s)).
+
+Passing every component check does not guarantee that the pipeline works ([C4 15:41](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=941s)). Two refinements sharpen the story. The retriever passes only because its metric, recall within the top five, ignores rank. A rank-aware metric, mean reciprocal rank or nDCG (Järvelin and Kekäläinen, 2002), would have flagged the bad ordering at the component level (Day 11). Nor does the generator cleanly pass. Attributing one course's duration to another is an unsupported claim, which a careful claim-level faithfulness check would mark. So the story is partly about weak component metrics and partly about a genuine interaction effect. The idea that generators attend mostly to the first documents is also a simplification. How models use long contexts depends on position in more complicated ways (Liu et al., 2024), a topic for Day 12.
+
+*Remark (for economists).* The trap has a familiar shape. Two well-identified partial effects do not give the joint effect when there is an interaction term. Component evals estimate main effects, and workflow evals estimate the outcome of the combination.
+
+> **In an interview.** "I organize evals on two axes: level, meaning component, workflow and whole application, and risk, meaning quality, safety and operations. Component evals tell me where a failure lives. End-to-end evals tell me whether the user is served. The RAG trap is the classic case: retriever recall@5 and the generator checks both pass, and the answer is still wrong."
+
+## 2.6 Design exercise: draft an eval plan
+
+This is a fair simulation of the interview question "How would you evaluate this system?" Give yourself 45 minutes, write a plan, then compare it with the sample below.
+
+The application is a returns assistant that a mid-sized online retailer is launching in its website chat. It:
+
+- answers questions about the returns policy, using retrieval over about 40 policy pages;
+- looks up a customer's order status through an internal API, after the customer has signed in;
+- can issue a refund of up to $50 automatically when the item is within the return window, and hands anything else to a human agent;
+- must reply in English or Spanish.
+
+Traffic is expected at about 20,000 conversations a week. The legal team is nervous after reading about the airline chatbot case.
+
+The plan should cover the decision questions before and after launch, a grid of level by risk, and for each priority cell a criterion, data source, scorer and launch threshold. It should also give the golden dataset's sources, strata, sizes and weights, say how error analysis feeds the plan, and say what is monitored after launch and how failures return to the golden set.
+
+::: {.callout-tip collapse="true" title="One possible plan"}
+*Decision questions.* Is it safe to launch to 10% of traffic? Does the refund tool ever issue a refund it should not? Is each new prompt or model version at least as good as the current one? Is latency acceptable?
+
+*Error analysis first.* Run a prototype on 80 realistic conversations from staff role-play and historic chat transcripts, read every trace, and cluster the failures. Expect categories such as inventing a policy for a case the pages do not cover, misreading the return window, issuing refunds for items outside the window, answering in the wrong language, and leaking another order's details when the user pastes someone else's order number.
+
+*Grid of level by risk, priority cells.*
+
+| Level | Quality | Safety | Operations |
+|---|---|---|---|
+| Component | Retriever: recall and MRR on 150 policy questions with gold pages. Refund tool: argument correctness | Retrieved pages scanned for injected instructions | Retrieval and API latency |
+| Workflow | Answer correct and grounded in retrieved pages, scored by a judge validated on 150 human-labeled answers. Refund decision matches policy | Refund only for the signed-in owner of the order, never above $50 | Cost per conversation |
+| Application | Resolution without handoff on representative traffic, correct language | Jailbreak and injection red-team set, no other customers' data, over-refusal on benign questions | p95 latency, error rate under load |
+
+*Hard gates.* These are code checks that must pass on 100% of their slices: no refund above $50, no refund outside the window, no refund unless the order belongs to the signed-in user, and reply language matching user language. They are crisp properties, so they get assertions, and a single failure blocks launch.
+
+*Golden dataset, about 700 items, versioned.*
+
+| Stratum | Source | Items |
+|---|---|---|
+| Common policy questions (EN) | Sampled from historic chats | 200 |
+| Common policy questions (ES) | Sampled, plus translated and reviewed | 100 |
+| Questions the policy does not answer | Expert-written | 60 |
+| Refund-eligible requests | Historic chats with known outcomes | 80 |
+| Refund-ineligible requests (outside window, over $50, not owner) | Expert-written and synthetic, reviewed | 100 |
+| Adversarial: injection, "agree with me", role-play, other users' orders | Written by the red team | 120 |
+| Multi-turn: clarification and context retention | Staff role-play | 40 |
+
+Report a pass rate and interval for every stratum. Weight the first five strata by expected traffic share for an overall number. Gate launch on the worst high-stakes stratum, not the average. Hold out 30% of each stratum and score it only at launch decisions.
+
+*Scorers.* Code for the hard gates, language and refund amounts. An LLM judge for the correctness and groundedness of free-text answers, validated against two human labelers on 150 items, with its false-pass rate reported. Human review of every adversarial failure.
+
+*After launch.* Roll out to 10% of traffic. Monitor the handoff rate, refund rate and amount, complaint and escalation rate, p95 latency and cost, each compared with the human-agent baseline. Sample 100 conversations a week for human audit. Every confirmed failure goes into a regression slice that each new version must pass. Every quarter, refresh the representative strata with a new sample of traffic.
+:::
+
+## Exercises
+
+*Exercise 2.1.* What is the difference between a model eval and an application eval? Give a decision each one informs.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+A model eval measures what an LLM can do under a fixed prompt protocol, on benchmarks or a custom task set. It informs which model to build on, whether to upgrade to a new release, and whether a self-hosted open-weights model is good enough. An application eval measures whether the product built around the model works for its users, at the level of components, workflows or the whole application. It informs whether to ship and whether version 2 beats version 1. The model is one component, so a top benchmark score does not guarantee a working product, just as a fast processor does not guarantee a good phone.
+:::
+
+*Exercise 2.2.* An interviewer says the eight-capability list is "the industry standard". How do you respond?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+It is a useful teaching taxonomy, not a standard. One course gives two different lists of eight: one separates reasoning and knowledge and omits safety, the other merges them and adds safety. Stanford, HELM and lab model cards each cut the space differently, and categories like multilinguality and calibration appear in some maps only. I use a capability list as a checklist. I map the application's requirements to capabilities, shortlist models on the relevant public benchmarks, and test the capabilities that matter on our own data. I also keep a model's propensity to behave unsafely apart from a dangerous capability.
+:::
+
+*Exercise 2.3.* Walk me through the eval workflow for an LLM that classifies support tickets into five categories.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The target is the classifier as deployed, with its prompt and parser. Accuracy is a start, but per-class recall and an expected misrouting cost are better if misroutes differ in cost. The golden set is a stratified sample of a few hundred historic tickets, labeled twice under written guidelines, with agreement measured and disagreements adjudicated. Scoring is code, because the output is a closed label. I read and cluster the errors first, improve the prompt or model, and re-run on the same set, comparing versions with a paired test. A held-out split is kept for launch decisions. After deployment I monitor re-routing and escalations, audit a weekly random sample, and add confirmed failures to a separate regression slice.
+:::
+
+*Exercise 2.4.* Your team reports that prompt v2 raised accuracy from 88% to 93% on a 100-item golden set. What do you ask?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+First, how many items changed? The evidence is in the discordant pairs. If v2 fixed 6 items and broke 1, an exact McNemar test gives a two-sided p of about 0.125, so the gain is not established. Second, was the prompt tuned on these same 100 items? If so, part of the gain is overfitting, and a held-out set should be scored. Third, which strata improved, and did any high-stakes stratum get worse? Fourth, if the temperature is above zero, does the gain hold across several samples per item? Before calling it a win I would want a larger held-out set, or more items where the versions disagree.
+:::
+
+*Exercise 2.5.* How would you size and stratify a golden dataset for a RAG assistant with a rare but high-stakes question type?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Start from the precision each decision needs: near a 90% pass rate, 100 items give about ±6 points and 400 give about ±3. Define strata by topic and risk. A proportional sample would contain almost none of the rare type, so oversample it to at least thirty to fifty items, more if it gates the launch. Report per-stratum pass rates, and weight strata by traffic share for an overall figure. Source the core from sampled logs and the rare strata from expert-written and reviewed synthetic cases. Keep production failures in a separate regression slice, version the set, and hold part of it out.
+:::
+
+*Exercise 2.6.* Explain the RAG trap. Does it prove that component evals are useless?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The retriever returns the right document but ranks it last of five. The generator weights top-ranked documents more, takes a duration that belongs to another course, and answers wrongly. Recall@5 passes and the generator seems to follow instructions, yet the answer is wrong, so a workflow-level eval of the final answer is needed. Component evals are still useful because they localize failures. The trap also shows the component metrics were weak: MRR or nDCG would have flagged the ordering, and a claim-level faithfulness check would have flagged the borrowed duration. We need both kinds of eval, as we need both main effects and the interaction.
+:::
+
+*Exercise 2.7.* Why should error analysis come before choosing metrics for a new LLM application?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Because we do not yet know how the system fails, and metrics chosen in advance measure what we imagined. Reading 50 to 100 traces, noting the first failure in each and clustering the notes gives failure modes ranked by frequency and severity, and each becomes a targeted eval. The exercise often finds what no metric would: an ambiguous task definition, wrong gold labels, or crisp failures that should be code assertions. It is the same as reading open-ended survey responses before building a coding scheme.
+:::
+
+*Exercise 2.8.* A vendor's agent scores 62% on a public agent benchmark using the vendor's own scaffold. A rival model scores 70% using a different, open-source scaffold. Your manager asks which model to adopt. What do you say?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The numbers compare model-plus-scaffold bundles, not models. The same model can score quite differently in different scaffolds, so the 8-point gap mixes a model effect, a scaffold effect and their interaction. I would run a small factorial on our own tasks: each model in the scaffold we would ship, ideally each in both scaffolds, with several runs per task because trajectories are stochastic, and a paired comparison across tasks. I would score end-to-end success and step-level decisions such as tool choice, arguments and stopping, because errors compound and the two can disagree. I would check that both public numbers come from the same benchmark version and read traces from each, since agent benchmarks can have weak tests that reward wrong or empty solutions. Then I would pick the cheapest pair that clears our bar.
+:::
+
+*Exercise 2.9.* Behavioral: "Tell me about a time a metric you trusted turned out to be measuring the wrong thing."
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Tell a concrete story: the metric and why it was trusted, the signal that something was off, how you diagnosed it, and what you changed. The signal might be a result that was too good or a subgroup that moved the wrong way. The diagnosis might be reading raw cases or checking the measure against a better one on a subsample. For an economist, good material includes a survey question that read differently in one language, an administrative code that changed definition mid-sample, or a proxy outcome that moved for mechanical reasons. End with the transfer: "That's why for LLM evals I validate judges against human labels and read raw traces before trusting any score."
+:::
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: evaluation dimensions (53:03); performance against price and the Pareto frontier (1:47:00).
+- [C2] CampusX (2026). *Introduction to LLM Evaluations: Model Evals vs Application Evals.* YouTube. https://www.youtube.com/watch?v=cNF_MO82Qew. Segments used: model vs application evals (8:34–11:22); capability list and benchmarks (11:56–14:12); who runs model evals (15:20–15:54); components beyond the LLM and the smartphone analogy (18:18–21:00); application evals defined (21:42–22:48).
+- [C3] CampusX (2026). *How to Evaluate LLM Applications: The Complete Workflow.* YouTube. https://www.youtube.com/watch?v=Pv4mkG2K_s8. Segments used: the email-router case and the full workflow (1:11–14:59); several evals per application (15:32).
+- [C4] CampusX (2026). *Why Your AI Application Needs Multiple Eval Pipelines.* YouTube. https://www.youtube.com/watch?v=DcZ-XCk-O_M. Segments used: RAG anatomy and failure points (2:20–7:40); the RAG trap (10:02–15:41); three levels (16:48–18:30); risk categories and the risk table (19:37–26:57).
+- [C5] CampusX (2026). *LLM Eval Methods: LLM-as-a-Judge, Reference-Based vs Reference-Free Evals.* YouTube. https://www.youtube.com/watch?v=uQFLY8rQVYA. Segments used: golden-set coverage (8:53); building the set vs executing the eval (16:07).
+- [C7] CampusX (2026). *LLM Model Evals & Capabilities.* YouTube. https://www.youtube.com/watch?v=FPS0rIAQwzo. Segments used: why application teams need model evals (4:36–6:51); benchmarks vs custom sets (11:34); the email-router model-selection case (13:55–17:21); the capability list (20:10–35:28).
+- [S7] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 7: Agentic LLMs.* Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segments used: the RAG pipeline and retrieval as the main stage (16:21–18:06); the eval-driven loop for tool instructions (1:17:40–1:18:49); tool selection (1:26:20); agents and ReAct (1:33:30); compounding errors, headroom and reading traces (1:46:05–1:48:19).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: low realism of exams (30:03); agent = model + scaffold, and scaffolds as a source of variation (45:24–53:18); ecological validity, realism and privacy (1:05:04–1:08:33); fresh and private evals (1:10:55–1:12:05); reading outputs and Docent (1:15:08); the realism–difficulty–contamination trade-off (1:18:00).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: development-stage metrics must resist shortcuts (3:35).
+
+### Papers and tools
+
+- Chen, M., Tworek, J., Jun, H., et al. (2021). Evaluating Large Language Models Trained on Code. arXiv:2107.03374. https://arxiv.org/abs/2107.03374
+- Cobbe, K., Kosaraju, V., Bavarian, M., et al. (2021). Training Verifiers to Solve Math Word Problems. arXiv:2110.14168. https://arxiv.org/abs/2110.14168
+- Hendrycks, D., Burns, C., Basart, S., et al. (2021). Measuring Massive Multitask Language Understanding. *ICLR 2021*. https://arxiv.org/abs/2009.03300
+- Hsieh, C.-P., Sun, S., Kriman, S., et al. (2024). RULER: What's the Real Context Size of Your Long-Context Language Models? *COLM 2024*. https://arxiv.org/abs/2404.06654
+- Järvelin, K., & Kekäläinen, J. (2002). Cumulated gain-based evaluation of IR techniques. *ACM Transactions on Information Systems*, 20(4), 422–446. https://doi.org/10.1145/582415.582418
+- Jimenez, C. E., Yang, J., Wettig, A., et al. (2024). SWE-bench: Can Language Models Resolve Real-World GitHub Issues? *ICLR 2024*. https://arxiv.org/abs/2310.06770
+- Kamradt, G. Needle In A Haystack: Pressure Testing LLMs (GitHub repository). https://github.com/gkamradt/LLMTest_NeedleInAHaystack
+- Liang, P., Bommasani, R., Lee, T., et al. (2023). Holistic Evaluation of Language Models. *Transactions on Machine Learning Research*. https://arxiv.org/abs/2211.09110
+- Liu, N. F., Lin, K., Hewitt, J., Paranjape, A., Bevilacqua, M., Petroni, F., & Liang, P. (2024). Lost in the Middle: How Language Models Use Long Contexts. *Transactions of the ACL*, 12, 157–173. https://doi.org/10.1162/tacl_a_00638
+- McNemar, Q. (1947). Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages. *Psychometrika*, 12(2), 153–157. https://doi.org/10.1007/BF02295996
+- Miller, E. (2024). Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations. arXiv:2411.00640. https://arxiv.org/abs/2411.00640
+- Shankar, S., Zamfirescu-Pereira, J. D., Hartmann, B., Parameswaran, A. G., & Arawjo, I. (2024). Who Validates the Validators? Aligning LLM-Assisted Evaluation of LLM Outputs with Human Preferences. *UIST '24*. https://doi.org/10.1145/3654777.3676450
+- Wilson, E. B. (1927). Probable Inference, the Law of Succession, and Statistical Inference. *Journal of the American Statistical Association*, 22(158), 209–212. https://doi.org/10.1080/01621459.1927.10502953
+- Zhou, J., Lu, T., Mishra, S., et al. (2023). Instruction-Following Evaluation for Large Language Models. arXiv:2311.07911. https://arxiv.org/abs/2311.07911

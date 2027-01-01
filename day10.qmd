@@ -1,0 +1,463 @@
+---
+title: "Day 10 — The statistics of eval scores"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Treat an eval score as an estimate and report it with honest uncertainty: clustered standard errors, small-sample intervals, paired comparisons, power, multiple comparisons, and what recent research adds. **Sources.** [C11](https://www.youtube.com/watch?v=RG5A-W3eMHI), [CS224N](https://www.youtube.com/watch?v=TO0CqzqiArM) and [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM), and the statistics papers under References. Drills: [`code/day10_eval_stats.py`](code/day10_eval_stats.py) and [`code/day10_small_n.py`](code/day10_small_n.py). **Prerequisites.** Day 9 (the text-to-SQL case and its 20-question results). Day 6 (prediction-powered inference), Day 7 (pass@k) and Day 8 (signal and noise in benchmarks) are used in Section 10.5.
+:::
+
+Day 9 ended with five candidate models scored on 20 questions, and with a decision that hinged on whether a 5-point gap exceeded 3.3 points. Every eval score in this book is an estimate of a population quantity: the accuracy the model would achieve on the distribution of questions the golden set represents. The tools below are standard to an econometrician. What is specific to LLMs is where the variance comes from, and the sample sizes at which evals are run. The drill script simulates each piece, and its output appears in Section 10.6.
+
+## 10.1 Questions are clusters: the design effect
+
+With temperature above zero we may sample each question $k$ times. The $nk$ draws are not independent. Some questions are hard for the model and some are easy, so draws on the same question are correlated. Write $p_q$ for the model's success probability on question $q$. Then
+
+$$
+\operatorname{Var}(\bar y) = \frac{1}{n}\left(\sigma_b^2 + \frac{\sigma_w^2}{k}\right), \qquad
+\sigma_b^2 = \operatorname{Var}(p_q),\quad \sigma_w^2 = E[p_q(1-p_q)] .
+$$
+
+**Definition 10.1 (Design effect).** The design effect is the ratio of the variance of the mean score to its variance under $nk$ independent draws. Here it equals $1 + (k-1)\rho$, where $\rho = \sigma_b^2/(\sigma_b^2+\sigma_w^2)$ is the intra-question correlation.
+
+Two consequences follow.
+
+- The correct standard error treats questions as the unit. We compute each question's mean score and take the standard error of those $n$ means. This is a cluster-robust standard error.
+- Extra samples per question shrink only the term $\sigma_w^2/k$. As $k \to \infty$ the variance falls to $\sigma_b^2/n$, not to zero. Only more questions reduce the between-question term.
+
+The second point corrects the lecture's suggestion that repeating the whole eval five times makes the ranking trustworthy ([C11 1:53:05](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6785s)). Repeated runs average away sampling noise within the 20 questions. They cannot tell us how the models would do on 20 different questions.
+
+*Example.* In Part A of the drill, 400 questions with 5 samples each give a naive standard error of 1.09 points and a clustered one of 1.63 points. The design effect is 2.26, so the 2,000 draws carry the information of about 886 independent ones. With a single sample per question the standard error would be about 2.4 points. The four extra samples help, but much less than the naive formula suggests. The implied intra-question correlation is $(2.26-1)/4 \approx 0.32$.
+
+> **In an interview.** "Questions are the sampling unit. With several samples per question I cluster at the question level, and I spend budget on more questions before more samples, because extra samples cannot remove the between-question variance."
+
+## 10.2 Intervals: Wald, Wilson and the bootstrap
+
+For a proportion $\hat p$ on $n$ items, the Wald interval $\hat p \pm z\sqrt{\hat p(1-\hat p)/n}$ is the one most people compute. It fails where small evals live, near 0 or 1 with small $n$. For 18/20 it gives [0.77, 1.03], an upper limit above 100%. For 20/20 it gives [1, 1], an interval of zero width.
+
+**Definition 10.2 (Wilson interval).** The Wilson (1927) interval inverts the score test instead of the Wald test:
+
+$$
+\frac{\hat p + \frac{z^2}{2n}}{1+\frac{z^2}{n}} \;\pm\; \frac{z}{1+\frac{z^2}{n}}\sqrt{\frac{\hat p(1-\hat p)}{n} + \frac{z^2}{4n^2}} .
+$$
+
+It stays inside [0, 1] and has close to nominal coverage even for small $n$. For 18/20 it gives [0.70, 0.97], and for 20/20 it gives [0.84, 1.00].
+
+**Definition 10.3 (Bootstrap, cluster bootstrap).** The bootstrap (Efron, 1979) resamples items with replacement and recomputes the statistic, and takes the interval from the resampled values. It needs no formula and extends to any metric: F-scores, medians of latency, differences of model scores. With several samples per question, the cluster bootstrap resamples questions and keeps each question's samples together.
+
+*Example.* In Part B of the drill, at 60 questions and 62% accuracy, the three intervals are almost identical and about ±12 points wide. The comparison says less about which formula to use than about how wide any honest interval is at the sample sizes used in practice. Wilson is the default for single proportions on small sets, and the cluster bootstrap for anything more complicated. Section 10.5 refines this advice near the ceiling, where the percentile bootstrap fails.
+
+## 10.3 Comparing and ranking models
+
+When two models answer the same questions, we compare them on the per-question differences $d_q = b_q - a_q$:
+
+$$
+\operatorname{Var}(\bar d) = \frac{\operatorname{Var}(a) + \operatorname{Var}(b) - 2\operatorname{Cov}(a,b)}{n}.
+$$
+
+Models tend to find the same questions hard, so $\operatorname{Cov}(a,b) > 0$ and the paired variance is much smaller than the unpaired one.
+
+**Definition 10.4 (McNemar's test).** For binary scores on shared questions, McNemar's test (McNemar, 1947) uses only the discordant questions, those where one model is right and the other wrong. Under the null of equal accuracy, the split of discordant questions is Binomial$(n_{01}+n_{10}, \tfrac12)$, and the exact test is a binomial test on that split. Concordant questions, where both are right or both wrong, drop out.
+
+*Example.* In Part C of the drill, on 400 shared questions, model B leads by 1.5 points. Treated as independent samples, the standard error is 3.4 points and $z = 0.44$. Paired, the standard error is 1.5 points and $z = 1.00$. The data are the same, and the standard error is less than half as large. Only 36 of the 400 questions are discordant, 15 favoring A and 21 favoring B, and the exact McNemar p-value is 0.41. The difference is not significant under either analysis, but the paired analysis is the correct one and has far more power.
+
+**Remark (for economists).** This is a within-subject design, with questions as subjects and models as treatments. The paired standard error is the first-difference estimator with question fixed effects. The rule that every candidate is evaluated on the same items is therefore a variance-reduction device as well as a fairness rule.
+
+To detect a difference $\delta$ at two-sided level $\alpha$ with power $1-\beta$, the number of questions needed is
+
+$$
+n = \frac{(z_{1-\alpha/2} + z_{1-\beta})^2\,\sigma_d^2}{\delta^2},
+\qquad \sigma_d^2 \approx \pi_{\text{disc}} - \delta^2 \ \text{(paired, binary)},
+$$
+
+where $\pi_{\text{disc}}$ is the share of discordant questions. With $\alpha = 0.05$ and power 0.8, $(z_{0.975}+z_{0.8})^2 \approx 7.85$.
+
+Part D of the drill asks how many questions are needed to detect a 3-point gain from a 70% baseline. Paired, with 20% of questions discordant, the answer is 1,736. Paired with 10% discordant, it is 864. Unpaired, with independent question sets for each model, it is 3,550 per model.
+
+**Definition 10.5 (Minimum detectable effect).** The minimum detectable effect is the smallest difference an eval of a given size detects with the stated level and power. Turning the formula around gives $\delta \approx 2.80\sqrt{\pi_{\text{disc}}/n}$ for a paired binary comparison.
+
+With 20% discordance:
+
+| Questions | Minimum detectable difference (paired) |
+|---|---|
+| 20 | about 28 points |
+| 50 | about 18 points |
+| 200 | about 9 points |
+| 500 | about 6 points |
+
+A 20-question golden set can detect only differences that would be obvious without statistics. The speaker's range of 50 to 500 items ([C11 1:16:20](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4580s)) is right for distinguishing models that differ by 5 to 10 points. Most real model comparisons are closer than that.
+
+Ranking five models involves ten pairwise comparisons. At $\alpha = 0.05$ each, the chance of at least one false "significant" difference is well above 5%. For a handful of models the Holm (1979) or Bonferroni adjustment controls it. For many models a false-discovery-rate procedure (Benjamini & Hochberg, 1995) is the usual choice. In the five-candidate example of Day 9, even the comparison of candidate 1, at 18/20, with candidate 5, at 11/20, is fragile. In the most favorable case, seven questions that only candidate 1 gets right and none the other way, the exact McNemar p-value is $2 \times 0.5^7 \approx 0.016$. That fails a Bonferroni threshold of $0.05/10 = 0.005$.
+
+**Definition 10.6 (Winner's curse).** The winner's curse is the upward bias in the observed score of the top-ranked model. The model is selected because its score is high, and part of that height is noise.
+
+*Example.* Suppose five models are all truly 80% accurate on 20 questions. A quick simulation, not part of the drill, shows that the top observed score averages about 90% and is 18/20 or better about two-thirds of the time. Part E of the drill shows the companion fact. A given model has only a 14% chance of being the sole leader even when all five are equal, because ties and near-ties are common. The fixes are the ones an economist knows from forecasting competitions and from regression to the mean. Re-evaluate the winner on fresh held-out questions. Report a confidence set for ranks, the set of models that could plausibly be best, rather than a single winner. Shrink extreme scores toward the group mean.
+
+> **In an interview.** "I compare models on the same questions with paired tests, I size the golden set from a power calculation, and I adjust for multiple comparisons when ranking. When the winner is picked from many, I re-test it on fresh questions before believing its score."
+
+## 10.4 Reporting standards
+
+Miller (2024) makes the case for treating eval questions as a sample from a population. It covers clustered standard errors, paired comparisons and power analysis, and it is the best single reference for this day. A defensible eval report contains the following.
+
+1. The estimand: what population of questions the set represents and how it was built, including sources, stratification and who validated the answers.
+2. Sample sizes: the number of questions, the samples per question, and the slices.
+3. The protocol: prompt template, temperature, reasoning effort, token limit, tool access, harness and version, grader and version, and model versions and dates.
+4. Intervals: Wilson or cluster-bootstrap intervals for each score, with clustered standard errors when there are several samples per question.
+5. Paired differences between candidates, with McNemar or paired-bootstrap intervals, and an adjustment when many comparisons are made.
+6. Per-slice results by difficulty, question type and failure class, weighted to the deployment mix for the headline figure.
+7. Cost and latency distributions: price per query, and median and 95th-percentile latency, measured rather than taken from a leaderboard.
+8. A power statement: the smallest difference this eval could detect.
+9. Known threats: contamination risk, possible errors in gold answers, grader error.
+
+A report of this kind turns "candidate 1 scored 90%" into a result a product manager can act on. It is also the kind of answer that sets an economist apart in an evaluation interview.
+
+Public leaderboards rarely meet the standard. Neither Stanford benchmarking lecture attaches an interval to any leaderboard number it shows. The nearest they come are Dubois's answer to a student, that people comparing two models run a t-test ([CS224N 37:22](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2242s)), and Liang's suggestion that disclosing train–test overlap should become a norm, as reporting a confidence interval is in statistics ([CS336 1:10:22](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4222s)).
+
+Dubois does make the case for items 3 and 6. In the MMLU implementation episode (Day 7), one model's score moved by 15 points through protocol alone ([CS224N 1:05:50](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3950s)). That is more than any sampling interval. And a plain average weights every item equally, although items differ in stakes and in whom they matter to ([CS224N 1:12:48](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4368s)). Weighting to the deployment mix is the survey statistician's answer.
+
+> **In an interview.** "My eval report states the estimand, the sample sizes and the full protocol. Every score has an interval, every comparison is paired, and the report says the smallest difference the eval could have detected."
+
+## 10.5 What recent research adds
+
+Sections 10.1 to 10.4 are textbook statistics. Since 2024 several papers have checked how these tools behave on real LLM evals, which are often small, clustered and scored near the ceiling. Five findings change practice, and one of them refines Section 10.2.
+
+The first finding is that the central limit theorem should not be relied on below a few hundred items. Bowyer, Aitchison & Ivanova (2025) ran coverage simulations for five common eval designs: one model on independent questions, clustered questions, two independent models, two models on the same questions, and non-average metrics such as F1. With independent questions and $N = 100$, a nominal 95% CLT (Wald) interval covered the truth only about 92.5% of the time in their simulations. CLT intervals for a difference between two models also under-covered at small $N$, and the bootstrap under-covered for F1. In a real 20-question example, CLT intervals spilled outside [0, 1] or collapsed to zero width when a model got everything right. For a single proportion the authors recommend the Wilson interval or a Bayesian Beta–Bernoulli interval. Under a uniform prior, the posterior after $k$ successes in $n$ is $\text{Beta}(1+k,\ 1+n-k)$, and its 2.5% and 97.5% quantiles form the interval. For clustered questions they fit a Bayesian beta-binomial model, which was the only method in their comparison to reach nominal coverage at every sample size. They also give a paired Bayesian model for two models on the same questions and a Dirichlet posterior over the confusion matrix for F1-type metrics, all in a Python library, `bayes_evals`.
+
+None of this is new to statistics. Brown, Cai & DasGupta (2001) showed that the Wald interval for a binomial proportion has poor and erratic coverage, and not only at small $n$. Coverage jumps around as $n$ and $p$ change because the binomial is discrete. They recommend the Wilson or Jeffreys interval for small samples. The Jeffreys interval is the Bayesian interval under a $\text{Beta}(\tfrac12, \tfrac12)$ prior. What is new is the evidence that eval practice falls into exactly this regime. This refines Section 10.2. Part B of the drill found the three intervals almost identical, but that was at 62% accuracy. Near the ceiling, where safety pass rates and frontier models on saturated benchmarks sit, the percentile bootstrap fails along with Wald. Part 2 of the drill shows this.
+
+The second finding is that variance has more than one source. Section 10.1 split the variance of a score into a between-question part and a within-question sampling part. Madaan et al. (2024) add a third, which matters whenever we compare training runs: two fine-tunes, two data mixes, two checkpoints.
+
+**Definition 10.7 (Seed variance).** Seed variance is the spread of a benchmark score across models trained with the same recipe and different random seeds.
+
+Madaan et al. trained ten 7B-parameter models that differ only in seed and evaluated more than 280 models on 13 benchmarks. The seed standard deviation on MMLU was 0.57 points, against an item-sampling 95% half-width of 0.72. On the small COPA benchmark it was 2.15 points. The standard error of Section 10.2 is silent about this component, so it understates the uncertainty of a recipe comparison. Sampling error alone understates uncertainty in the same way when the treatment itself is noisy. In econometric terms this is a random-effects model with a between-replicate term. When it is affordable, two or three seeds per arm should be trained. When it is not, a continuous metric such as the probability of the correct answer, or the negative log-likelihood, had better signal-to-noise than accuracy on every benchmark they studied. For a fixed API model there is no seed to redraw, and the two components of Section 10.1 are the whole story. Day 8 covers the related signal-to-noise framework of Heineman et al. (2025).
+
+The third finding is a Bayesian alternative to pass@k. Small reasoning benchmarks such as a year's AIME papers have a few dozen problems and several samples per problem. Hariri et al. (2026) argue against pass@k there. They treat each graded attempt as a categorical outcome, which allows partial-credit rubrics as well as pass/fail, and put a Dirichlet prior on the outcome probabilities. They report the posterior mean of the rubric-weighted success probability with a credible interval. Under a uniform prior the posterior mean ranks models in the same order as average accuracy over samples, which is pass@1 averaged over $n$ draws (Day 7). The gain is honest uncertainty, not a new ranking. In simulations with known success rates, and on AIME 2024 and 2025, HMMT 2025 and BrUMO 2025, the approach converged faster and ranked models more stably than pass@k and its variants. In the binary case it is the familiar Beta–binomial. Two cautions carry over from earlier sections. Samples of the same problem are clustered, so the number of problems, not of samples, still limits precision (Section 10.1). And their rule of calling two models different only when their intervals do not overlap is conservative. Two 95% intervals can overlap even when a test on the difference rejects, so a paired comparison (Section 10.3) has more power.
+
+The fourth finding concerns cheap labels. Day 6 introduced prediction-powered inference (PPI): judge scores on every item, human labels on a random subset, and a correction for the judge's average error. Two extensions matter here. PPI++ (Angelopoulos, Duchi & Zrnic, 2023) weights the judge by a tuned coefficient $\lambda$, the control-variate slope. Asymptotically the estimate is then never less precise than one that uses the human labels alone, however poor the judge. AutoEval Done Right (Boyeau et al., 2025) applies PPI and PPI++ to evaluation metrics, including Bradley–Terry ratings from pairwise votes. Effective sample size rose by about 50% over human labels alone for ImageNet classifiers and protein-fitness predictors, and by about 20–25% for Chatbot Arena ratings with GPT-4 as the annotator. The authors warn against using synthetic labels alone to certify worst-case safety or fairness. The judge's quality sets the ceiling. Dorner, Nastl & Hardt (2025) prove that optimally tuned PPI is the best unbiased method and that its gain, the ratio of the human-only variance to the debiased estimator's variance, is at most $1/(1-\rho^2)$, where $\rho$ is the correlation between judge and true scores. When the judge is no more accurate than the model it judges, $\rho^2 \le 1/2$, so the gain is at most a factor of two: at best half the human labels are saved. Their experiments on MMLU and MT-Bench stayed under or near that bound.
+
+The fifth finding concerns few clusters. The clustered standard errors and cluster bootstrap of Sections 10.1 and 10.2 rely on many clusters. Agentic and specialized evals often have few, for example 40 coding tasks from 6 repositories, or 300 questions generated from 8 source documents. With so few clusters, cluster-robust standard errors and the ordinary resampling of clusters both reject too often. Cameron, Gelbach & Miller (2008), the standard applied-econometrics reference for inference with few clusters, show that the wild cluster bootstrap-t performs much better in that setting. Their motivating case is a policy evaluated in a handful of states. Bowyer et al.'s Bayesian beta-binomial model is the other option. Either way, the report should give the number of clusters next to the number of items, since the number of clusters limits precision.
+
+> **In an interview.** "Below a few hundred items I do not trust CLT intervals. I use Wilson or a Bayesian interval for a proportion, a hierarchical model or the wild cluster bootstrap when there are few clusters, and I remember that seed variance is missing from the usual standard error when I compare training recipes."
+
+## 10.6 Coding drill
+
+### Part 1: standard errors, pairing, power and ranking
+
+Run with `python code/day10_eval_stats.py` (needs numpy and scipy).
+
+```{.python}
+"""Day 10 drill: an eval score is an estimate, so give it a standard error.
+
+Simulates two models answering the same 400-question eval set, with
+5 samples per question (temperature > 0), and shows:
+  A. naive vs. question-clustered standard errors for one model's accuracy
+  B. Wald, Wilson and bootstrap intervals with only 60 questions
+  C. paired vs. unpaired comparison of two models on the same questions
+  D. how many questions you need to detect a 3-point difference
+  E. a five-model shortlist scored on 20 questions: what the ranking supports
+Run with: python day10_eval_stats.py   (needs numpy and scipy)
+"""
+import numpy as np
+from scipy import stats
+
+rng = np.random.default_rng(2026)
+
+# ---------- simulate an eval set ----------
+# Each question has a latent difficulty; model B is slightly better than A.
+n_q, k = 400, 5
+difficulty = rng.normal(0, 1.5, n_q)
+p_a = 1 / (1 + np.exp(-(0.8 - difficulty)))
+p_b = 1 / (1 + np.exp(-(1.0 - difficulty)))
+# Draws: correct[q, s] for s = 1..k samples per question
+# The two models' errors are correlated (they find the same questions hard) but
+# not identical: 75% of draws share a random number, 25% are independent.
+u = rng.uniform(size=(n_q, k))
+u_b = np.where(rng.uniform(size=(n_q, k)) < 0.75, u, rng.uniform(size=(n_q, k)))
+correct_a = (u < p_a[:, None]).astype(float)
+correct_b = (u_b < p_b[:, None]).astype(float)
+
+# ===== Part A: clustered standard errors =====
+print("Part A: one model, 400 questions x 5 samples")
+y = correct_a
+acc = y.mean()
+n_obs = y.size
+se_naive = np.sqrt(acc * (1 - acc) / n_obs)          # pretends 2,000 independent draws
+q_means = y.mean(axis=1)
+se_cluster = q_means.std(ddof=1) / np.sqrt(n_q)       # questions are the unit
+icc_design_effect = (se_cluster / se_naive) ** 2
+print(f"  accuracy                      {acc:.3f}")
+print(f"  naive SE (2,000 iid draws)    {se_naive:.4f}")
+print(f"  clustered SE (400 questions)  {se_cluster:.4f}")
+print(f"  design effect                 {icc_design_effect:.2f}  "
+      f"(effective n = {n_obs / icc_design_effect:.0f})")
+
+# ===== Part B: small-sample intervals =====
+print("\nPart B: 60 questions, one sample each, 95% intervals")
+sub = rng.choice(n_q, 60, replace=False)
+x = correct_a[sub, 0]
+n, phat = len(x), x.mean()
+z = stats.norm.ppf(0.975)
+wald = (phat - z * np.sqrt(phat * (1 - phat) / n), phat + z * np.sqrt(phat * (1 - phat) / n))
+centre = (phat + z**2 / (2 * n)) / (1 + z**2 / n)
+half = z * np.sqrt(phat * (1 - phat) / n + z**2 / (4 * n**2)) / (1 + z**2 / n)
+wilson = (centre - half, centre + half)
+boot = np.array([rng.choice(x, n, replace=True).mean() for _ in range(10_000)])
+bs = tuple(np.quantile(boot, [0.025, 0.975]))
+print(f"  accuracy {phat:.3f}")
+for name, ci in [("Wald", wald), ("Wilson", wilson), ("Bootstrap", bs)]:
+    print(f"  {name:9s} [{ci[0]:.3f}, {ci[1]:.3f}]  width {ci[1] - ci[0]:.3f}")
+
+# ===== Part C: paired vs. unpaired comparison =====
+print("\nPart C: model B vs. model A on the same 400 questions (first sample)")
+a, b = correct_a[:, 0], correct_b[:, 0]
+diff = b.mean() - a.mean()
+se_unpaired = np.sqrt(a.var(ddof=1) / n_q + b.var(ddof=1) / n_q)
+d = b - a
+se_paired = d.std(ddof=1) / np.sqrt(n_q)
+n10 = int(((a == 1) & (b == 0)).sum())   # A right, B wrong
+n01 = int(((a == 0) & (b == 1)).sum())   # A wrong, B right
+mcnemar_p = stats.binomtest(n01, n01 + n10, 0.5).pvalue
+print(f"  accuracy A {a.mean():.3f}, B {b.mean():.3f}, difference {diff:+.3f}")
+print(f"  unpaired SE {se_unpaired:.4f}  -> z = {diff / se_unpaired:.2f}")
+print(f"  paired SE   {se_paired:.4f}  -> z = {diff / se_paired:.2f}")
+print(f"  discordant pairs: A-only {n10}, B-only {n01}; exact McNemar p = {mcnemar_p:.4f}")
+
+# ===== Part D: sample size for a 3-point difference =====
+print("\nPart D: questions needed to detect +3 points (alpha 0.05, power 0.8)")
+p0, delta = 0.70, 0.03
+za, zb = stats.norm.ppf(0.975), stats.norm.ppf(0.80)
+var_unpaired = p0 * (1 - p0) + (p0 + delta) * (1 - p0 - delta)
+n_unpaired = (za + zb) ** 2 * var_unpaired / delta**2
+for disc in (0.20, 0.10):          # share of questions where the models disagree
+    # paired: Var(d) = disc - delta^2
+    n_paired = (za + zb) ** 2 * (disc - delta**2) / delta**2
+    print(f"  paired, {disc:.0%} discordant: {n_paired:,.0f} questions")
+print(f"  unpaired (independent sets): {n_unpaired:,.0f} questions per model")
+
+# ===== Part E: ranking five models on 20 questions =====
+print("\nPart E: five models, 20 questions each, Wilson 95% intervals")
+def wilson(c, n, z=1.96):
+    p = c / n
+    centre = (p + z**2 / (2 * n)) / (1 + z**2 / n)
+    half = z * np.sqrt(p * (1 - p) / n + z**2 / (4 * n**2)) / (1 + z**2 / n)
+    return centre - half, centre + half
+for name, c in [("model 1", 18), ("model 2", 17), ("model 3", 16), ("model 4", 13), ("model 5", 11)]:
+    lo, hi = wilson(c, 20)
+    print(f"  {name}: {c}/20 = {c / 20:.0%}  [{lo:.2f}, {hi:.2f}]")
+print("  P(model 1 tops the table | all five are truly 80%):",
+      f"{np.mean([(lambda s: s[0] == s.max() and (s[0] > s[1:]).all())(rng.binomial(20, 0.8, 5)) for _ in range(20_000)]):.3f}")
+```
+
+Actual output:
+
+```{.text}
+Part A: one model, 400 questions x 5 samples
+  accuracy                      0.618
+  naive SE (2,000 iid draws)    0.0109
+  clustered SE (400 questions)  0.0163
+  design effect                 2.26  (effective n = 886)
+
+Part B: 60 questions, one sample each, 95% intervals
+  accuracy 0.617
+  Wald      [0.494, 0.740]  width 0.246
+  Wilson    [0.490, 0.729]  width 0.239
+  Bootstrap [0.500, 0.733]  width 0.233
+
+Part C: model B vs. model A on the same 400 questions (first sample)
+  accuracy A 0.615, B 0.630, difference +0.015
+  unpaired SE 0.0343  -> z = 0.44
+  paired SE   0.0150  -> z = 1.00
+  discordant pairs: A-only 15, B-only 21; exact McNemar p = 0.4050
+
+Part D: questions needed to detect +3 points (alpha 0.05, power 0.8)
+  paired, 20% discordant: 1,736 questions
+  paired, 10% discordant: 864 questions
+  unpaired (independent sets): 3,550 questions per model
+
+Part E: five models, 20 questions each, Wilson 95% intervals
+  model 1: 18/20 = 90%  [0.70, 0.97]
+  model 2: 17/20 = 85%  [0.64, 0.95]
+  model 3: 16/20 = 80%  [0.58, 0.92]
+  model 4: 13/20 = 65%  [0.43, 0.82]
+  model 5: 11/20 = 55%  [0.34, 0.74]
+  P(model 1 tops the table | all five are truly 80%): 0.138
+```
+
+What the output shows:
+
+- Part A. Five samples per question do not give five times the information. The clustered standard error of 1.63 points is half again as large as the naive one of 1.09, a design effect of 2.26. The clustered number is the one to report, and budget is better spent on more questions than on more samples.
+- Part B. At 60 questions every reasonable interval is about 24 points wide. The choice of Wilson over Wald matters at the edges, as at 18/20 or 20/20. The width matters everywhere.
+- Part C. The same 1.5-point difference has $z = 0.44$ unpaired and $z = 1.00$ paired. Only 36 discordant questions carry the comparison. Candidates should always be evaluated on the same items and analyzed as pairs.
+- Part D. Detecting a 3-point gain takes roughly 900 to 1,700 paired questions, depending on how often the models disagree, and twice as many or more without pairing.
+- Part E. On 20 questions the five candidates' Wilson intervals overlap heavily. Candidates 1 to 3 cannot be ordered, and only the gap between the top and the bottom two is suggestive. A named model has a 14% chance of leading alone even when all five are identical. The lecture's 90/85/80/65/55 supports "drop 4 and 5, then test 1 to 3 on a larger set", not "pick 1".
+
+### Part 2: interval coverage with small eval sets
+
+Run with `python code/day10_small_n.py` (needs numpy and scipy; it takes about ten seconds). For each eval size $n$ and true accuracy $p$, the script simulates 20,000 eval runs and records how often each nominal 95% interval contains the true $p$. Wald is the CLT interval, Wilson the score interval of Section 10.2, and Jeffreys the Bayesian interval under a $\text{Beta}(\tfrac12,\tfrac12)$ prior. The percentile bootstrap is slow, so its column uses only 500 runs per cell. Its Monte Carlo standard error is about $\sqrt{0.95 \times 0.05 / 500} \approx 0.01$. Bootstrap entries within about 0.02 of 0.95 are therefore indistinguishable from nominal.
+
+```{.python}
+"""Day 10 drill (part 2): how often do 95% intervals cover, with small eval sets?
+
+For an accuracy p and an eval set of n questions, simulates 20,000 eval runs
+and reports the share of nominal 95% intervals that contain the true p, for:
+  Wald (CLT)   phat +/- 1.96 * sqrt(phat(1-phat)/n)
+  Wilson       score interval
+  Jeffreys     Bayesian interval: Beta(c + 1/2, n - c + 1/2) quantiles
+  Bootstrap    percentile bootstrap (2,000 resamples; fewer runs, it is slow)
+High accuracies and small n are where the CLT interval fails.
+Run with: python day10_small_n.py   (needs numpy and scipy)
+"""
+import numpy as np
+from scipy import stats
+
+rng = np.random.default_rng(61)
+z = stats.norm.ppf(0.975)
+
+def wald(c, n):
+    p = c / n
+    h = z * np.sqrt(p * (1 - p) / n)
+    return p - h, p + h
+
+def wilson(c, n):
+    p = c / n
+    centre = (p + z**2 / (2 * n)) / (1 + z**2 / n)
+    h = z * np.sqrt(p * (1 - p) / n + z**2 / (4 * n**2)) / (1 + z**2 / n)
+    return centre - h, centre + h
+
+def jeffreys(c, n):
+    lo = np.where(c == 0, 0.0, stats.beta.ppf(0.025, c + 0.5, n - c + 0.5))
+    hi = np.where(c == n, 1.0, stats.beta.ppf(0.975, c + 0.5, n - c + 0.5))
+    return lo, hi
+
+print("Coverage of nominal 95% intervals (target 0.950)")
+print(f"  {'n':>4s} {'p':>5s} {'Wald':>6s} {'Wilson':>7s} {'Jeffreys':>9s} {'Bootstrap':>10s}")
+for n in (20, 50, 100, 500):
+    for p in (0.70, 0.90, 0.97):
+        c = rng.binomial(n, p, 20_000)
+        cov = []
+        for f in (wald, wilson, jeffreys):
+            lo, hi = f(c, n)
+            cov.append(np.mean((lo <= p) & (p <= hi)))
+        # bootstrap on 500 runs only
+        cb = rng.binomial(n, p, 500)
+        hits = 0
+        for ci in cb:
+            x = np.r_[np.ones(ci), np.zeros(n - ci)]
+            bm = rng.choice(x, (2000, n), replace=True).mean(axis=1)
+            lo, hi = np.quantile(bm, [0.025, 0.975])
+            hits += lo <= p <= hi
+        cov.append(hits / len(cb))
+        print(f"  {n:4d} {p:5.2f} " + " ".join(f"{v:{w}.3f}" for v, w in zip(cov, (6, 7, 9, 10))))
+
+print("\nOne small eval: 19/20 correct")
+for name, f in (("Wald", wald), ("Wilson", wilson), ("Jeffreys", jeffreys)):
+    lo, hi = f(np.array(19), 20)
+    print(f"  {name:8s} [{float(lo):.3f}, {float(hi):.3f}]")
+```
+
+Actual output:
+
+```{.text}
+Coverage of nominal 95% intervals (target 0.950)
+     n     p   Wald  Wilson  Jeffreys  Bootstrap
+    20  0.70  0.949   0.975     0.949      0.962
+    20  0.90  0.877   0.956     0.956      0.876
+    20  0.97  0.447   0.980     0.980      0.436
+    50  0.70  0.933   0.954     0.954      0.966
+    50  0.90  0.879   0.971     0.943      0.968
+    50  0.97  0.779   0.936     0.983      0.770
+   100  0.70  0.951   0.939     0.951      0.954
+   100  0.90  0.934   0.933     0.955      0.940
+   100  0.97  0.803   0.968     0.919      0.954
+   500  0.70  0.951   0.957     0.951      0.936
+   500  0.90  0.945   0.958     0.949      0.954
+   500  0.97  0.921   0.953     0.934      0.946
+
+One small eval: 19/20 correct
+  Wald     [0.854, 1.046]
+  Wilson   [0.764, 0.991]
+  Jeffreys [0.789, 0.995]
+```
+
+What the output shows:
+
+- The CLT interval fails at the ceiling, not in the middle. At 70% accuracy the Wald interval is close to nominal even with 20 questions, at 0.949. At 97% it covers 45% of the time with 20 questions, 78% with 50, 80% with 100, and still only 92% with 500. The main reason at $n = 20$ is that a model with true accuracy 0.97 scores 20/20 in about 54% of runs ($0.97^{20}$), and then the Wald interval has zero width at 1.
+- The percentile bootstrap is not a small-sample fix. It fails where Wald fails, with 0.436 at $n = 20$, $p = 0.97$ and 0.770 at $n = 50$, because resampling a perfect score always gives a perfect score. Its 0.954 at $n = 100$, $p = 0.97$ is a knife-edge effect of discreteness, not a sign that it works there. At 99/100 the bootstrap's lower limit lands exactly on 0.97, while Wald's lower limit sits just above it at 0.9705. This is the erratic coverage that Brown, Cai & DasGupta (2001) describe.
+- Wilson and Jeffreys stay close to nominal everywhere in the grid, between 0.919 and 0.983, though neither is exact. Wilson dips to 0.933 at $n = 100$, $p = 0.90$, and Jeffreys to 0.919 at $n = 100$, $p = 0.97$. Both are conservative at $n = 20$, $p = 0.97$, at 0.980. They cost nothing extra to compute, so they should be the default for any proportion from a small eval.
+- For one small eval the choice is visible. For 19/20, Wald gives an upper limit of 1.046, an impossible accuracy above 100%. Wilson and Jeffreys give roughly 76–79% to 99%. The honest report is "somewhere between the high seventies and 99%", which is a long way from "95%".
+- The bootstrap column is noisy by construction. With 500 runs per cell its Monte Carlo standard error is about 0.01, so differences of a point or two between the bootstrap and the other columns mean nothing. The large failures, at 0.44, 0.77 and 0.88, are far outside that noise.
+
+## Exercises
+
+*Exercise 10.1.* You sampled each of 300 questions five times and report accuracy with standard error $\sqrt{\hat p(1-\hat p)/1500}$. What is wrong, and what do you report instead?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The 1,500 draws are clustered within 300 questions, so they are not independent. The correct standard error uses question-level means: the standard deviation of the 300 per-question averages divided by √300, or a cluster bootstrap over questions. The naive formula understates uncertainty by the square root of the design effect, $1 + (k-1)\rho$. More samples per question cannot push the variance below the between-question component. Only more questions can.
+:::
+
+*Exercise 10.2.* Model A scores 78% and model B 81% on the same 500 questions. How do you test whether B is better?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Pair by question. Count the discordant questions, those only B gets right ($n_{01}$) and those only A gets right ($n_{10}$). McNemar's exact test is a binomial test of $n_{01}$ out of $n_{01}+n_{10}$ at one half. Equivalently, compute the paired standard error of the per-question differences. Suppose 60 questions are discordant, 38 favoring B and 22 favoring A. The difference is 16/500 = 3.2 points, with a paired standard error of about $\sqrt{60/500 - 0.032^2}/\sqrt{500} \approx 1.5$ points, so $z \approx 2.1$. An unpaired test would have a standard error of about 2.5 points and would miss the difference.
+:::
+
+*Exercise 10.3.* How many questions do you need to detect a 2-point difference between two models that disagree on 15% of questions?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Paired: $n \approx 7.85 \times (0.15 - 0.0004)/0.0004 \approx 2{,}940$ questions for 80% power at a 5% two-sided level. If that is too many, there are three options. Accept a larger minimum detectable effect, which at 500 questions is about 4.8 points. Reduce disagreement noise by making questions more targeted. Or decide on cost and latency, since a difference of under 3 points in accuracy may not matter for the business anyway.
+:::
+
+*Exercise 10.4.* Behavioral: your manager wants to ship the model that ranked first on your 20-question eval. How do you respond?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Agree on what the eval does show: the bottom candidates are clearly worse. Then show the intervals. On 20 questions, 18/20 and 16/20 have overlapping Wilson intervals, and the minimum detectable difference is roughly 28 points. Translate this into the decision: the break-even accuracy gap between the top two at their prices (Day 9), and the fact that we cannot tell on which side of it we are. Propose a concrete next step with a cost and a date, such as 200 more validated questions for about two analyst-days and a few dollars of API calls, after which we decide. If a decision is needed today, pick the cheaper of the statistically tied models and monitor it online.
+:::
+
+*Exercise 10.5.* A safety eval has 50 jailbreak prompts, and the model refuses 49. A teammate reports "98% ± 3.9 points". What is wrong, and what do you report instead?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The ± 3.9 is the Wald interval, $0.98 \pm 1.96\sqrt{0.98 \times 0.02/50}$, which runs from 94.1% to 101.9%. It includes impossible values, and near the ceiling with $n = 50$ its coverage is well below 95%. Part 2 of the drill shows about 78% at a true rate of 97%. A percentile bootstrap would not help, because it fails in the same place. Report the Wilson interval, about 89.5% to 99.6%, or the Jeffreys or Beta-posterior interval, which are similar. The substantive point is that 49/50 is consistent with a true failure rate of up to about 10%. That may be unacceptable for a safety property, so the decision needs a larger adversarial set, sized from the failure rate we can tolerate.
+:::
+
+*Exercise 10.6.* Your agent eval has 40 tasks drawn from 6 code repositories, with 5 runs per task. A colleague reports a cluster-bootstrap interval, resampling tasks. What concerns you, and what do you do?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+There are two levels of clustering, and too few clusters at the top level. Runs are clustered in tasks, which the colleague handles. Tasks are also clustered in repositories: tasks from the same repository share code style, tooling and difficulty, so they are correlated. Resampling tasks treats 40 tasks as independent and understates uncertainty. Clustering at the repository level leaves only 6 clusters, where cluster-robust standard errors and the plain cluster bootstrap reject too often. Use the wild cluster bootstrap-t (Cameron, Gelbach & Miller, 2008) at the repository level, or a Bayesian hierarchical model such as the beta-binomial of Bowyer et al. (2025), and report "6 repositories, 40 tasks" alongside the interval. The real fix is in the design: more repositories with fewer tasks each, since the number of top-level clusters limits precision.
+:::
+
+## Further reading
+
+Bowyer, Aitchison & Ivanova (2025), "Position: Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints." The paper asks whether the usual "mean ± 1.96 standard errors" bars can be trusted for evals with tens or low hundreds of items, and finds by simulation that they cannot. For an economist it is the Brown–Cai–DasGupta result for binomial intervals plus the few-clusters problem, now documented for LLM evals and shipped with a library.
+
+Madaan et al. (2024), "Quantifying Variance in Evaluation Benchmarks." The paper measures how much of a score gap between training recipes is noise from training randomness. The lesson is one of variance components: the usual standard error covers re-drawing the items, not re-running the data-generating process. It is a workshop paper with an arXiv preprint.
+
+Hariri et al. (2026), "Don't Pass@k: A Bayesian Framework for Large Language Model Evaluation." The paper replaces pass@k with conjugate Bayesian inference on graded attempts. Pass@k is a nonlinear, high-variance functional of the success rate, while the posterior mean is a shrinkage estimator that comes with honest uncertainty.
+
+Boyeau et al. (2025), "AutoEval Done Right: Using Synthetic Data for Model Evaluation." The paper uses a small human-labeled sample to measure and remove the bias of cheap AI labels. For an economist it is the difference (regression) estimator from two-phase survey sampling, applied first to means and then to a conditional logit.
+
+Dorner, Nastl & Hardt (2025), "Limits to scalable evaluation at the frontier: LLM as Judge won't beat twice the data." The bound $1/(1-\rho^2)$ is the familiar $1/(1-R^2)$ gain from an auxiliary regressor, limited by the proxy's own measurement error. At the frontier, the practical conclusion is to budget for human labels.
+
+## References
+
+### Videos
+
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: t-tests for comparing models ([37:22](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2242s)); protocol variance on MMLU ([1:05:50](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3950s)); equal weighting of examples ([1:12:48](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4368s)).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segment used: the confidence-interval analogy for disclosure norms ([1:10:22](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4222s)).
+- [C11] CampusX (2026). *Selecting the Right LLM for Your AI App: Running Custom Model Evals.* YouTube. https://www.youtube.com/watch?v=RG5A-W3eMHI. Segments used: golden-set size ([1:16:20](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4580s)); repeating runs to check the ranking ([1:53:05](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6785s)).
+
+### Papers and tools
+
+- Angelopoulos, A. N., Duchi, J. C., & Zrnic, T. (2023). PPI++: Efficient Prediction-Powered Inference. arXiv:2311.01453. https://arxiv.org/abs/2311.01453
+- Benjamini, Y., & Hochberg, Y. (1995). Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing. *Journal of the Royal Statistical Society: Series B*, 57(1), 289–300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+- Bowyer, S., Aitchison, L., & Ivanova, D. R. (2025). Position: Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints. *Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)*, PMLR 267. arXiv:2503.01747. https://proceedings.mlr.press/v267/bowyer25a.html. Library: https://github.com/sambowyer/bayes_evals
+- Boyeau, P., Angelopoulos, A. N., Li, T., Yosef, N., Malik, J., & Jordan, M. I. (2025). AutoEval Done Right: Using Synthetic Data for Model Evaluation. *Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)*, PMLR 267, 5276–5290. arXiv:2403.07008. https://proceedings.mlr.press/v267/boyeau25a.html
+- Brown, L. D., Cai, T. T., & DasGupta, A. (2001). Interval Estimation for a Binomial Proportion. *Statistical Science*, 16(2), 101–133. https://doi.org/10.1214/ss/1009213286
+- Cameron, A. C., Gelbach, J. B., & Miller, D. L. (2008). Bootstrap-Based Improvements for Inference with Clustered Errors. *Review of Economics and Statistics*, 90(3), 414–427. https://doi.org/10.1162/rest.90.3.414
+- Dorner, F. E., Nastl, V. Y., & Hardt, M. (2025). Limits to scalable evaluation at the frontier: LLM as Judge won't beat twice the data. *ICLR 2025*. arXiv:2410.13341. https://arxiv.org/abs/2410.13341
+- Efron, B. (1979). Bootstrap Methods: Another Look at the Jackknife. *Annals of Statistics*, 7(1), 1–26. https://doi.org/10.1214/aos/1176344552
+- Hariri, M., Samandar, A., Hinczewski, M., & Chaudhary, V. (2026). Don't Pass@k: A Bayesian Framework for Large Language Model Evaluation. *ICLR 2026*. arXiv:2510.04265. https://arxiv.org/abs/2510.04265
+- Heineman, D., Hofmann, V., Magnusson, I., Gu, Y., Smith, N. A., Hajishirzi, H., Lo, K., & Dodge, J. (2025). Signal and Noise: A Framework for Reducing Uncertainty in Language Model Evaluation. *NeurIPS 2025*. arXiv:2508.13144. https://arxiv.org/abs/2508.13144
+- Holm, S. (1979). A Simple Sequentially Rejective Multiple Test Procedure. *Scandinavian Journal of Statistics*, 6(2), 65–70. https://www.jstor.org/stable/4615733
+- Madaan, L., Singh, A. K., Schaeffer, R., Poulton, A., Koyejo, S., Stenetorp, P., Narang, S., & Hupkes, D. (2024). Quantifying Variance in Evaluation Benchmarks. arXiv:2406.10229; NeurIPS 2024 workshop "Regulatable ML". https://arxiv.org/abs/2406.10229
+- McNemar, Q. (1947). Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages. *Psychometrika*, 12(2), 153–157. https://doi.org/10.1007/BF02295996
+- Miller, E. (2024). Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations. arXiv:2411.00640. https://arxiv.org/abs/2411.00640
+- Wilson, E. B. (1927). Probable Inference, the Law of Succession, and Statistical Inference. *Journal of the American Statistical Association*, 22(158), 209–212. https://doi.org/10.1080/01621459.1927.10502953

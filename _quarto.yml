@@ -1,0 +1,66 @@
+project:
+  type: book
+  output-dir: _book
+  resources:
+    - code/*.py
+    - requirements.txt
+
+book:
+  title: "LLM Evaluation for Economist Interviews"
+  subtitle: "A seventeen-day course for PhD economists moving into AI evaluation"
+  author: "Hitanshu Pandit"
+  date: "2026-12-30"
+  repo-url: https://github.com/hitanshupandit/llm-eval-book
+  repo-actions: [source, issue]
+  chapters:
+    - index.qmd
+    - part: "Foundations"
+      chapters:
+        - day01.qmd
+        - day02.qmd
+        - day03.qmd
+        - day04.qmd
+    - part: "LLM judges"
+      chapters:
+        - day05.qmd
+        - day06.qmd
+    - part: "Evaluating models"
+      chapters:
+        - day07.qmd
+        - day08.qmd
+        - day09.qmd
+        - day10.qmd
+    - part: "RAG and safety"
+      chapters:
+        - day11.qmd
+        - day12.qmd
+        - day13.qmd
+    - part: "Production and agents"
+      chapters:
+        - day14.qmd
+        - day15.qmd
+        - day16.qmd
+    - part: "Interviews"
+      chapters:
+        - day17.qmd
+  search: true
+  page-navigation: true
+  page-footer:
+    left: "LLM Evaluation for Economist Interviews · Hitanshu Pandit"
+    right: "© 2026 Hitanshu Pandit · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)"
+
+format:
+  html:
+    theme:
+      light: [cosmo, styles/eco.scss]
+    toc: true
+    toc-depth: 3
+    number-sections: false
+    html-math-method: mathjax
+    code-copy: true
+    code-overflow: wrap
+    smooth-scroll: true
+    callout-appearance: simple
+    license: "CC BY-NC-SA"
+    mermaid:
+      theme: neutral

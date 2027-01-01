@@ -1,0 +1,259 @@
+---
+title: "Day 3 — Reference-based metrics"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Learn the three families of eval methods, the difference between reference-based and reference-free evaluation, and the overlap metrics that score an output against a reference answer. **Sources.** [C5](https://www.youtube.com/watch?v=uQFLY8rQVYA), [S](https://www.youtube.com/watch?v=8fNP4N46RRo) (the metrics segment, 18:32 to 27:44), one segment of [C6](https://www.youtube.com/watch?v=SahaDGzN-Bk), and parts of [CS224N](https://www.youtube.com/watch?v=TO0CqzqiArM). **Prerequisites.** Day 2 (an eval as a target, a criterion, a dataset and a method).
+:::
+
+Day 2 defined an eval by four parts: a target, a criterion, a dataset and a method. This day and the next are about the method, the procedure that turns an output into a judgment. We start with the oldest and cheapest methods, code that compares an output with a reference answer. Day 4 covers human raters, and Days 5 and 6 cover the LLM judge, which is where most modern pipelines end up. The judge is easier to understand once we have seen what it replaces. Code checks are cheap but brittle. Human raters are valid but noisy and expensive.
+
+## 3.1 Three families of eval methods
+
+**Definition 3.1 (Eval method).** An eval method is the procedure that takes a model output, together with whatever context the eval needs, and returns a judgment such as a pass or fail, a score or a preference ([C5 0:35](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=35s)).
+
+The CampusX course groups methods by who executes the scoring ([C5 1:11](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=71s), [C5 1:47](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=107s)).
+
+1. *Programmatic (code) checks.* A deterministic function scores the output. Examples are exact match, a regex, a JSON-schema validator, a unit test, recall@k for a retriever, and an n-gram overlap metric.
+2. *Human evaluation.* A person reads the output and applies a rubric.
+3. *Model-graded evaluation, or LLM-as-a-judge.* Another LLM reads the output and applies a rubric. Days 5 and 6 treat this family.
+
+The course stresses one distinction that interviewers like to test. Building the golden dataset is usually human work, but that does not make the eval human. The label refers to who scores the outputs at run time, not to who wrote the answer key ([C5 16:07](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=967s)). A retriever eval with human-labelled gold documents and recall computed in Python is a programmatic eval.
+
+The three families trade off along several axes.
+
+| | Code checks | Human raters | LLM judge |
+|---|---|---|---|
+| Cost per item | Near zero | High (minutes of skilled time) | Low (one or a few API calls) |
+| Scale and speed | Unlimited, instant | Hundreds to low thousands of items | Thousands to millions |
+| Validity for open-ended quality | Low: only what you can write as a rule | Highest available, but noisy | Medium to high, if validated against humans |
+| Reproducibility | Exact | Low (raters drift and disagree) | Medium (sampling noise, model versions) |
+| Explanation of the score | None, or a diff | Possible but costly to collect | A written rationale for free |
+| Typical use | Format, closed answers, retrieval, safety regexes | Gold labels, rubric design, judge validation, high-stakes audits | Day-to-day scoring of subjective criteria |
+
+The course's own heuristic follows from the table. Use code when the criterion can be written as a rule. The retriever example uses recall@k, and no human is needed to run it ([C5 14:12](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=852s)). Use humans when the criterion is too subjective for code and the volume is small ([C5 20:43](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1243s)). Use an LLM judge when the criterion is too subjective for code and the volume too large for humans ([C5 29:54](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1794s)).
+
+The videos leave out two qualifications. The first is that the three bins are not exhaustive. Embedding-similarity metrics, trained classifiers such as toxicity and PII detectors, and reward models are learned functions. They are neither hand-written rules nor general-purpose LLM judges. Many production pipelines are also hybrids. A code check runs first, an LLM judge takes the cases the rule cannot settle, and a human sees the cases the judge flags as uncertain. That last step is the human-in-the-loop role. The course lists it among five ways humans take part in evaluation: direct rating, red teaming, A/B tests, golden-set labelling and escalation of grey-area cases ([C5 24:45](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1485s)).
+
+The second qualification is that human judgment is not ground truth. The CampusX video presents human rating as the reliable option, whose only drawback is cost ([C5 28:10](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1690s), [C5 28:44](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1724s)). The Stanford lecture is more careful. Raters disagree, and their disagreement is the first thing it measures ([S 7:17](https://www.youtube.com/watch?v=8fNP4N46RRo&t=437s)). Day 4 treats human labels as measurements with error.
+
+```{mermaid}
+flowchart TD
+  A[Criterion] --> B{Can it be written as a rule?}
+  B -- yes --> C[Code check]
+  B -- no --> D{Volume small and stakes high?}
+  D -- yes --> E[Human raters with a rubric]
+  D -- no --> F[LLM judge]
+  E -. labels validate .-> F
+```
+
+*Example.* Take a customer-support bot for an airline. The case is illustrative, and we use it throughout this day and the next. It has three criteria, and each calls for a different method.
+
+- Does every reply that cites a policy include a valid policy ID? A regex checks this for every reply, offline and in production. This is a code check.
+- Does the reply give the correct refund rule? There is a known right answer per question, so a code metric against a reference is possible. But paraphrases break such metrics, so in practice we would use an LLM judge that sees the reference answer (Day 5).
+- Is the tone empathetic without over-promising? No reference exists and the criterion is subjective. Two trained raters score 150 replies on a rubric. Their labels then become the validation set for an LLM judge that scores all traffic.
+
+> **In an interview.** "I choose the method by asking who can score the criterion validly at the volume I need: code for anything I can write as a rule, humans for small, high-stakes or rubric-design work, and an LLM judge for subjective criteria at scale, validated against a human-labelled sample."
+
+## 3.2 Reference-based and reference-free evaluation
+
+The second axis is whether the dataset contains a correct answer for each item.
+
+**Definition 3.2 (Reference-based eval).** In a reference-based eval each test case comes with a known correct output, or with the key points a correct output must contain, written in advance. The output is graded by comparison with it ([C5 48:41](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2921s)). Examples are exact match on a math answer, recall@k against gold document IDs, BLEU against a reference translation, and an LLM judge that compares an answer with an expert answer.
+
+**Definition 3.3 (Reference-free eval).** In a reference-free eval the output is judged on its own terms, against criteria or a rubric. A rubric is a scoring standard that applies to all items. It is not a correct answer for each item ([C5 51:36](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=3096s)). Examples are JSON validity, a toxicity classifier, a helpfulness rubric, and the faithfulness of a RAG answer to its retrieved context.
+
+The course's rule of thumb is short. If the golden dataset holds the correct answer, the eval is reference-based. Otherwise it is reference-free ([C5 52:09](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=3129s)). The two axes, who scores and whether there is a reference, are independent.
+
+| | Reference-based | Reference-free |
+|---|---|---|
+| Code | Exact match, token F1, BLEU/ROUGE, recall@k | JSON schema, regex, length limits, code compiles |
+| Human | Rater compares answer with a model answer | Rater applies a helpfulness rubric |
+| LLM judge | Judge compares answer with an expert answer | Judge scores tone, faithfulness to context, safety |
+
+The distinction matters in practice because references are expensive to write, they go stale, and live traffic has none. The course comes back to this when it moves to production. Once an app is deployed, new user questions arrive with no answer key, so online evaluators must be reference-free ([C6 1:00:06](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=3606s)). Its main route is a reference-free metric such as RAG faithfulness. Faithfulness needs only the retrieved context and the answer, so an LLM judge can score it without a gold answer ([C6 35:10](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2110s)). Some ground truth does arrive later, for example when a ticket is reopened or a human re-grades a sample. On that labelled subsample an online eval can be reference-based again.
+
+*Remark.* C5 classifies its UPSC essay-grading case as reference-based, because the expert's mark is stored for every answer ([C5 49:53](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2993s)). This mixes two levels. The LLM grader scores each student essay against a rubric, with no model answer, which is closer to reference-free. What is reference-based is the meta-evaluation, the check of the grader's marks against the expert's marks. Whether the system is good and whether the measuring instrument is good are different questions, and they need different datasets. It is worth keeping the two apart in an interview.
+
+*Example.* The C5 helpfulness case keeps a one-column dataset of about 50 questions with no expected answers. Graders score each reply on a 1–5 rubric, so the eval is reference-free ([C5 18:23](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1103s), [C5 51:03](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=3063s)). The retriever case stores gold document IDs for each question, so it is reference-based ([C5 5:51](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=351s)). For the airline bot, "correct refund rule" is reference-based and "empathetic tone" is reference-free. In production, only the tone metric and a metric of faithfulness to the policy document can run on every sampled conversation.
+
+> **In an interview.** "Reference-based evals compare the output with a known answer, so they are precise but need an answer key that live traffic never has. Reference-free evals score against a rubric or the input context, which is what lets me keep evaluating after launch."
+
+## 3.3 Overlap metrics: exact match, token F1, BLEU, ROUGE, METEOR
+
+The Stanford lecture introduces these metrics as the answer to the cost of human rating. Humans write ideal outputs once for a fixed prompt set. A formula then scores every new model version against them with no further human labor ([S 18:32](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1112s), [S 19:43](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1183s)). Ideally such a metric is flexible, because one correct answer can be phrased in many ways. That is where these metrics fail.
+
+Notation. The prediction, or candidate, $c$ and the reference $r$ are token sequences, with lengths $|c|$ and $|r|$.
+
+**Definition 3.4 (Exact match).** $\text{EM} = \mathbb{1}[\text{norm}(c) = \text{norm}(r)]$, where norm removes differences in case, punctuation and whitespace.
+
+Exact match is right for closed answers such as a number, a label or a multiple-choice letter. It is useless for free text.
+
+**Definition 3.5 (Token F1).** Treat both strings as bags of tokens and let $o = \sum_w \min(\#_c(w), \#_r(w))$ be the overlap. Then
+
+$$
+P = \frac{o}{|c|}, \qquad R = \frac{o}{|r|}, \qquad F_1 = \frac{2PR}{P+R}.
+$$
+
+Token F1 is the standard partial-credit metric for short extractive answers.
+
+**Definition 3.6 (BLEU).** BLEU (Papineni et al. 2002) is a precision-oriented metric from machine translation ([S 25:24](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1524s)). For each $n = 1,\dots,N$, usually with $N = 4$, the clipped n-gram precision $p_n$ counts candidate n-grams that appear in the reference, where each n-gram is credited at most as many times as it occurs in the reference. Then
+
+$$
+\text{BLEU} = \text{BP}\cdot\exp\Big(\sum_{n=1}^{N} w_n \log p_n\Big), \qquad
+\text{BP} = \begin{cases} 1 & |c| > |r| \\ e^{\,1-|r|/|c|} & |c| \le |r| \end{cases}
+$$
+
+with uniform weights $w_n = 1/N$.
+
+The *brevity penalty* BP exists because a precision metric can be gamed with short outputs. The single word "the" has perfect unigram precision. Clipping stops a different trick, repeating a matched word many times. BLEU was designed to be computed over a whole corpus. Sentence-level BLEU needs smoothing, because a single zero $p_n$ sends the geometric mean to zero.
+
+**Definition 3.7 (ROUGE).** ROUGE (Lin 2004) is the recall-oriented counterpart, built for summarization ([S 25:58](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1558s)). ROUGE-N is the share of reference n-grams that appear in the candidate:
+
+$$
+\text{ROUGE-N} = \frac{\sum_{g \in \text{n-grams}(r)} \min(\#_c(g), \#_r(g))}{\sum_{g \in \text{n-grams}(r)} \#_r(g)}.
+$$
+
+ROUGE-L uses the longest common subsequence (LCS), with $P_\text{LCS} = \text{LCS}/|c|$ and $R_\text{LCS} = \text{LCS}/|r|$ combined into an F-measure.
+
+The LCS rewards in-order matches without requiring them to be contiguous. The recall orientation fits summarization, where the question is whether the summary covered what the reference summary covered.
+
+**Definition 3.8 (METEOR).** METEOR (Banerjee and Lavie 2005) is a translation metric that adds recall and a word-order penalty to unigram matching ([S 20:55](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1255s), [S 21:33](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1293s)). With unigram precision $P$ and recall $R$, the original version uses a recall-heavy harmonic mean and a fragmentation penalty:
+
+$$
+F_\text{mean} = \frac{10PR}{R + 9P}, \qquad \text{Penalty} = 0.5\Big(\frac{\text{ch}}{m}\Big)^3, \qquad \text{METEOR} = F_\text{mean}\,(1 - \text{Penalty}).
+$$
+
+Here $m$ is the number of matched unigrams and ch is the number of chunks. A chunk is a maximal run of matches that are contiguous and in the same order in both strings. Few chunks relative to matches means long in-order runs, so the penalty is small ([S 22:47](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1367s)). Later versions turned the constants 10/9, 0.5 and 3 into tunable parameters. This is why the lecture describes the formula as "a recipe" with hand-picked constants ([S 24:10](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1450s)). METEOR also widens a match to include stems and synonyms ([S 24:47](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1487s)).
+
+*Example.* The lecture's illustration takes one sentence about a plush toy comforting a child at bedtime and two paraphrases with the same meaning but almost no shared words. All of these metrics would score the paraphrases poorly ([S 26:36](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1596s)). A small calculation of our own shows the mechanics. The reference is "the cat sat on the mat" and the candidate is "the cat sat on a mat", six tokens each.
+
+- Unigram overlap is the, cat, sat, on, mat, so $o = 5$. The reference's second "the" is unmatched. Then $P = R = 5/6$ and token F1 is 0.83.
+- The candidate has 5 bigrams. Three of them match: "the cat", "cat sat" and "sat on". So $p_2 = 3/5$. With $p_1 = 5/6$ and BP = 1 for equal lengths, BLEU-2 is $\sqrt{0.833 \times 0.6} = 0.71$.
+- The LCS is "the cat sat on mat", of length 5, so ROUGE-L is 0.83.
+
+Now replace the candidate with "a feline rested upon the rug". A reader takes the same meaning from it. But the only shared unigram is "the", 1 of 6, so F1 is 0.17. No bigram matches, so unsmoothed BLEU-2 is 0.
+
+> **In an interview.** "BLEU is clipped n-gram precision with a brevity penalty, ROUGE is n-gram or LCS recall, and METEOR is a recall-weighted F with a word-order penalty. They all measure wording, not meaning, so a correct paraphrase can score near zero and a one-word factual reversal can score near one. I would use exact match or F1 for closed answers and a validated judge for open-ended ones."
+
+## 3.4 Why overlap metrics fail, and what has replaced them
+
+The lecture gives three reasons for the failure ([S 26:36](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1596s) to [S 27:44](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1664s)).
+
+1. Paraphrase. Two sentences with the same meaning and few shared words score near zero. Synonym matching in METEOR helps only at the level of single words.
+2. Weak correlation with human judgment, even after the constants are tuned towards human ratings.
+3. References are still needed, and writing them is the human cost these metrics were meant to avoid.
+
+A fourth failure matters more for LLM applications than for translation. Surface overlap is not correctness. Changing "before" to "after" in a policy statement leaves almost every n-gram intact and reverses the meaning. N-gram metrics reward wording, not truth. Part A of the coding drill in Day 4 (`code/day04_metrics.py`) computes exact match, token F1, BLEU-2 and ROUGE-L on an airline refund rule and shows both failures side by side.
+
+The natural fix is to compare meanings rather than strings. Dubois traces the steps ([CS224N 25:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1506s) to [CS224N 27:25](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1645s)). The simplest version averages the word embeddings of candidate and reference and takes their cosine similarity. Static word vectors ignore context, and the next two metrics address that.
+
+**Definition 3.9 (BERTScore).** BERTScore passes both texts through a pretrained encoder (BERT), matches each token to its most similar token in the other text using contextual embeddings, and aggregates the matches into precision, recall and F1 (Zhang et al. 2020).
+
+**Definition 3.10 (BLEURT).** BLEURT makes the metric a supervised model. It starts from pretrained BERT, continues training on synthetic candidate–reference pairs to predict signals such as BLEU and BERTScore, and is then fine-tuned on human quality ratings (Sellam et al. 2020).
+
+Dubois describes BERTScore as still fairly widely used and decent ([CS224N 31:31](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1891s)). These metrics partly fix the paraphrase failure. Nothing guarantees that they fix the reversal failure. A sentence that differs from the reference in one word still has almost every token matched, and "before" and "after" occur in similar contexts. We should treat them as better similarity measures, not as correctness checks.
+
+Every reference-based metric is also capped by its references. Dubois's example is news summarization, where the standard gold summaries are the bullet highlights at the top of news articles ([CS224N 18:15](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1095s)). These highlights are often poor ([CS224N 29:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1746s)). Across systems, ROUGE-L against those references was close to uncorrelated with human ratings of summary quality. Against summaries written by experts the correlation rose substantially, though it stayed imperfect ([CS224N 29:43](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1783s), [CS224N 30:21](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1821s)) (Zhang et al. 2024). The bad references, more than ROUGE itself, were the main problem. Before blaming a metric, audit a sample of the references.
+
+*Remark (for economists).* Validity belongs to the metric–reference pair, not to the metric alone. A noisy reference is measurement error in the yardstick. It attenuates the metric's correlation with true quality, in the same way a noisy instrument attenuates any correlation. Day 4 works out this attenuation for human labels.
+
+Overlap metrics still have a place. Exact match and token F1 remain the right tools for closed-form answers: extraction, classification, and short factual QA with normalized answers. BLEU and ROUGE are still reported in translation and summarization research for comparability. For open-ended LLM output they are at best cheap regression alarms. A sudden drop in ROUGE against last month's outputs says that something changed, not that quality fell.
+
+> **In an interview.** "Embedding metrics like BERTScore fix part of the paraphrase problem but not the one-word reversal, and every reference metric is only as good as its references. When ROUGE disagreed with human ratings on news summaries, the references were the bigger problem."
+
+## 3.5 Closed-ended metrics have pitfalls too
+
+Exact match and accuracy are ordinary classification metrics. Dubois warns that they still trip people up in three ways ([CS224N 13:11](https://www.youtube.com/watch?v=TO0CqzqiArM&t=791s) to [CS224N 16:33](https://www.youtube.com/watch?v=TO0CqzqiArM&t=993s)).
+
+The first is class imbalance. If 90% of emails are not spam, a classifier that always predicts "not spam" scores 90% accuracy and catches nothing ([CS224N 13:45](https://www.youtube.com/watch?v=TO0CqzqiArM&t=825s)). The lecture calls this a random classifier. It is a majority-class predictor. The remedy is to report precision, recall and F1 on the minority class, or a cost-weighted error as in Day 2.
+
+The second is averaging metrics measured in different units. Multi-task benchmarks such as SuperGLUE ranked systems by an average over columns that mixed accuracies, F1 scores and correlations. Dubois calls this a terrible but common practice ([CS224N 14:18](https://www.youtube.com/watch?v=TO0CqzqiArM&t=858s)). One past benchmark even averaged in a column where lower was better, until someone noticed the sign ([CS224N 14:53](https://www.youtube.com/watch?v=TO0CqzqiArM&t=893s)). An average across different units has no interpretation, and its implicit weights are arbitrary.
+
+The third is annotation artifacts. We should ask where the labels came from ([CS224N 15:25](https://www.youtube.com/watch?v=TO0CqzqiArM&t=925s)). On a well-known natural-language-inference dataset, models classified premise–hypothesis pairs well while ignoring the premise entirely. Annotators asked to write contradicting hypotheses tended to insert a negation, so the negation alone predicted the label ([CS224N 15:59](https://www.youtube.com/watch?v=TO0CqzqiArM&t=959s), [CS224N 16:33](https://www.youtube.com/watch?v=TO0CqzqiArM&t=993s)) (Gururangan et al. 2018; Poliak et al. 2018). The lecture dates this work to 2019, but both studies appeared in 2018.
+
+**Definition 3.11 (Hypothesis-only baseline).** A hypothesis-only baseline is a model given only a part of the input that should not suffice for the task. If it scores well above chance, the labels can be predicted from a channel outside the construct.
+
+*Remark (for economists).* The hypothesis-only baseline is a placebo test. The check carries over to LLM evals. If "pass" can be predicted from answer length or formatting alone, the dataset carries an artifact left by the process that produced the labels: the instructions, the incentives or the templates.
+
+*Example.* For the airline bot, suppose a classifier of correct refund answers reaches 95% accuracy on a test set where 93% of answers are correct. The majority-class predictor already scores 93%. Recall on the incorrect answers is the number to look at. If, in addition, a model that sees only the length of each answer predicts the label well above the base rate, the labels may reflect how the answers were written rather than whether they were right. These numbers are illustrative.
+
+> **In an interview.** "Even for closed answers I check three things: the base rate, so accuracy is compared with the majority-class predictor; whether an average mixes incompatible units; and whether a baseline that sees only part of the input already predicts the label, which would mean an annotation artifact."
+
+## Exercises
+
+*Exercise 3.1.* Define reference-based and reference-free evaluation and give one example of each for a RAG chatbot.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+A reference-based eval compares each output with a known correct answer stored in the dataset, or with the key points a correct answer must contain. A reference-free eval scores the output against a rubric or against its own inputs, with no answer key per item. For a RAG chatbot, answer correctness against an expert-written answer is reference-based, and faithfulness of the answer to the retrieved context is reference-free. Only the second can run on live traffic, because new questions have no answer key. Retrieval recall@k against gold document IDs is also reference-based.
+:::
+
+*Exercise 3.2.* Why does BLEU have a brevity penalty, and why does ROUGE not need one?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+BLEU is a precision: matched candidate n-grams over candidate n-grams. A short candidate made only of safe words, such as "the policy", can have high precision while saying almost nothing. BLEU therefore multiplies by $\exp(1 - |r|/|c|)$ when the candidate is shorter than the reference. ROUGE-N is a recall over reference n-grams, so a short candidate already scores badly. The opposite risk for a recall metric is padding. ROUGE-L's F-measure and the length limits used in summarization tasks address it.
+:::
+
+*Exercise 3.3.* Name two reasons that n-gram metrics correlate poorly with human judgments of LLM answers.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+First, valid paraphrases share few n-grams with the reference, so correct answers get low scores. Second, small edits that reverse the meaning, such as "before" to "after" or dropping "not", keep almost all n-grams, so wrong answers get high scores. Both follow from measuring surface overlap rather than meaning. A third practical point is that LLM answers are often longer than any single reference and structured differently, and many answers are valid, while the metric compares against one or a few references.
+:::
+
+*Exercise 3.4.* Design an evaluation for a tool that drafts replies to customer complaints, using all three method families.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Code checks run on every draft. They check that required fields are present, that no PII leaked (a regex plus a PII detector), length limits, the order-number format, and that any promised refund is within policy limits. For human rating, two trained raters score about 200 stratified drafts on a rubric with separate criteria for factual correctness, empathy and policy compliance. In a pilot I compute weighted kappa per criterion (Day 4) and revise the rubric until agreement is acceptable. The finalized rubric then goes to an LLM judge that scores every draft, or a sample in production. The judge is validated against the human labels before use, and humans double-score a share of items each month to check for drift. Correctness against the policy text can be reference-based offline. Tone and empathy are reference-free and can run online.
+:::
+
+*Exercise 3.5.* Compute token F1 and BLEU-2 without smoothing for the candidate "refunds must be requested before travel" against the reference "refunds must be requested before the flight".
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The candidate has 6 tokens and the reference 7. The shared unigrams are refunds, must, be, requested and before, so $o = 5$. Then $P = 5/6$, $R = 5/7$, and $F_1 = 2PR/(P+R) = 0.77$. The candidate has 5 bigrams, and four of them match: "refunds must", "must be", "be requested" and "requested before". So $p_2 = 4/5$. The candidate is shorter than the reference, so $\text{BP} = e^{1 - 7/6} = 0.85$. BLEU-2 is $0.85 \times \sqrt{0.833 \times 0.8} = 0.69$. The two strings say slightly different things, and the metrics have no way to tell whether "travel" and "the flight" mean the same here.
+:::
+
+*Exercise 3.6.* A colleague says a retriever eval is a human eval because people labelled the gold documents. Is that right?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+No. The family of an eval method refers to who scores the outputs at run time, not to who built the answer key. If recall@k against the gold document IDs is computed in code, the eval is programmatic. It is also reference-based, because the dataset stores the correct documents for each question. The human labelling is a one-off cost of building the dataset.
+:::
+
+*Exercise 3.7.* A spam filter reports 90% accuracy. What do you ask before accepting the number?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+I ask for the base rate. If 90% of emails are not spam, a filter that never flags anything also scores 90% and catches no spam at all. I would ask for precision and recall on the spam class, or for a cost-weighted error that reflects the different costs of a missed spam and a blocked legitimate email. I would also ask how the labels were produced, in case an artifact of the labelling process makes the task easier than it looks.
+:::
+
+*Exercise 3.8.* Your team's dataset of "good" and "bad" answers was labelled by contractors who were asked to write bad answers on purpose. A classifier that sees only answer length predicts the label with 80% accuracy on a balanced set. What does this tell you?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Length alone should not determine quality, so 80% on a balanced set, against 50% by chance, means the labels leak through a channel outside the construct. This is a hypothesis-only baseline, or a placebo test. The contractors probably wrote bad answers that were systematically shorter or longer. Any metric or judge validated on this dataset could learn length instead of quality. I would rebuild the bad examples so that length is balanced across labels, or draw them from real model outputs, and re-run the length-only baseline until it is near chance.
+:::
+
+## Further reading
+
+Zhang et al. (2024) benchmark LLMs on news summarization with human ratings. It is the source of the finding above that ROUGE-L tracks human judgment far better when the references are written by experts than when they are taken from news highlights.
+
+Gururangan et al. (2018) and Poliak et al. (2018) are the two studies of annotation artifacts in natural-language-inference data. The second introduces the hypothesis-only baseline as a general check.
+
+Zhang et al. (2020) and Sellam et al. (2020) define BERTScore and BLEURT. They are the starting point for learned similarity metrics.
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: human raters disagree ([7:17](https://www.youtube.com/watch?v=8fNP4N46RRo&t=437s)); rule-based metrics METEOR, BLEU, ROUGE and their limitations ([18:32](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1112s)–[27:44](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1664s)).
+- [C5] CampusX (2026). *LLM Eval Methods: LLM-as-a-Judge, Reference-Based vs Reference-Free Evals.* YouTube. https://www.youtube.com/watch?v=uQFLY8rQVYA. Segments used: definition and three methods ([0:35](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=35s)–[16:07](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=967s)); roles of humans and the case for each family ([20:43](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1243s)–[29:54](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1794s)); reference-based vs reference-free ([48:41](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2921s)–[52:09](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=3129s)).
+- [C6] CampusX (2026). *Offline Evals vs Online Evals.* YouTube. https://www.youtube.com/watch?v=SahaDGzN-Bk. Segments used: reference-free metrics as the route to online quality ([35:10](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2110s)) and online evaluators ([1:00:06](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=3606s)).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: closed-ended pitfalls: imbalance, averaging, annotation artifacts ([13:11](https://www.youtube.com/watch?v=TO0CqzqiArM&t=791s)–[16:33](https://www.youtube.com/watch?v=TO0CqzqiArM&t=993s)); embedding and learned metrics ([25:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1506s)–[27:59](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1679s)); reference quality ([29:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1746s)–[31:31](https://www.youtube.com/watch?v=TO0CqzqiArM&t=1891s)).
+
+### Papers and tools
+
+- Banerjee, S., & Lavie, A. (2005). METEOR: An Automatic Metric for MT Evaluation with Improved Correlation with Human Judgments. In *Proceedings of the ACL Workshop on Intrinsic and Extrinsic Evaluation Measures for Machine Translation and/or Summarization*, pp. 65–72. https://aclanthology.org/W05-0909/
+- Gururangan, S., Swayamdipta, S., Levy, O., et al. (2018). Annotation Artifacts in Natural Language Inference Data. In *Proceedings of NAACL-HLT 2018, Volume 2 (Short Papers)*, pp. 107–112. https://aclanthology.org/N18-2017/
+- Lin, C.-Y. (2004). ROUGE: A Package for Automatic Evaluation of Summaries. In *Text Summarization Branches Out* (ACL 2004 Workshop), pp. 74–81. https://aclanthology.org/W04-1013/
+- Papineni, K., Roukos, S., Ward, T., & Zhu, W.-J. (2002). Bleu: a Method for Automatic Evaluation of Machine Translation. In *Proceedings of the 40th Annual Meeting of the ACL*, pp. 311–318. https://aclanthology.org/P02-1040/
+- Poliak, A., Naradowsky, J., Haldar, A., Rudinger, R., & Van Durme, B. (2018). Hypothesis Only Baselines in Natural Language Inference. In *Proceedings of the Seventh Joint Conference on Lexical and Computational Semantics (\*SEM 2018)*, pp. 180–191. https://aclanthology.org/S18-2023/
+- Sellam, T., Das, D., & Parikh, A. (2020). BLEURT: Learning Robust Metrics for Text Generation. In *Proceedings of the 58th Annual Meeting of the ACL*, pp. 7881–7892. https://aclanthology.org/2020.acl-main.704/
+- Zhang, T., Kishore, V., Wu, F., Weinberger, K. Q., & Artzi, Y. (2020). BERTScore: Evaluating Text Generation with BERT. *International Conference on Learning Representations (ICLR 2020)*. arXiv:1904.09675. https://openreview.net/forum?id=SkeHuCVFDr
+- Zhang, T., Ladhak, F., Durmus, E., Liang, P., McKeown, K., & Hashimoto, T. B. (2024). Benchmarking Large Language Models for News Summarization. *Transactions of the ACL*, 12, 39–57. https://doi.org/10.1162/tacl_a_00632

@@ -1,0 +1,295 @@
+---
+title: "Day 16 — Evaluating agents"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Learn where a tool call fails, how to sort failed traces into buckets, how outcome-based benchmarks score an agent, and why pass^k matters more than pass@k once an agent is deployed. **Sources.** [S](https://www.youtube.com/watch?v=8fNP4N46RRo), [S7](https://www.youtube.com/watch?v=h-7S6HNq0Vg), [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM), [S6](https://www.youtube.com/watch?v=k5Fh-UgTuCo), [CS224N](https://www.youtube.com/watch?v=TO0CqzqiArM), [C1](https://www.youtube.com/watch?v=6W92_t9FveA), [C4](https://www.youtube.com/watch?v=DcZ-XCk-O_M). **Prerequisites.** Rater agreement (Day 4), LLM judges (Days 5–6), Goodhart's law (Day 8), the statistics of eval scores (Day 10), tools as an attack surface (Day 13) and regression gates (Day 15).
+:::
+
+The CampusX course opens with the claim that GenAI interviews almost always include two questions: how do you evaluate your RAG application, and how do you evaluate your agentic application ([C1 3:27](https://www.youtube.com/watch?v=6W92_t9FveA&t=207s)). Days 11 to 15 prepared the first. This day prepares the second.
+
+## 16.1 The agent loop
+
+**Definition 16.1 (Agent).** An agent is an LLM running in a loop. At each step it reasons about the current state, chooses an action, observes the result, and continues until it answers or stops. The action is often a tool call, such as a search, a database lookup or an API request. This reason-then-act loop is usually called ReAct ([S 1:00:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3611s); Yao et al., 2023).
+
+The Stanford evaluation lecture takes one iteration of the loop and lists what can go wrong in it. The purpose is to know what a failed evaluation means before deciding how to score one ([S 1:00:49](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3649s)).
+
+Lecture 7 of the same course supplies the mechanics behind the loop.
+
+**Definition 16.2 (Function calling).** In function calling, the model never sees a tool's implementation. It sees only the tool's name, its signature and its documentation. From the user's query, the context and these descriptions, the model emits a tool choice and the arguments for it ([S7 1:05:20](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3920s)).
+
+Since the model sees only the documentation, the documentation is the main lever on tool use ([S7 1:05:20](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3920s)). Arguments can come from context the user never typed, such as the location of the device ([S7 1:08:20](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4100s), [S7 1:09:33](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4173s)). The call runs outside the model, and the model then writes its answer from the result ([S7 1:10:08](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4208s), [S7 1:10:41](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4241s)).
+
+A single call is tool use. Iteration is what turns tool use into an agent ([S7 1:31:36](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5496s)). The lecture's ReAct example is framed as observe, plan, act. An agent asked to warm a cold room reads a thermometer tool, raises the thermostat, checks that the target temperature is reached, and only then reports back ([S7 1:35:17](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5717s), [S7 1:38:10](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5890s)).
+
+Each pass through the loop therefore contains several decisions that can be scored separately: how the request was interpreted, which tool was chosen, which arguments were passed, whether to stop, and whether the final message agrees with the tool outputs. Stopping is the decision most often left out of an evaluation. An agent that stops early gives a confident but unfinished answer. An agent that never stops burns its budget.
+
+**Definition 16.3 (Stages of a tool call).** A tool call has three stages ([S 1:01:23](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3683s)):
+
+1. *Prediction.* The model picks a tool and fills in its arguments.
+2. *Execution.* The tool runs and returns something.
+3. *Synthesis.* The model turns the tool's output into its answer or its next step.
+
+## 16.2 Seven ways a tool call fails
+
+The lecture's running example is a user who asks for a teddy bear nearby, with a tool that searches for teddy bears by location. The lecture lists seven failure modes: four in prediction, two in execution and one in synthesis. The table below is our summary of them.
+
+| # | Stage | Failure | What it looks like | Typical cause | Typical fix |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Prediction | No tool called when one was needed ([S 1:02:36](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3756s)) | The model says it cannot help, a "punt" | A tool router dropped the tool, or the model was never taught to use it ([S 1:04:59](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3899s)) | Make the router recall-oriented ([S 1:04:21](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3861s)). Add tool-use examples to the fine-tuning data or the prompt |
+| 2 | Prediction | Hallucinated tool ([S 1:06:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3971s)) | Calls a function that does not exist | Weak grounding, often in a small model. An unclear API or unclear system instructions | Check the cross-tool instructions first ([S 1:09:07](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4147s)). Improve names, argument names and docstrings ([S 1:07:23](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4043s)) |
+| 3 | Prediction | Wrong tool ([S 1:10:18](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4218s)) | A plausible but unintended tool, such as sending a message instead of searching | The router, or overlapping tool descriptions | State exactly when each tool applies ([S 1:10:52](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4252s)) |
+| 4 | Prediction | Right tool, wrong arguments ([S 1:12:00](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4320s)) | Made-up coordinates of (0, 0) | Needed information missing from the context, or the model unsure of the format | Put the information in context, add a tool that fetches it first, or return an actionable error ([S 1:12:34](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4354s)) |
+| 5 | Execution | Wrong or erroneous output ([S 1:14:19](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4459s)) | A raw stack trace, after which the model apologizes for its "own" failure | A bug in the tool | Fix the tool. Return structured, meaningful errors ([S 1:15:32](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4532s)) |
+| 6 | Execution | No output ([S 1:16:13](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4573s)) | A thermostat tool returns nothing and the model falsely confirms success ([S 1:16:45](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4605s)) | The tool returns null both on success and on "nothing found" | Always return a status. Return an empty result, not a null, for "searched and found nothing" ([S 1:17:21](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4641s)) |
+| 7 | Synthesis | Correct output, wrong answer ([S 1:18:29](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4709s)) | The tool found a bear a mile away and the model says none was found | Weak grounding, too much tool output ([S 1:19:39](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4779s)), or unstructured output | Trim outputs. Return typed objects with named fields ([S 1:20:15](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4815s)) |
+
+The root causes fall into two families ([S 1:22:01](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4921s)). Modeling causes are the model's reasoning and grounding ability, what is in the context window, the router, how tool use was taught, and the design of the API. The model sees only a name, argument names and a description, so those are the levers the designer controls. Implementation causes are ordinary software bugs in the tools. The lecture's advice is to categorize failures methodically and fix them in groups, instead of treating each bug as a new problem ([S 1:22:37](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4957s)).
+
+Two consequences are worth stating in an interview. First, a router that pre-selects which tool descriptions enter the prompt should be tuned for recall. A missing tool cannot be called at all, while an extra description costs only a few tokens. This is the cost-of-errors argument one would make for a screening test. Second, several of the fixes in the table change the environment, not the model: the API names, the error messages, the output formats. Agent evaluation therefore evaluates the whole system.
+
+The lecture presents the seven modes as a debugging taxonomy, not as a set of formal metrics. The CampusX course names step-level agent metrics when it surveys evaluation pipelines: tool selection, argument correctness, task completion and error recovery ([C4 25:17](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=1517s)). These map onto the stages. Tool selection covers failures 1 to 3 and argument correctness covers failure 4. Recovery describes how the agent responds to failures 5 and 6. Task completion is the outcome.
+
+> **In an interview.** "I break each tool call into prediction, execution and synthesis, and I bucket failed traces by the first stage that went wrong: no tool, a hallucinated tool, the wrong tool, wrong arguments, a bad or missing tool output, or a synthesis error. Then I fix the biggest bucket and turn the buckets into tracked metrics."
+
+## 16.3 Tool selection, tool test sets and failure buckets
+
+### Tool selection bounds everything downstream
+
+A long list of tools in the prompt creates a needle-in-a-haystack problem at the level of tools. Lecture 7 describes a two-step selector for this. It picks plausible tools from short descriptions, using an LLM or retrieval, and then loads only their full specifications ([S7 1:22:47](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4967s), [S7 1:26:20](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5180s), [S7 1:28:04](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5284s)).
+
+The router is therefore a retrieval stage, and its recall bounds the agent:
+
+$$
+\Pr(\text{success}) \le \Pr(\text{every needed tool survives selection}).
+$$
+
+A router that keeps the needed tool 92% of the time caps task success at 92%, whatever the model does. Metrics computed only on tasks where the right tool survived are conditional on selection. Router recall should be reported on its own, and end-to-end success should be reported on all tasks.
+
+Tool descriptions are part of the system under test. The Model Context Protocol (MCP) standardizes how servers expose tools, prompt templates and resources to the application that hosts a model ([S7 1:28:36](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5316s), [S7 1:29:53](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5393s)). Third-party descriptions and outputs enter the agent's context. They should be pinned and versioned like a model, the release gate should be rerun when they change, and they should be treated as an injection surface (Day 13).
+
+### Tool-call test sets, and how to overfit them
+
+Lecture 7 gives two ways to teach a model a tool. The first is fine-tuning on pairs of a query and the correct call. The pairs should cover the user distribution, including implicit arguments and requests made in the middle of a conversation ([S7 1:11:15](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4275s), [S7 1:14:04](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4444s)). The second is to optimize the tool instructions instead. This turns the same pairs into an evaluation set. Each item is scored as a win or a loss, a strong reasoning model rewrites the instructions from the results, the loop repeats, and the instructions are then frozen ([S7 1:17:40](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4660s), [S7 1:18:49](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4729s), [S7 1:19:55](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=4795s)).
+
+This is eval-driven development. It is also a textbook way to overfit. After twenty rewrites against the same 60 items, a 95% pass rate describes those 60 items. Keep a stratified held-out split, report only its score, and refresh it from production traces after each release. Score each call component by component, first the tool name and then each argument field. Public function-calling benchmarks do this with structural and executable checks (Patil et al., 2025).
+
+### Worked example: bucketing 200 failed traces
+
+*Example.* The numbers are illustrative. A travel-booking agent fails on 200 of 1,000 sampled sessions. Two annotators label each failure with the first stage that went wrong, using the seven modes plus "other" as a codebook.
+
+| Bucket | Count | Share |
+| --- | --- | --- |
+| 4. Wrong arguments | 61 | 31% |
+| 7. Synthesis error | 46 | 23% |
+| 1. No tool called | 38 | 19% |
+| 3. Wrong tool | 22 | 11% |
+| 5. Erroneous tool output | 18 | 9% |
+| 6. No output | 9 | 5% |
+| 2. Hallucinated tool | 6 | 3% |
+
+Wrong arguments lead. Reading those 61 traces shows that 45 lack the customer's booking reference in context, so the agent invents one. A single fix addresses almost a quarter of all failures: an account-lookup tool called first, plus an actionable error when the reference is missing. Most synthesis errors involve a flight-search tool that returns 40 fare options at once, so trimming its output is the next fix. The buckets then become metrics. Per-stage failure rates go into the regression registry (Day 15), so that the gains stay fixed.
+
+*Remark (for economists).* Bucketing traces is the coding of open-ended responses. It needs a codebook with clear rules, two coders on a subsample, and Cohen's kappa to show that the labels are reliable (Day 4). Here the rule "label the first failing stage" makes the categories mutually exclusive. If coders disagree on synthesis versus wrong arguments, the codebook is ambiguous, not the coders.
+
+## 16.4 Outcome-based evaluation and reliability
+
+### τ-bench
+
+General benchmarks can be solved without tools, so agents need benchmarks of their own ([S 1:40:30](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6030s)). τ-bench, where tau stands for tool, agent and user, has two customer-service domains: airline and retail (Yao et al., 2025). Each domain supplies a set of tools and a policy that states what the agent may and may not do ([S 1:41:08](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6068s)).
+
+A task is a goal given to a user, who must achieve it through the agent. The user is simulated by another LLM. A multi-turn conversation cannot be scripted in advance when later turns depend on what the agent did ([S 1:41:41](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6101s)).
+
+**Definition 16.4 (Outcome-based evaluation).** An outcome-based evaluation scores an agent by the state of the world after the episode, not by the path it took. In τ-bench, success means that the final database state matches the goal state and that the required actions happened. Was the flight changed ([S 1:42:48](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6168s))?
+
+Grading the outcome rather than the path has a clear rationale. There are many valid ways to change a flight, and grading against one reference path would penalize legitimate alternatives. The final state is also a closed-form answer, like a multiple-choice letter or a passing unit test, so no judge error enters the score.
+
+Outcome grading has three limits that should be named.
+
+- It misses process failures that leave no trace in the final state. Examples are an unsafe intermediate action that was later reversed, a policy breach that did not change the database, and personal data read without need.
+- It ignores efficiency. Twelve tool calls and four minutes count the same as three calls and thirty seconds.
+- The simulated user is itself an instrument. A user model that is too cooperative, or one that gives up at odd points, shifts the scores. It should be validated the way a judge is validated.
+
+Outcome grading also needs a safe place to act. A terminal is easy to sandbox. An agent that emails colleagues needs a simulated copy of every application it touches ([CS224N 1:00:49](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3649s)). The fidelity of these copies limits how far the scores transfer.
+
+### pass@k and pass^k
+
+The lecture introduces pass^k, read "pass hat k", alongside the more familiar pass@k ([S 1:43:23](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6203s)).
+
+**Definition 16.5 (pass@k and pass^k).** Suppose a task is attempted $k$ times independently. **pass@k** is the probability that at least one of the $k$ attempts succeeds. It measures capability: can the agent do this at all? **pass^k** is the probability that all $k$ attempts succeed. It measures reliability: will the agent do this every time?
+
+For customer service, reliability is what matters. A business cannot accept an agent that rebooks the flight correctly on one attempt in three ([S 1:44:02](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6242s)). If a task's per-attempt success probability is $p$ and attempts are independent,
+
+$$
+\text{pass@}k = 1 - (1-p)^k, \qquad \text{pass}^k = p^k .
+$$
+
+| $p$ | pass^1 | pass^2 | pass^4 | pass^8 | pass@4 | pass@8 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.50 | 0.50 | 0.25 | 0.063 | 0.004 | 0.938 | 0.996 |
+| 0.80 | 0.80 | 0.64 | 0.410 | 0.168 | 0.998 | 1.000 |
+| 0.90 | 0.90 | 0.81 | 0.656 | 0.430 | 1.000 | 1.000 |
+| 0.95 | 0.95 | 0.90 | 0.815 | 0.663 | 1.000 | 1.000 |
+
+The two metrics move in opposite directions as $k$ grows. An agent that succeeds 90% of the time per attempt looks perfect on pass@4. Yet it has only a 43% chance of handling the same request correctly eight times in a row. One way to read pass^8: eight customers bring this exact request today, and we ask for the chance that all eight are served correctly.
+
+The lecture does not derive the statistics of these quantities. Three points matter.
+
+1. *Unbiased estimation.* With $n$ attempts per task and $c$ successes, the standard estimators are
+   $$
+   \widehat{\text{pass@}k} = 1 - \binom{n-c}{k}\Big/\binom{n}{k}, \qquad \widehat{\text{pass}^k} = \binom{c}{k}\Big/\binom{n}{k},
+   $$
+   averaged over tasks. With $n = 8$, $c = 6$ and $k = 4$, the estimate of pass^4 is $15/70 \approx 0.21$ and the estimate of pass@4 is 1. Plugging the sample success rate into $p^k$ instead gives $0.75^4 \approx 0.32$, which is biased.
+2. *Heterogeneity across tasks.* The benchmark's pass^k is the average of the task-level $p_i^k$. By Jensen's inequality this average exceeds $(\bar p)^k$. With one task at $p = 1$ and one at $p = 0.6$, the average pass rate is 0.8, but pass^4 is 0.565, not $0.8^4 = 0.41$. Never compute pass^k from an aggregate pass rate.
+3. *Dependence across attempts.* Attempts can be correlated, for example through deterministic decoding, cached responses or a fixed simulated-user script. Then $p^k$ understates pass^k. In the limit every attempt is identical, pass^k equals pass^1, and it says nothing about robustness. The variation across attempts must come from a real source, such as the sampling temperature or different behavior of the simulated user.
+
+> **In an interview.** "For agents I grade outcomes first: the final database state against the goal, over several attempts. I report pass^k as well as pass@k, because a support agent has to be reliable, not lucky. Then I use step-level metrics and failure buckets to explain the failures and to catch policy breaches that the final state does not show."
+
+## 16.5 Compounding errors and the system under test
+
+### Compounding errors across steps
+
+pass^k compounds over attempts. A multi-step agent also compounds over steps within one attempt. Lecture 7 names this as the main reason large autonomous agents are not yet widespread: an ungrounded output or a wrong argument at any step can derail the task ([S7 1:46:05](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6365s), [S7 1:46:37](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6397s)). The lecture does not give the arithmetic, which is ours. Suppose each step succeeds independently with probability $p$ and any unrecovered error is fatal. A task of $k$ steps then succeeds with probability $p^k$.
+
+| Per-step success $p$ | 5 steps | 10 steps | 20 steps | 50 steps |
+| --- | --- | --- | --- | --- |
+| 0.90 | 0.59 | 0.35 | 0.12 | 0.005 |
+| 0.95 | 0.77 | 0.60 | 0.36 | 0.08 |
+| 0.99 | 0.95 | 0.90 | 0.82 | 0.61 |
+
+A step accuracy of 95% is compatible with 36% success on 20-step tasks. To reach 90% success on 20 steps, each step needs $p = 0.9^{1/20} \approx 0.995$. Step metrics and outcome metrics can therefore tell different stories.
+
+Three qualifications apply. Unequal steps multiply as $\prod_j p_j$, so the weakest step dominates. Recovery turns some errors into delays, which is why recovery rate is measured. Positively correlated errors within a task raise end-to-end success above the product, while concentrating the failures in particular tasks.
+
+### Evaluate the system, not the model
+
+**Definition 16.6 (Scaffold).** Liang defines an agent as a language model plus a scaffold. The scaffold is the logic that decides how the model is called and which tools it can use ([CS336 45:24](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2724s)).
+
+Liang's tour of agent benchmarks starts with SWE-bench. It grades a patch for a real GitHub issue with unit tests that fail before the fix and pass after it ([CS336 45:57](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2757s); Jimenez et al., 2024). Terminal-Bench, CyBench and MLE-bench pose terminal tasks, capture-the-flag security challenges and Kaggle-style competitions ([CS336 47:48](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2868s), [CS336 49:07](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2947s), [CS336 50:59](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3059s); Merrill et al., 2026; Zhang et al., 2025; Chan et al., 2025).
+
+The same model gets different scores in different scaffolds. Scaffold features such as explicit plans, sub-agents with a clean context, and files used as memory are usually tuned to one model ([CS336 51:37](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3097s), [CS336 52:11](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3131s), [CS336 53:18](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3198s)). A leaderboard number belongs to a model–scaffold pair. A product is a different pair.
+
+*Remark (for economists).* The score is an interaction term. A model's main effect is not identified from one scaffold. To compare models, hold the scaffold fixed, or run a small factorial design over models and scaffolds.
+
+Multi-agent systems make the point sharper. Agents that coordinate through an agent-to-agent protocol see only one another's inputs and outputs ([S7 1:38:47](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=5927s), [S7 1:41:19](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6079s); A2A Protocol specification). Each inter-agent message should therefore be logged as a span, so that failures can be attributed to an agent. Every agent spends the user's money ([S7 1:41:52](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6112s)), so cost per completed task is a first-class metric.
+
+### Agent benchmarks can be broken, and can be trained on
+
+Test suites can be incomplete. Liang cites a benchmark on which an agent that returns an empty response still scores on a sizable share of tasks. SWE-bench Verified exists because some original SWE-bench tasks had weak tests ([CS336 1:13:19](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4399s), [CS336 1:14:34](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4474s)). A cheap check follows: run a do-nothing agent on the suite. A score well above zero means the checks are lenient.
+
+Test-graded coding tasks also make natural verifiable rewards for reinforcement learning ([S6 29:31](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=1771s), [S6 50:12](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3012s)). Models are then optimized against the same kind of check that scores them. This is Goodhart's law with a direct channel (Day 8). The lecture's own example of a weak check is a format reward that only verifies that reasoning tags are present ([S6 51:26](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3086s)). Treat a high score on a test-graded benchmark as an upper bound until you have read some of the passing trajectories.
+
+## 16.6 Trajectory metrics and a complete suite
+
+### Trajectory-level metrics
+
+::: {.callout-warning appearance="simple" title="Beyond the sources"}
+The Stanford lecture covers only the failure taxonomy and outcome-based τ-bench scoring. The metrics below are common in practice, but none of the lectures used in this book presents them. Learn them as vocabulary, and check a tool's documentation before relying on its exact definitions.
+:::
+
+**Definition 16.7 (Trajectory metric).** A trajectory metric scores the path an agent took, usually against a reference trajectory or a rubric. Common ones are the following.
+
+- *Tool-call match.* Exact match, in-order match or any-order match between the predicted and the reference sequence of tool calls. Alternatively, precision and recall over the set of calls.
+- *Argument accuracy.* The share of calls whose arguments are correct, often checked field by field.
+- *Step efficiency.* Steps taken relative to the minimum needed, redundant or repeated calls, and tokens and cost per completed task.
+- *Policy compliance per step.* Whether each action was allowed at that point. For example, identity must be verified before a refund.
+- *Recovery.* Whether the agent recovers after a tool error or a request for clarification, instead of looping or giving up.
+- *LLM-judged trajectory quality.* A judge reads the whole trace against a rubric. This is flexible, but it inherits every judge problem from Days 5 and 6.
+
+Evaluation libraries now ship metrics of this kind. [DeepEval's documentation](https://deepeval.com/docs), for example, includes agent metrics for tool correctness and task completion. The design choice is the same as for RAG. Outcome metrics decide whether the agent works. Step metrics explain why it does not, and they catch process failures that outcomes miss.
+
+### Worked example: an evaluation suite for an airline-rebooking agent
+
+*Example.* We combine the pieces using the three levels and three risk areas of Days 2 and 11.
+
+| Level | Quality | Safety and policy | Operations |
+| --- | --- | --- | --- |
+| Component (tools, router) | Router recall, argument accuracy per tool, tool unit tests | Tools reject disallowed actions | Tool latency and error rates |
+| Workflow (one task) | Final-state success, pass^k with $k = 4$ to $8$ | Per-step policy checks, such as identity before changes | Steps, tokens and cost per task |
+| Application (live) | Escalation and reopen rates, weighted judge scores on sampled traces | Refund and credit anomalies, PII checks | P95 time to resolution, timeout rate |
+
+The gate is a registry with non-inferiority margins (Day 15). The blocking tier holds policy and safety. Final-state success and pass^4 sit in the review tier. Failed production sessions are bucketed with the seven-mode codebook and enter the regression set.
+
+### Sequencing: start small, start smart, read the traces
+
+Lecture 7's closing advice doubles as an evaluation plan ([S7 1:47:09](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6429s), [S7 1:47:44](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6464s)). To start small is to begin with a few tasks that have a reliable success check, before building a large benchmark. To start smart is to build first on the most capable model, which shows the headroom, and to optimize cost and latency afterwards.
+
+If the strongest model reaches only 60%, suspect the task definition, the tools or the success check before the model. If it reaches 95%, each cheaper configuration is a point on a cost–quality frontier below that ceiling. Finally, read the traces ([S7 1:48:19](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6499s); [CS336 1:15:08](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4508s)). The failure buckets of Section 16.3 come from reading, not from metrics.
+
+## Exercises
+
+*Exercise 16.1.* A user asks a shopping agent for the nearest store with a product in stock. The agent calls the store-search tool with the latitude and longitude set to zero. Which stage and which of the seven failure modes is this, and what are two fixes?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+It is a prediction failure: the right tool with wrong arguments, failure mode 4. The model did not have the user's location, so it invented one. One fix is to put the location in the context. Another is to add a tool that fetches the location and is called first. A third is to have the search tool return an actionable error when the coordinates are missing or implausible.
+:::
+
+*Exercise 16.2.* A tool router keeps the needed tool on 88% of tasks. The team reports 93% task success "on tasks where routing worked". What is the best possible end-to-end success, and what should they report?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+End-to-end success can be at most 88%, since a dropped tool cannot be called. If tasks where the tool was dropped always fail, end-to-end success is about $0.88 \times 0.93 \approx 0.82$. The 93% figure is conditional on selection. They should report router recall on its own and end-to-end success on all tasks, and they should consider tuning the router for recall, since an extra tool description costs only tokens.
+:::
+
+*Exercise 16.3.* An agent is run $n = 10$ times on a task and succeeds $c = 7$ times. Estimate pass@3 and pass^3 with the unbiased estimators, and compare the second with the plug-in estimate $0.7^3$.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+pass@3 is $1 - \binom{3}{3}/\binom{10}{3} = 1 - 1/120 \approx 0.99$. pass^3 is $\binom{7}{3}/\binom{10}{3} = 35/120 \approx 0.29$. The plug-in estimate is $0.7^3 = 0.343$, which overstates pass^3 for a single task. The unbiased estimator draws the $k$ attempts without replacement from the $n$ observed ones.
+:::
+
+*Exercise 16.4.* A benchmark has two tasks. The agent succeeds on the first with probability 0.95 and on the second with probability 0.55. A colleague computes pass^4 as $0.75^4$. What is wrong, and what is the right number?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The benchmark's pass^4 is the average of the task-level $p_i^4$, not the fourth power of the average pass rate. Here it is $(0.95^4 + 0.55^4)/2 = (0.815 + 0.092)/2 \approx 0.45$. The colleague's figure, $0.75^4 \approx 0.32$, is too low. By Jensen's inequality, the average of $p_i^k$ is at least $(\bar p)^k$.
+:::
+
+*Exercise 16.5.* Each of the 15 steps in a claims-processing agent is correct 97% of the time on a step-level eval. What task success would you expect, and why might the true figure differ?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+With independent steps and no recovery, $0.97^{15} \approx 0.63$. The true figure is higher if the agent recovers from some errors, or if errors are positively correlated within tasks, since failures then cluster in a few tasks. It is lower if the steps are unequal and one weak step dominates the product $\prod_j p_j$. Only an outcome-level evaluation settles it.
+:::
+
+*Exercise 16.6.* A vendor reports that its model scores well on a test-graded coding benchmark in its own scaffold. Give three reasons the score may not carry over to your agent, and one cheap check you would run on your own suite.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+First, the score belongs to a model–scaffold pair, and scaffolds are usually tuned to one model. Your scaffold, tools and success check differ. Second, test suites can be lenient, so non-working solutions may pass. Third, test-graded tasks double as verifiable rewards for reinforcement learning, so the model may have been optimized against that kind of check. The cheap check is to run a do-nothing agent on your own suite. A score well above zero means the checks are lenient.
+:::
+
+*Exercise 16.7.* Two annotators bucket 100 failed traces with the seven-mode codebook and reach a Cohen's kappa of 0.35. Most disagreements are between wrong arguments and synthesis errors. What do you do?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+A kappa of 0.35 means the labels are not yet reliable enough to become metrics. The disagreements cluster on one boundary, which points to an ambiguous codebook rather than careless coders. Sharpen the rule: label the first failing stage, and say how to tell a wrong argument from a correct tool output that the model misread, for example by checking the arguments in the call log before reading the answer. Then recode a fresh subsample and recompute kappa.
+:::
+
+## Further reading
+
+Yao, Shinn, Razavi and Narasimhan (2025) is the paper that introduces τ-bench. Read it for the full design behind the airline and retail domains, the simulated user and the final-state check described in Section 16.4.
+
+Patil et al. (2025) describe the Berkeley Function Calling Leaderboard. Read it for the structural and executable checks used to score tool names and arguments.
+
+Zhu, Kang et al. (2025) set out practices for building rigorous agentic benchmarks. Read it alongside the material on broken benchmarks in Section 16.5.
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: the agent loop and the three stages (1:00:11–1:01:23), the seven failure modes (1:02:36–1:20:15), root causes and bucketing (1:22:01–1:22:37), τ-bench (1:40:30–1:42:48), pass^k (1:43:23–1:44:02).
+- [S7] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 7: Agentic LLMs.* Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segments used: function definitions and the call–execute–respond loop (1:05:20–1:10:41), training pairs and instruction optimization against an eval set (1:11:15–1:19:55), too many tools and the tool selector (1:22:47–1:28:04), MCP (1:28:36–1:29:53), agents and the ReAct example (1:31:36–1:38:10), multi-agent communication and budgets (1:38:47–1:41:52), compounding errors (1:46:05–1:46:37), start small and start smart (1:47:09–1:47:44), reading traces (1:48:19).
+- [S6] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 6: LLM Reasoning.* Stanford Online, YouTube. https://www.youtube.com/watch?v=k5Fh-UgTuCo. Segments used: test-graded coding benchmarks (29:31), verifiable rewards for reinforcement learning (50:12–51:26).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: agents as model plus scaffold (45:24), agent benchmarks (45:57–50:59), scaffold effects and design (49:07–53:18), benchmark flaws and SWE-bench Verified (1:13:19–1:14:34), reading traces (1:15:08).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segment used: sandboxes for agent evaluation (1:00:49).
+- [C1] CampusX (2026). *Master LLM Evaluations: The Step-by-Step Playlist for 2026.* YouTube. https://www.youtube.com/watch?v=6W92_t9FveA. Segment used: the two interview questions (3:27).
+- [C4] CampusX (2026). *Why Your AI Application Needs Multiple Eval Pipelines?* YouTube. https://www.youtube.com/watch?v=DcZ-XCk-O_M. Segment used: agent metrics (25:17).
+
+### Papers and tools
+
+- Agent2Agent (A2A) Protocol specification. Linux Foundation. https://a2a-protocol.org/latest/specification/
+- Chan, J. S., et al. (2025). MLE-bench: Evaluating Machine Learning Agents on Machine Learning Engineering. *ICLR 2025*. arXiv:2410.07095. https://arxiv.org/abs/2410.07095
+- DeepEval documentation. Confident AI. https://deepeval.com/docs
+- Jimenez, C. E., Yang, J., Wettig, A., et al. (2024). SWE-bench: Can Language Models Resolve Real-World GitHub Issues? *ICLR 2024*. arXiv:2310.06770. https://arxiv.org/abs/2310.06770
+- Merrill, M. A., Shaw, A. G., et al. (2026). Terminal-Bench: Benchmarking Agents on Hard, Realistic Tasks in Command Line Interfaces. *ICLR 2026*. arXiv:2601.11868. https://arxiv.org/abs/2601.11868
+- Model Context Protocol specification. https://modelcontextprotocol.io/specification/latest
+- Patil, S. G., Mao, H., Yan, F., Ji, C. C.-J., Suresh, V., Stoica, I., & Gonzalez, J. E. (2025). The Berkeley Function Calling Leaderboard (BFCL): From Tool Use to Agentic Evaluation of Large Language Models. *Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)*, PMLR 267, 48371–48392. https://proceedings.mlr.press/v267/patil25a.html
+- Yao, S., Shinn, N., Razavi, P., & Narasimhan, K. (2025). τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains. *ICLR 2025*. arXiv:2406.12045. https://arxiv.org/abs/2406.12045
+- Yao, S., Zhao, J., Yu, D., et al. (2023). ReAct: Synergizing Reasoning and Acting in Language Models. *ICLR 2023*. arXiv:2210.03629. https://arxiv.org/abs/2210.03629
+- Zhang, A. K., et al. (2025). Cybench: A Framework for Evaluating Cybersecurity Capabilities and Risks of Language Models. *ICLR 2025*. arXiv:2408.08926. https://arxiv.org/abs/2408.08926
+- Zhu, Y., Kang, D., et al. (2025). Establishing Best Practices for Building Rigorous Agentic Benchmarks. *NeurIPS 2025 Datasets and Benchmarks Track*. arXiv:2507.02825. https://arxiv.org/abs/2507.02825

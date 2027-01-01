@@ -1,0 +1,352 @@
+---
+title: "Day 8 — Benchmark validity and leaderboards"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Know the ways a benchmark number misleads, how leaderboards are built and read, and how recent statistical work treats a benchmark as a measurement instrument. **Sources.** [C8](https://www.youtube.com/watch?v=qIiU3lyjrhM), [C9](https://www.youtube.com/watch?v=QSOB9lNrNj4), [C10](https://www.youtube.com/watch?v=SoZPmKb5uGc) and [S](https://www.youtube.com/watch?v=8fNP4N46RRo), with second viewpoints from [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM), [CS224N](https://www.youtube.com/watch?v=TO0CqzqiArM) and [S5](https://www.youtube.com/watch?v=PmW_TMQ3l0I). Drill: [`code/day08_contamination.py`](code/day08_contamination.py). **Prerequisites.** Day 7 (benchmark anatomy and families) and Day 6 (prediction-powered inference).
+:::
+
+Day 7 described what a benchmark is and which benchmarks matter. Today asks when a benchmark score can be trusted, how leaderboards turn many scores into a ranking, and what changes once everyone optimizes for the ranking. Section 8.5 draws on recent statistics and ML papers that do not come from the lectures.
+
+## 8.1 How benchmarks mislead
+
+Day 7 listed what each benchmark leaves out. Even within its construct, a headline number can mislead. The CampusX course gives four reasons not to take it at face value: contamination, saturation, configuration gaming and aggregation hiding ([C8 43:13](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2593s)). Contamination has its own section (8.2). The other three are below, followed by a fifth problem that sits under all of them.
+
+**Definition 8.1 (Saturation).** A benchmark is saturated when all frontier models score near its ceiling, so that it no longer separates them ([C8 45:34](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2734s), [C8 47:15](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2835s)).
+
+A benchmark has a life cycle. It starts with humans far ahead, is adopted, sees steady gains, and ends with models clustered at the top and the benchmark retired ([C9 1:01:42](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=3702s)). Saturation is a property of the test, not of the model. It is a ceiling effect, made worse when label errors put the ceiling below 100%.
+
+*Configuration gaming.* A lab can give its own model favorable settings, such as more tokens, more reasoning effort, a code interpreter or a tuned prompt, and run rivals at defaults ([C8 47:50](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2870s)). The speaker advises treating numbers reported by labs as an upper bound, like a car's advertised fuel economy ([C8 37:30](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2250s)). His claim that such choices swing scores by five to ten points is plausible, but he gives no source for it.
+
+*Aggregation hiding.* A strong average can hide a weak subject. The speaker's example is a model with a high MMLU average but weak results on economics questions, deployed as an economics tutor ([C8 49:31](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2971s)).
+
+*Broken benchmarks.* The benchmark itself can be wrong. SWE-bench Verified (Chowdhury et al., 2024) exists because some original tasks had weak unit tests, and audits of GSM8K and MMLU found unanswerable items ([CS336 1:13:19](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4399s)). On one agentic benchmark Liang cites, an agent that returns an empty response scores 38% ([CS336 1:14:34](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4474s)). That is a placebo test the benchmark fails. Liang and Dubois end on the same advice: read the outputs before trusting the number ([CS336 1:15:08](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4508s), [CS224N 1:19:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4746s)).
+
+*Example (micro and macro averages).* The speaker's illustration uses three MMLU subject scores: biology 87%, physics 91% and economics 72% ([C8 16:40](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1000s)). The item counts below are illustrative.
+
+| Subject | Items | Accuracy | Correct |
+|---|---|---|---|
+| Biology | 400 | 87% | 348 |
+| Physics | 100 | 91% | 91 |
+| Economics | 50 | 72% | 36 |
+| Micro average (pool all items) | 550 | 475 / 550 = 86.4% | |
+| Macro average (mean of subjects) | | (87 + 91 + 72) / 3 = 83.3% | |
+
+The video presents the item-weighted mean as the correct one. Both conventions appear in published MMLU results and in harness defaults, and neither is wrong, but a report must say which it used. The economics score rests on 50 items, so its standard error is about $\sqrt{0.72 \times 0.28/50} \approx 6.3$ points, much noisier than the headline. For an economics tutor neither average is relevant, since the right weights are the deployment mix.
+
+*Remark (for economists).* Micro and macro averages are two choices of survey weights: by item share, and equal across strata. Re-weighting per-subject scores to the deployment distribution is post-stratification. Aggregation hiding is the familiar warning that an average treatment effect can conceal heterogeneous effects, including subgroups where the sign flips. Dubois pushes the point down to the item. An unweighted mean treats every example as equally valuable, although items differ in stakes, as code going to production differs from a casual recommendation ([CS224N 1:12:48](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4368s)). The economist's fix is importance weights stated in advance. Averaging across tasks also runs into Arrow's theorem (Further reading).
+
+> **In an interview.** "Saturation is about the test no longer separating models, which is a ceiling effect. Configuration and aggregation choices mean I treat lab numbers as an upper bound and look at per-slice results weighted to my own traffic."
+
+## 8.2 Contamination
+
+**Definition 8.2 (Contamination).** A benchmark is contaminated for a model when its questions and answers, or material derived from them, were in the model's training data. A high score may then reflect memorization ([C8 43:48](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2628s)).
+
+Contamination is a threat to validity: the model has seen the test. The defenses each have a cost.
+
+- Private held-out sets, as HLE keeps ([C9 1:43:10](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=6190s)). They require trust in whoever holds them.
+- Canary strings embedded in datasets, so that training corpora can be filtered and leakage detected ([C9 28:12](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=1692s), [S 1:48:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6491s)).
+- Dynamic benchmarks that refresh their items, and new exam papers such as each year's AIME ([S 1:48:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6491s)). Refreshed sets are less comparable over time.
+- Perturbed copies of existing items, with changed names and numbers or an added irrelevant clause. A model that memorized the original tends to drop on them (Mirzadeh et al., 2025).
+
+Liang adds that contamination is rarely literal training on the test file. More often the questions derive from sources in the training data, and since that data is undisclosed every reported number rests partly on trust ([CS336 26:35](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=1595s)). He gives four routes ([CS336 1:09:44](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4184s)–[CS336 1:12:40](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4360s)). The first is to detect it, for example with the order test below. The second is to report it: developers show evidence that they did not train on the test set, as one reports a confidence interval. A review of 30 models found only 9 reporting train–test overlap (Zhang, Klyman et al., 2025). The third is to assume the worst and use items created after the training cutoff, although timestamps are not airtight because new code may copy old code. The fourth is private sets, which still leak a little because their prompts go to the vendor's API ([CS336 28:18](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=1698s)).
+
+Dubois's evidence has the structure of a natural experiment. An observer found that a frontier model solved 10 of 10 older competitive-programming problems and 0 of 10 newer ones, split at a date near its training cutoff ([CS224N 1:07:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4026s)). This is a discontinuity, though difficulty may also change at the threshold. GSM1K re-collected GSM8K-style problems, and in Dubois's reading several open models dropped on the fresh set while the strongest closed models did not ([CS224N 1:09:24](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4164s)). The published paper reports drops of up to 8%, systematic overfitting in some model families, and little in frontier models (Zhang et al., 2024). Both lectures also describe a detector based on swapping the order of items ([CS224N 1:10:33](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4233s), [CS336 1:09:44](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4184s)). Oren et al. (2024) make it a formal test.
+
+### Contamination as a hypothesis test
+
+The test rests on exchangeability. If the items of a benchmark file are in no meaningful order, a model that never saw the file has no reason to prefer the published, canonical order to any shuffle of it. A model that memorized the file does prefer it. The statistic is the model's log-likelihood of the whole file in canonical order, compared with that of $m$ random shuffles:
+
+$$
+p = \frac{1 + \#\{\text{shuffles with log-likelihood} \ge \text{canonical}\}}{m + 1} .
+$$
+
+Under the null this p-value is exact. But it cannot go below $1/(m+1)$, each shuffle costs a full forward pass, and a long file has to be split. The sharded test of Oren et al. splits the file into shards, computes for each shard the canonical log-likelihood minus the mean over shuffles, and runs a one-sided t-test that the mean difference is positive.
+
+In a 1.4B-parameter model trained with test sets deliberately injected, datasets seen ten or more times gave p-values between about $10^{-11}$ and $10^{-38}$. Detection was reliable from about four duplicates and failed for a single exposure. An audit of four open models (LLaMA2-7B, Mistral-7B, Pythia-1.4B, GPT-2 XL) across eight benchmarks found little evidence of widespread contamination. ARC-Easy on Mistral-7B gave $p = 0.001$, which the authors call suggestive rather than proof.
+
+The test has three limits. It needs log-probabilities, which closed APIs often do not expose (Day 7). It detects verbatim memorization of the file, not paraphrased or partial leakage, so a non-rejection is not proof of cleanliness. And a file sorted by topic, difficulty or ID is not exchangeable, so a clean model can still prefer the canonical order. The behavioral evidence above needs only outputs, so it is the route left to someone with API access alone.
+
+*Remark.* This is a Fisher randomization test, with the ordering as the treatment and exchangeability as the sharp null. The sharded version is a t-test across many independent randomization contrasts. It trades exactness for power.
+
+> **In an interview.** "Contamination is about the model having seen the test, so it is a validity problem. If I have log-probabilities I can run a permutation test on item order, as long as the file is exchangeable. With API access only, I use fresh or perturbed items and look for a drop."
+
+## 8.3 Leaderboards and the Bradley–Terry model
+
+**Definition 8.3 (Leaderboard).** A leaderboard is a public table of benchmark results, published so that models can be compared on a common basis ([C10 0:35](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=35s)).
+
+A leaderboard gives a common reference point, a source with lower stakes than lab-reported numbers, a way to shortlist without evaluating a hundred models, a saturation detector when the top ten sit within two points, and a way to discover cheaper newcomers ([C10 1:08](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=68s), [C10 1:43](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=103s), [C10 2:51](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=171s), [C10 3:27](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=207s), [C10 4:00](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=240s)). The speaker sorts leaderboards into four types ([C10 8:32](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=512s)).
+
+| Type | What it ranks | Examples | Main weakness |
+|---|---|---|---|
+| Single-benchmark | One test, often run by its authors | The HLE leaderboard ([C10 9:40](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=580s)) | Narrow view |
+| Multi-benchmark | Several benchmarks plus price, speed, context | LiveBench ([C10 11:20](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=680s)); Artificial Analysis ([C10 11:56](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=716s)) | Opaque or arbitrary weights |
+| Human preference | Pairwise votes on anonymous answers | LM Arena ([C10 13:35](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=815s)) | Voter taste, style bias |
+| Application-specific | One domain or task | BFCL for function calling ([C10 16:23](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=983s)); MTEB for embedding models ([C10 26:33](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1593s)) | Must match your task |
+
+LiveBench (White et al., 2025) refreshes its questions and scores them against objective answers. It calls itself contamination-free, but contamination-resistant is the safer description. Artificial Analysis runs its own suite and publishes measured price, output speed and latency, the natural starting point for the cost side of a choice. BFCL (Patil et al., 2025) ranks function calling, and MTEB (Muennighoff et al., 2023) ranks embedding models, which matters when choosing a retriever for RAG.
+
+### LM Arena is not a benchmark run
+
+In one place the CampusX lecture describes LM Arena as a third party that tests all models under the same conditions ([C8 39:47](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2387s)). That is not how it works. A user submits a prompt, two anonymous models answer, the user votes for one or declares a tie, and only then are the names revealed ([C10 13:35](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=815s), [C10 14:41](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=881s)). There is no fixed item set and no answer key. The ranking is estimated from millions of such votes.
+
+**Definition 8.4 (Bradley–Terry model).** Each model $i$ has a latent strength $\theta_i$, and
+
+$$
+\Pr(i \text{ beats } j) = \frac{1}{1 + e^{-(\theta_i - \theta_j)}} .
+$$
+
+This is a logit regression of vote outcomes on model indicators (Bradley & Terry, 1952), and the arena's method is described in Chiang et al. (2024). Ratings are reported on the Elo scale, $R_i = \tfrac{400}{\ln 10}\theta_i + \text{const}$, with bootstrap confidence intervals. The arena also offers a "style-controlled" view that adds answer length and formatting as covariates.
+
+Many votes shrink the noise in the ratings but do nothing about systematic bias. Voters prefer longer, more confident, better-formatted answers ([C10 15:49](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=949s), [C10 23:43](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1423s)), and labs can tune models toward what wins votes ([C10 19:45](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1185s), [C10 20:18](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1218s)). An audit of the arena (Singh et al., 2025) adds that some providers privately tested many variants and published only the best. That biases their ratings upward, a selection effect that more votes do not remove.
+
+### One likelihood behind leaderboards, reward models and DPO
+
+Bradley–Terry is the conditional logit for paired choices, and the Stanford lectures show it doing three jobs. In the arena each model has a free strength parameter, a fixed-effects model over a closed set of players, fitted by maximum likelihood ([CS336 34:20](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2060s)). It is identified only if the comparison graph is connected, which is why not every pair needs to meet ([CS336 37:50](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2270s)). It is identified only up to a constant, so the Elo scale needs an anchor. A reward model uses the same likelihood, $-\log\sigma(r_w - r_l)$, but makes the score a neural network of prompt and response. It is a Bradley–Terry regression that generalizes to unseen responses ([S5 29:53](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=1793s), [S5 34:49](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2089s)–[S5 37:57](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2277s)). DPO replaces the reward with the policy's own scaled log-probability ratio against a reference model, so the same loss trains the model directly (Rafailov et al., 2023) ([S5 1:33:20](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=5600s)). One caution carries across all three. The likelihood assumes independent pairs, which fails when pairs share a prompt or a rater, so the standard errors should be clustered.
+
+### Suites that average everything
+
+Dubois describes the other design common in 2024. HELM (Liang et al., 2023) and the Hugging Face Open LLM Leaderboard (Beeching et al., 2023, the version he describes) averaged batteries of automatically scored benchmarks ([CS224N 55:43](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3343s)). The 48.8 MMLU figure from Day 7 came from the harness implementation that Hugging Face used ([CS224N 1:05:50](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3950s)). Such suites inherit their harness's protocol choices and the aggregation problems of Section 8.1, including the averaging of unlike metrics, and their task lists change, so cite the version ([CS224N 14:18](https://www.youtube.com/watch?v=TO0CqzqiArM&t=858s)).
+
+*Example (reading two leaderboards).* On the Elo scale a 100-point gap means the higher-rated model is expected to win $1/(1 + 10^{-100/400}) \approx 64\%$ of head-to-head votes. A 30-point gap means about 54%. "Rank 1 against rank 4" may therefore mean "preferred on a little over half of random prompts from arena users", who are not your users.
+
+The speaker's benchmark example is two models at 84.3 and 84.1, ranked 3rd and 5th ([C10 22:36](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1356s)). Suppose the benchmark has 1,000 items and the models were scored independently. The standard error of the difference is about $\sqrt{2 \times 0.84 \times 0.16/1000} \approx 1.6$ points, and the gap is an eighth of a standard error. Pairing on the same items would shrink the standard error (Day 10), but not enough to make 0.2 points meaningful. Ranks exaggerate small differences, which is why the speaker calls this a ranking bias ([C10 23:10](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1390s)).
+
+The speaker's reading checklist asks what is scored and how, who ran it, with what inference budget, how old the data is, whether a private set exists, whether the benchmark is saturated, whether intervals are reported, and how a composite is weighted ([C10 27:08](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1628s), [C10 27:44](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1664s)). It also asks whether entries are self-reported by labs ([C10 24:49](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1489s)) or stale ([C10 24:17](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1457s)). His golden rule is that leaderboards are for filtering candidates, not for deciding among them ([C10 28:50](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1730s)). Write down the requirements first. Use the leaderboard that matches the task to build a shortlist of three to five. Then decide with your own evaluation, which is the subject of Day 9 ([C10 25:24](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1524s), [C10 26:33](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1593s), [C10 28:15](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1695s)).
+
+### Ranking with uncertainty
+
+Three refinements to the Bradley–Terry picture matter.
+
+First, online Elo is path-dependent. Boubdir et al. (2023) found that a single Elo run depends on the order in which matches are processed, and ratings stabilized only when averaged over about 100 or more random orderings. The best K-factor depended on how close the models were, and transitivity often failed for close models. Online Elo is a stochastic-gradient estimate of a Bradley–Terry logit, and fitting the logit by maximum likelihood on all votes, as the arena now does, removes the dependence on order.
+
+Second, an interval on each rating is not an interval on each rank. A rank depends on every other model's score, so this is a problem of joint inference. Mogstad, Romano, Shaikh & Wilhelm (2024) build confidence sets for ranks, either for one unit (marginal) or for all units at once (simultaneous). They rank neighborhoods by mobility and countries by test scores, and the output has the form "this unit ranks somewhere between 2nd and 5th", which is the honest form of a leaderboard.
+
+Third, cheap labels can tighten rank sets. Chatzi et al. (2024) estimate win rates by prediction-powered inference (Day 6), combining many LLM-judged comparisons with fewer human ones, and turn a joint confidence ellipsoid into a rank set for each model with simultaneous coverage. On 14,947 Chatbot Arena comparisons among 12 LLMs, with 990 human labels in the main setting, rank sets built from LLM judgments alone often disagreed with those built from human judgments. PPI with a strong judge gave a better trade-off between rank-set size and reliability than human labels alone.
+
+Stopping vote collection once the ranking is clear needs inference that stays valid under continuous monitoring, which Day 14 treats (SERPANT).
+
+> **In an interview.** "LM Arena is pairwise human preference fitted with a Bradley–Terry model, not a benchmark, so it measures what arena voters like, including style. I use leaderboards to shortlist and to get price and speed, I report ranks as confidence sets rather than single positions, and I decide with a custom eval on my own data."
+
+## 8.4 Goodhart's law
+
+Both lecture series end their benchmark material with Goodhart's law: once a measure becomes a target, it stops being a good measure ([C10 20:53](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1253s), [S 1:48:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6491s)). The popular one-sentence wording is Strathern's (1997) generalization. Goodhart's (1975) original point was narrower: a statistical regularity used for monetary control tends to break down. Campbell (1979) made a parallel argument from the evaluation of social programs, now called Campbell's law. The more a quantitative indicator is used for social decisions, the more it is exposed to pressures that corrupt it, and the more it distorts the process it was meant to monitor.
+
+The speaker's analogy is a car market where buyers look only at fuel economy, so engineers neglect everything else ([C10 21:28](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1288s)). The Stanford lecture concludes that benchmarks give a profile of strengths and weaknesses, not a verdict, and that in the end one must try models on one's own use case ([S 1:46:22](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6382s), [S 1:48:45](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6525s)).
+
+An economist can add four things in an interview.
+
+1. *The Lucas critique.* Goodhart's law is the measurement version of the Lucas critique (Lucas, 1976). The historical relationship between a benchmark score and real-world capability was estimated when nobody was optimizing for the benchmark. Once labs know the metric, they change their behavior: they tune prompts, train on similar data and shape answer style for voters. The old relationship then breaks. Expect a benchmark's validity to decline over time in proportion to its prominence.
+2. *Construct validity.* A score is valid for a purpose, not in general. MMLU measures recognition of exam-style facts, and an application may need free recall, abstention or tool use. Ask what construct the item set operationalizes and whether the use case lies inside it, as one asks whether an experiment's population and treatment carry over.
+3. *Ceiling effects and censoring.* A saturated benchmark is top-coded data, with the ceiling set a few points below 100 by label errors. Differences among strong models are compressed and partly driven by noise in the key, as if we ranked high earners with income top-coded at the median.
+4. *Measurement error.* Noisy keys, noisy graders and small item sets attenuate true differences and scramble rankings. Grader error, such as that of HarmBench's classifier or SimpleQA's judge, is outcome misclassification. It biases comparisons when it correlates with model style.
+
+The Stanford lecture also suggests plotting performance against price and keeping only the models that no cheaper model beats. This is the Pareto frontier ([S 1:47:00](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6420s)), and Day 9 turns it into a decision rule.
+
+Liang closes with an organizing device: an evaluation can rarely be realistic, difficult and free of contamination at once, so we give up one according to our goal ([CS336 1:18:00](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4680s)). Exams are hard but unrealistic ([CS336 30:03](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=1803s)). Arena prompts are real but come from an unknown population ([CS336 35:35](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2135s)). Tasks written by professionals or clinicians buy realism ([CS336 1:05:40](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3940s)). This is internal against external validity with a third corner, and the right corner depends on whether we are buying a model, measuring a capability, assessing harms or giving developers feedback ([CS336 1:15:41](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4541s)).
+
+> **In an interview.** "Benchmarks suffer from Goodhart's law in the form of the Lucas critique: once labs optimize for a score, its relationship to real capability shifts. So I treat a benchmark as one noisy, possibly top-coded measure of a specific construct, and I decide on a custom eval whose construct matches my application."
+
+## 8.5 Benchmarks as measurement instruments
+
+**Definition 8.5 (Item response model).** Each model $l$ has a latent ability $\theta_l$, and each item $i$ has a difficulty $\beta_i$ and a discrimination $\alpha_i$. Then
+
+$$
+\Pr(\text{model } l \text{ answers item } i \text{ correctly}) = \sigma\big(\alpha_i^\top \theta_l - \beta_i\big), \qquad \sigma(x) = \frac{1}{1+e^{-x}} .
+$$
+
+Item response theory (IRT) is the latent-trait model behind standardized testing, and PISA and NAEP scale scores are IRT ability estimates, not percent correct. With scalar $\theta$ and $\alpha_i = 1$ the model is the Rasch model, a logit with model fixed effects and item fixed effects. Letting $\alpha_i$ vary, or making $\theta$ a vector, turns it into a factor model for binary outcomes. Public leaderboards have produced response matrices with thousands of models and tens of thousands of items, so item parameters can be estimated once and reused to evaluate a new model on far fewer items. Three papers do this.
+
+- *tinyBenchmarks* (Maia Polo et al., 2024) fits a multidimensional two-parameter IRT model to past models' answers and picks about 100 "anchor" items by clustering the item parameters. A new model's ability is estimated from the anchors, and its full-benchmark score is predicted from that. The preferred estimator mixes the weighted mean of the anchors with the IRT prediction for the other items, with a weight set by the estimated bias of the IRT model relative to sampling variance. This is a James–Stein or Fay–Herriot style combination of an unbiased noisy estimator and a biased precise one. About 100 items gave roughly 2 points of average error, and MMLU's 14,000 items were estimated from 100 to within 1.9 points for recent models.
+- *metabench* (Kipnis et al., 2025) uses the answers of more than 5,000 LLMs on six popular benchmarks, 28,632 items in all. It keeps items with high Fisher information. Under 3% of the items reconstruct each benchmark's score with an average RMSE of 1.24 points, and the total with 0.58 points. A single common factor correlates with the total score at Spearman 0.94, much like the "g-factor" in a factor analysis of cognitive tests.
+- *Fluid Benchmarking* (Hofmann et al., 2025) adds computerized adaptive testing, the logic of the adaptive GRE. Each next item is the most informative one at the current ability estimate, and the reported number is the latent ability. On MMLU it reached higher validity and lower variance than the baselines with fifty times fewer items. The authors attribute the gain in validity mainly to IRT and the reduction in variance mainly to adaptive item selection.
+
+*Remark (for economists).* Choosing items by Fisher information is optimal experimental design for a latent-trait model. Reporting $\hat\theta$ instead of percent correct is like reporting a structural parameter instead of a reduced-form average: comparable across item sets, but only if the model is right. It assumes that item parameters estimated on past models apply to the new one. A new model family that solves items in a different way is out of sample, like a new cohort for a test calibrated on an old one. tinyBenchmarks reports a version of this: anchors chosen by raw correctness broke down on specialized models, while anchors chosen by IRT held up better.
+
+*Example (saturated items carry little information).* In the Rasch model the Fisher information an item gives about $\theta$ is $p(1-p)$, where $p$ is the model's success probability on that item. With discrimination $\alpha$ it is $\alpha^2 p(1-p)$. An item the model gets right half the time gives $0.5 \times 0.5 = 0.25$. An item it gets right 95% of the time gives $0.95 \times 0.05 = 0.0475$, about a fifth as much. Twenty items at $p = 0.95$ therefore carry about as much information as four items at $p = 0.5$. This is the IRT version of the ceiling effect of Section 8.4. It is also why adaptive testing helps: for a strong model it spends the budget on hard items near its ability.
+
+### Cheaper is not always less noisy
+
+Madaan et al. (2024, a workshop paper) trained ten 7B-parameter models that differ only in their random seed. They measured the seed variance, the standard deviation of a score across these replicates. On MMLU the seed SD was 0.57 points, against a 0.72-point half-width for the usual 95% item-sampling interval. Seed noise is of the same order as item-sampling noise, and a comparison of two training recipes has to allow for both. The paper then tested subsets selected by IRT in the style of tinyBenchmarks. They raised seed variance, for example from 0.21 to 2.06 points on HellaSwag, and flipped about 12% of pairwise model orderings on ARC-Challenge.
+
+The two findings fit together once we ask what the subset is for. tinyBenchmarks estimates the level of a score across quite different models, which is enough for screening. Training ablations compare near-identical models, and a 100-item subset is too small to resolve their differences. For ablations, use the full set and, where possible, a continuous metric. Madaan et al. found that continuous metrics, such as the probability mass on the correct answer or the negative log-likelihood, had a better signal-to-noise ratio than accuracy on every benchmark they studied.
+
+### Choosing benchmarks by signal-to-noise
+
+Heineman et al. (2025) turn this into a selection rule. For models trained at similar compute, signal is the spread of their final scores relative to the mean, $\max_{j,k}|m_j - m_k| / \bar m$. Noise is the relative standard deviation of one model's score over its last few training checkpoints. The ratio, SNR, predicts whether a benchmark's ranking of small models matches its ranking at larger scale. In the arXiv v1 results neither signal nor noise alone predicted this "decision accuracy" well, but SNR did, with a correlation of 0.791. Switching from accuracy to a continuous bits-per-byte metric raised SNR on GSM8K from 1.2 to 7.0. Keeping only the 16 highest-SNR MMLU subtasks improved decision accuracy by 2.6%. Averaging over checkpoints raised mean decision accuracy across 30 tasks from 68.9% to 71.3%. The NeurIPS version reports a different model count, so cite the version you use.
+
+*Remark.* SNR is a reliability ratio, between-unit variance relative to within-unit variance, like an intraclass correlation or the signal share in a classical measurement-error model. A benchmark with low SNR attenuates true differences between models, just as a noisy regressor attenuates a coefficient. Averaging checkpoints is averaging repeated measures, and dropping noisy subtasks is item selection to raise test reliability.
+
+> **In an interview.** "IRT can cut evaluation cost a lot for screening, but compressed subsets add noise. For close comparisons I use the full set and a continuous metric, and I pick benchmarks by their signal-to-noise ratio."
+
+## 8.6 Coding drill
+
+Run with `python code/day08_contamination.py`. It needs numpy only. The model here is simulated. Its log-likelihood of a file is a sum of fixed per-item terms plus a small bonus for each pair of items that appear next to each other in the memorized order. The real test of Oren et al. scores shards of the actual benchmark file with a language model's log-probabilities, in canonical and in shuffled order.
+
+```{.python}
+"""Day 8 drill: a permutation test for benchmark contamination.
+
+Idea (exchangeability): if a model never saw a benchmark, the published order
+of its items is no more likely to it than any shuffled order. A model that
+memorised the file assigns the canonical order a higher log-likelihood.
+Here the 'model' is simulated: the log-likelihood of a sequence of items is a
+sum of per-item terms plus a bonus for each adjacent pair that appears in the
+order the model memorised. We compute the canonical order's log-likelihood
+and compare it with 999 random shuffles.
+  A. a clean model           (no memorisation)
+  B. a contaminated model    (small bonus for memorised adjacencies)
+Run with: python day08_contamination.py   (needs numpy only)
+"""
+import numpy as np
+
+rng = np.random.default_rng(55)
+n_items = 200
+item_ll = rng.normal(-60, 8, n_items)          # log-likelihood of each item alone
+
+def seq_ll(order, bonus):
+    """Sum of item terms plus `bonus` for each adjacent pair in canonical order."""
+    adj = np.sum(np.diff(order) == 1)          # pairs (i, i+1) kept adjacent
+    return item_ll[order].sum() + bonus * adj + rng.normal(0, 2)   # small noise
+
+def perm_test(bonus, n_perm=999):
+    canon = np.arange(n_items)
+    t0 = seq_ll(canon, bonus)
+    t = np.array([seq_ll(rng.permutation(n_items), bonus) for _ in range(n_perm)])
+    p = (1 + np.sum(t >= t0)) / (n_perm + 1)
+    return t0, t, p
+
+for label, bonus in (("A. clean model", 0.0), ("B. contaminated model", 0.15)):
+    t0, t, p = perm_test(bonus)
+    print(f"{label}: canonical log-lik {t0:,.1f}; shuffles mean {t.mean():,.1f} "
+          f"(sd {t.std():.1f}); permutation p = {p:.3f}")
+```
+
+Output:
+
+```{.text}
+A. clean model: canonical log-lik -11,909.1; shuffles mean -11,905.6 (sd 2.0); permutation p = 0.967
+B. contaminated model: canonical log-lik -11,874.6; shuffles mean -11,905.4 (sd 2.1); permutation p = 0.001
+```
+
+What the output shows:
+
+- The clean model shows no preference. Its canonical log-likelihood, −11,909.1, sits within two standard deviations of the shuffle mean, −11,905.6, and $p = 0.967$. Under the null the p-value is uniform, so a high value only means that this test found nothing.
+- The contaminated model is caught at the floor. A bonus of 0.15 per memorized adjacency is tiny next to per-item log-likelihoods of about −60, but the canonical order keeps all 199 adjacent pairs, worth about 30 nats, while a shuffle keeps about one. The gap is about 15 shuffle standard deviations, yet the p-value is 0.001, exactly $1/(999+1)$, the smallest a test with 999 shuffles can report. That floor is why Oren et al. add the sharded t-test.
+- The simulation is kinder than reality. Here the per-item terms sum to the same total in every order. A real language model scores each item conditional on the text before it, so every term changes with the order, and each shuffle costs a forward pass over the file. With a bonus of 0.01, about 2 nats in total or one shuffle SD, the test would have little power, as in the single-exposure case the paper could not detect.
+- Exchangeability carries the whole argument. A file sorted by difficulty or topic is more predictable in its canonical order, so a model that never saw it could still prefer that order, and the test would reject for the wrong reason. Check how the file was ordered before reading a small p-value as contamination.
+
+## Exercises
+
+*Exercise 8.1.* Explain the difference between contamination and saturation, and give one defense against each.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Contamination means the model has seen the test items in training, so its score overstates its ability. It is a validity problem about the model, and defenses include private held-out sets, canary strings, refreshed items and new exam papers. Saturation means the test no longer separates strong models because all score near the ceiling. It is a ceiling effect about the test. The defense is to move to harder or differently designed benchmarks, as MMLU gave way to MMLU-Pro and HLE, and to report intervals. Contamination speeds up apparent saturation.
+:::
+
+*Exercise 8.2.* How is the LM Arena ranking produced, and what are its limitations for choosing a model for a legal-document assistant?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Users send prompts to two anonymous models and vote, and a Bradley–Terry logit fitted to the votes is reported on an Elo scale with intervals. The prompts are not legal documents. Voters reward length, confidence and formatting, which style control fixes only partly. Labs tune toward arena wins. And a vote does not check legal correctness. I would use the arena at most as one filter, then build a legal golden set with expert grading.
+:::
+
+*Exercise 8.3.* Your team wants to cite MMLU to justify a model for an economics tutoring product. What do you propose instead?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+MMLU's average can hide a weak economics slice with few items, the benchmark is saturated and contaminated, and it is multiple choice while tutoring is open-ended. I would use its economics subjects at most as a filter. Then I would build a set from real student questions, stratified by topic and difficulty, graded with a rubric validated against economists' ratings, and compare candidates under one protocol on paired differences, cost and latency.
+:::
+
+*Exercise 8.4.* Tell me about a time a headline metric misled a decision. How would you prevent it in LLM evaluation?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Pick a real case from your research or policy work: an indicator that a program learned to game, or an average that hid a harmed subgroup. Say how the metric diverged from the goal, how you found out, for example by disaggregating or by looking at a second outcome, and what changed. Then map it to LLM work: metrics tied to the user outcome, per-slice results with intervals, and a held-out set that nobody tunes on and that is refreshed as behavior adapts.
+:::
+
+*Exercise 8.5.* A colleague proposes cutting evaluation cost by running every training ablation on a 100-item IRT-selected subset of each benchmark, as in tinyBenchmarks. What do you say?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+For screening quite different models, an IRT subset is a good trade, with about 2 points of average error from about 100 items. Ablations compare near-identical models, where the differences of interest are a point or less. Madaan et al. found that IRT-selected subsets raised seed variance from 0.21 to 2.06 points on HellaSwag and flipped about 12% of pairwise orderings on ARC-Challenge. For ablations I would keep the full sets, use a continuous metric such as the probability of the correct answer, and choose benchmarks by signal-to-noise. If cost forces a subset, I would first check how often it agrees with the full set on past ablation pairs.
+:::
+
+*Exercise 8.6.* You suspect a model was trained on a public benchmark, and you have log-probability access. Describe a test, its null hypothesis, and what could make it give a false positive or a false negative.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+I would use the permutation test of Oren et al. The null is that the model never saw the file, so with exchangeable items it has no preference for the published order. The p-value is one plus the number of shuffles whose log-likelihood is at least the canonical one, divided by the number of shuffles plus one. For long files, a t-test on per-shard differences avoids the $1/(m+1)$ floor. A false positive arises if the file is sorted, by topic or difficulty for example, so that its order is predictable for any model. A false negative arises if the model saw the data once, saw paraphrases, or saw another order. A non-rejection is not a certificate of cleanliness, so I would add perturbed items and a private held-out split.
+:::
+
+*Exercise 8.7.* A model solves 10 of 10 competitive-programming problems published before a date near its training cutoff and 0 of 10 published after. You have API access only. How strong is this evidence of contamination, and how would you firm it up?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+As a chance result it is extreme. With 10 successes among 20 problems, the probability under no association that all 10 fall in the "old" group is $1/\binom{20}{10} \approx 5 \times 10^{-6}$, by Fisher's exact test. The weakness is identification, not power. This is a discontinuity at the cutoff, and anything else that changed at that date confounds it, most obviously difficulty, so I would compare the groups on human solve rates or match on difficulty. Without log-probabilities I would add behavioral checks: a fresh matched set written after the cutoff, as in GSM1K, perturbed copies of old problems, and a wider window on each side to see whether the drop is a step or a trend. I would then report which defenses were used rather than claim the benchmark is clean.
+:::
+
+## Further reading
+
+### Recent papers
+
+The six papers behind Sections 8.2, 8.3 and 8.5 repay reading in full. tinyBenchmarks (Maia Polo et al., 2024) is in effect small-area estimation applied to tests. Fluid Benchmarking (Hofmann et al., 2025) beats random and static IRT subsets on efficiency, validity, variance and saturation. Madaan et al. (2024) cover more than 280 models on 13 benchmarks and find the cloze form of MMLU far less noisy early in training. Chatzi et al. (2024) pair the rank sets of Mogstad et al. with a two-phase difference estimator from survey sampling. Heineman et al. (2025) and Oren et al. (2024) are covered above.
+
+### Economics
+
+*Campbell's law.* Campbell (1979) is the program-evaluation twin of Goodhart's law (Section 8.4). Once a benchmark drives funding, press coverage and release decisions, the argument predicts that its scores will drift away from the ability they were built to measure. Check the sentence usually quoted as his law in the text before quoting it. Free reprint: <https://jmde.journals.publicknowledgeproject.org/index.php/jmde_1/article/view/297>.
+
+*The Lucas critique, performative prediction and strategic classification.* Lucas (1976) argued that relationships estimated from past data break when policy changes, because people adjust to the new policy. Perdomo et al. (2020) study predictions that change the outcome they predict and define when repeated retraining settles at a stable point. Hardt et al. (2016) model the people being classified as players who change their features, at a cost, to get a better label. For benchmarks the link is an analogy: developers are the players, and a published benchmark changes their training data and choices, so a score from before release need not mean the same thing after it. Links: <https://doi.org/10.1016/S0167-2231(76)80003-6>, <https://arxiv.org/abs/2002.06673>, <https://arxiv.org/abs/1506.06980>.
+
+*The Ladder.* Blum & Hardt (2015) show that repeated submissions to a leaderboard with a fixed holdout set leak information about the holdout, so the leaderboard overfits. Their Ladder reports a new score only when a submission beats the previous best by a clear margin, with a proven accuracy guarantee. It is the cleanest formal account of why repeated use of a public test set inflates the top of a leaderboard, and it complements the selection effect found by Singh et al. (2025). Link: <https://proceedings.mlr.press/v37/blum15.html>.
+
+*Social choice and aggregation.* Arrow's theorem says that with three or more alternatives no rule for combining rankings satisfies a short list of reasonable conditions at once, among them unanimity, independence of irrelevant alternatives and the absence of a dictator. A multi-task benchmark that averages tasks into one ranking is such a rule. Zhang & Hardt (2024) treat each task as a voter and show that the more tasks disagree, the more the aggregate ranking can flip after irrelevant changes, such as adding a weak model. They find this instability in real benchmarks. Links: <https://plato.stanford.edu/entries/arrows-theorem/> (Morreau, Stanford Encyclopedia of Philosophy) and <https://proceedings.mlr.press/v235/zhang24u.html>.
+
+*Discrete choice behind Bradley–Terry.* McFadden (1974) derives the conditional logit from random utility with extreme-value errors. With two options it gives the Bradley–Terry form, so an arena rating can be read as an estimated utility. Luce's (1959) choice axiom, that the odds of A over B do not depend on the rest of the menu, implies the same form. If adding a model reshuffles old pairwise preferences, the axiom fails. Train (2009), chapter 3, covers when independence of irrelevant alternatives fails, and later chapters let tastes vary across people, which is how to ask whether user groups rank models differently. Links: <https://eml.berkeley.edu/reprints/mcfadden/zarembka.pdf>, <https://eml.berkeley.edu/books/choice2.html> (Train, free). Luce's book has no free copy.
+
+*Bayesian persuasion.* Kamenica & Gentzkow (2011) show that a sender who controls which tests are run can shift a rational receiver's decisions without lying. A lab choosing which benchmarks to report is in a similar position. The fit is an analogy, since in the model the sender commits to the test before seeing the outcome. The lesson for the reader carries over: ask which tests were not reported, and prefer test suites fixed in advance. Link: <https://web.stanford.edu/~gentzkow/research/BayesianPersuasion.pdf>.
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: Pareto frontier, contamination and Goodhart's law ([S 1:46:22](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6382s))–([S 1:48:45](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6525s)).
+- [S5] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 5: LLM Tuning.* Stanford Online, YouTube. https://www.youtube.com/watch?v=PmW_TMQ3l0I. Segments used: the Bradley–Terry reward-model likelihood and its derivation ([29:53](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=1793s)–[37:57](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2277s)); DPO's reuse of the same likelihood ([1:33:20](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=5600s)).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Spring 2026, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: contamination as undisclosed and indirect ([26:35](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=1595s)–[28:18](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=1698s)); low realism of exams ([30:03](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=1803s)) and of Arena's population ([35:35](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2135s)); Arena's rating model and connected comparison graph ([34:20](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2060s)–[37:50](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2270s)); professional-written tasks ([1:05:40](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3940s)); four routes for contamination ([1:09:44](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4184s)–[1:12:40](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4360s)); benchmark audits ([1:13:19](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4399s)–[1:15:08](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4508s)); purposes and the realism–difficulty–contamination trade-off ([1:15:41](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4541s)–[1:18:00](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4680s)).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: averaging mixed metrics ([14:18](https://www.youtube.com/watch?v=TO0CqzqiArM&t=858s)); HELM and the Open LLM Leaderboard ([55:43](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3343s)); the Hugging Face MMLU figure ([1:05:50](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3950s)); contamination evidence and the order test ([1:07:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4026s)–[1:10:33](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4233s)); equal weighting of examples ([1:12:48](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4368s)); "read your outputs" ([1:19:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4746s)).
+- [C8] CampusX (2026). *What is LLM Benchmarking: Benchmark Saturation vs. Contamination.* YouTube. https://www.youtube.com/watch?v=qIiU3lyjrhM
+- [C9] CampusX (2026). *What are LLM Benchmarks: The Evolution of AI Knowledge Benchmarks.* YouTube. https://www.youtube.com/watch?v=QSOB9lNrNj4
+- [C10] CampusX (2026). *How to Use LLM Leaderboards.* YouTube. https://www.youtube.com/watch?v=SoZPmKb5uGc
+
+### Papers and tools
+
+- Beeching, E., Fourrier, C., Habib, N., et al. (2023). *Open LLM Leaderboard (2023–2024)*. Hugging Face. https://huggingface.co/spaces/open-llm-leaderboard-old/open_llm_leaderboard (v2: Fourrier, C., Habib, N., Lozovskaya, A., Szafer, K., & Wolf, T. (2024). *Open LLM Leaderboard v2*. https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard)
+- Blum, A., & Hardt, M. (2015). The Ladder: A Reliable Leaderboard for Machine Learning Competitions. *Proceedings of the 32nd International Conference on Machine Learning*, PMLR 37, 1006–1014. arXiv:1502.04585. https://proceedings.mlr.press/v37/blum15.html
+- Boubdir, M., Kim, E., Ermis, B., Hooker, S., & Fadaee, M. (2023). Elo Uncovered: Robustness and Best Practices in Language Model Evaluation. *Proceedings of the Third Workshop on Natural Language Generation, Evaluation, and Metrics (GEM)*, 339–352. arXiv:2311.17295. https://aclanthology.org/2023.gem-1.28/
+- Bradley, R. A., & Terry, M. E. (1952). Rank Analysis of Incomplete Block Designs: I. The Method of Paired Comparisons. *Biometrika*, 39(3/4), 324–345. https://doi.org/10.2307/2334029
+- Campbell, D. T. (1979). Assessing the Impact of Planned Social Change. *Evaluation and Program Planning*, 2(1), 67–90. https://doi.org/10.1016/0149-7189(79)90048-X. Free reprint: *Journal of MultiDisciplinary Evaluation*, 7(15) (2011), 3–43, https://doi.org/10.56645/jmde.v7i15.297; https://jmde.journals.publicknowledgeproject.org/index.php/jmde_1/article/view/297
+- Chatzi, I., Straitouri, E., Thejaswi, S., & Gomez Rodriguez, M. (2024). Prediction-Powered Ranking of Large Language Models. *Advances in Neural Information Processing Systems 37 (NeurIPS 2024)*. arXiv:2402.17826. https://arxiv.org/abs/2402.17826
+- Chiang, W.-L., Zheng, L., Sheng, Y., et al. (2024). Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference. *Proceedings of the 41st International Conference on Machine Learning (ICML 2024)*, PMLR 235, 8359–8388. https://proceedings.mlr.press/v235/chiang24b.html
+- Chowdhury, N., Aung, J., Shern, C. J., et al. (2024). *Introducing SWE-bench Verified*. OpenAI (updated 2025). https://openai.com/index/introducing-swe-bench-verified/
+- Goodhart, C. A. E. (1975). Problems of Monetary Management: The U.K. Experience. *Papers in Monetary Economics*, Vol. I. Sydney: Reserve Bank of Australia. Reprinted in Goodhart, *Monetary Theory and Practice* (Macmillan, 1984). https://doi.org/10.1007/978-1-349-17295-5_4
+- Hardt, M., Megiddo, N., Papadimitriou, C., & Wootters, M. (2016). Strategic Classification. *Proceedings of the 2016 ACM Conference on Innovations in Theoretical Computer Science (ITCS)*, 111–122. https://doi.org/10.1145/2840728.2840730. arXiv:1506.06980. https://arxiv.org/abs/1506.06980
+- Heineman, D., Hofmann, V., Magnusson, I., Gu, Y., Smith, N. A., Hajishirzi, H., Lo, K., & Dodge, J. (2025). Signal and Noise: A Framework for Reducing Uncertainty in Language Model Evaluation. *NeurIPS 2025*. arXiv:2508.13144. https://arxiv.org/abs/2508.13144 (numbers in this chapter are from arXiv v1)
+- Hofmann, V., Heineman, D., Magnusson, I., Lo, K., Dodge, J., Sap, M., Koh, P. W., Wang, C., Hajishirzi, H., & Smith, N. A. (2025). Fluid Language Model Benchmarking. *COLM 2025*. arXiv:2509.11106. https://arxiv.org/abs/2509.11106
+- Kamenica, E., & Gentzkow, M. (2011). Bayesian Persuasion. *American Economic Review*, 101(6), 2590–2615. https://web.stanford.edu/~gentzkow/research/BayesianPersuasion.pdf
+- Kipnis, A., Voudouris, K., Schulze Buschoff, L. M., & Schulz, E. (2025). metabench – A Sparse Benchmark of Reasoning and Knowledge in Large Language Models. *ICLR 2025*, 31734–31770. arXiv:2407.12844. https://arxiv.org/abs/2407.12844
+- Liang, P., Bommasani, R., Lee, T., et al. (2023). Holistic Evaluation of Language Models. *Transactions on Machine Learning Research*. arXiv:2211.09110. https://arxiv.org/abs/2211.09110
+- Lucas, R. E., Jr. (1976). Econometric policy evaluation: A critique. *Carnegie-Rochester Conference Series on Public Policy*, 1, 19–46. https://doi.org/10.1016/S0167-2231(76)80003-6
+- Luce, R. D. (1959). *Individual Choice Behavior: A Theoretical Analysis*. New York: Wiley. Reprinted Mineola, NY: Dover, 2005.
+- Madaan, L., Singh, A. K., Schaeffer, R., Poulton, A., Koyejo, S., Stenetorp, P., Narang, S., & Hupkes, D. (2024). Quantifying Variance in Evaluation Benchmarks. arXiv:2406.10229; NeurIPS 2024 workshop "Regulatable ML". https://arxiv.org/abs/2406.10229
+- Maia Polo, F., Weber, L., Choshen, L., Sun, Y., Xu, G., & Yurochkin, M. (2024). tinyBenchmarks: evaluating LLMs with fewer examples. *Proceedings of the 41st International Conference on Machine Learning (ICML 2024)*. arXiv:2402.14992. https://arxiv.org/abs/2402.14992
+- McFadden, D. (1974). Conditional Logit Analysis of Qualitative Choice Behavior. In P. Zarembka (ed.), *Frontiers in Econometrics*, 105–142. New York: Academic Press. https://eml.berkeley.edu/reprints/mcfadden/zarembka.pdf
+- Mirzadeh, I., Alizadeh, K., Shahrokhi, H., Tuzel, O., Bengio, S., & Farajtabar, M. (2025). GSM-Symbolic: Understanding the Limitations of Mathematical Reasoning in Large Language Models. *ICLR 2025*. arXiv:2410.05229. https://arxiv.org/abs/2410.05229
+- Mogstad, M., Romano, J. P., Shaikh, A. M., & Wilhelm, D. (2024). Inference for Ranks with Applications to Mobility across Neighbourhoods and Academic Achievement across Countries. *Review of Economic Studies*, 91(1), 476–518. https://doi.org/10.1093/restud/rdad006
+- Morreau, M. Arrow's Theorem. *Stanford Encyclopedia of Philosophy* (first published October 13, 2014; substantive revision December 7, 2025). https://plato.stanford.edu/entries/arrows-theorem/
+- Muennighoff, N., Tazi, N., Magne, L., & Reimers, N. (2023). MTEB: Massive Text Embedding Benchmark. *Proceedings of the 17th Conference of the European Chapter of the ACL (EACL 2023)*, 2014–2037. https://aclanthology.org/2023.eacl-main.148/
+- Oren, Y., Meister, N., Chatterji, N., Ladhak, F., & Hashimoto, T. B. (2024). Proving Test Set Contamination in Black Box Language Models. *ICLR 2024*. arXiv:2310.17623. https://arxiv.org/abs/2310.17623
+- Patil, S. G., Mao, H., Yan, F., Ji, C. C.-J., Suresh, V., Stoica, I., & Gonzalez, J. E. (2025). The Berkeley Function Calling Leaderboard (BFCL): From Tool Use to Agentic Evaluation of Large Language Models. *Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)*, PMLR 267, 48371–48392. https://proceedings.mlr.press/v267/patil25a.html
+- Perdomo, J. C., Zrnic, T., Mendler-Dünner, C., & Hardt, M. (2020). Performative Prediction. *Proceedings of the 37th International Conference on Machine Learning (ICML 2020)*. arXiv:2002.06673. https://arxiv.org/abs/2002.06673
+- Rafailov, R., Sharma, A., Mitchell, E., et al. (2023). Direct Preference Optimization: Your Language Model is Secretly a Reward Model. *Advances in Neural Information Processing Systems 36 (NeurIPS 2023)*, pp. 53728–53741. arXiv:2305.18290. https://arxiv.org/abs/2305.18290
+- Singh, S., Nan, Y., Wang, A., et al. (2025). The Leaderboard Illusion. *NeurIPS 2025*. arXiv:2504.20879. https://arxiv.org/abs/2504.20879
+- Strathern, M. (1997). 'Improving ratings': audit in the British University system. *European Review*, 5(3), 305–321. https://doi.org/10.1002/(SICI)1234-981X(199707)5:3<305::AID-EURO184>3.0.CO;2-4
+- Train, K. E. (2009). *Discrete Choice Methods with Simulation*, 2nd ed. Cambridge University Press. https://doi.org/10.1017/CBO9780511805271. Free online: https://eml.berkeley.edu/books/choice2.html
+- White, C., Dooley, S., Roberts, M., et al. (2025). LiveBench: A Challenging, Contamination-Limited LLM Benchmark. *ICLR 2025*. arXiv:2406.19314. https://arxiv.org/abs/2406.19314
+- Zhang, A. K., Klyman, K., Mai, Y., Levine, Y., Zhang, Y., Bommasani, R., & Liang, P. (2025). Position: Language model developers should report train-test overlap. *Proceedings of ICML 2025*, PMLR 267. arXiv:2410.08385. https://proceedings.mlr.press/v267/zhang25dt.html
+- Zhang, G., & Hardt, M. (2024). Inherent Trade-Offs between Diversity and Stability in Multi-Task Benchmarks. *Proceedings of the 41st International Conference on Machine Learning*, PMLR 235, 58984–59002. arXiv:2405.01719. https://proceedings.mlr.press/v235/zhang24u.html
+- Zhang, H., Da, J., Lee, D., et al. (2024). A Careful Examination of Large Language Model Performance on Grade School Arithmetic. *NeurIPS 2024 Datasets and Benchmarks Track*. arXiv:2405.00332. https://arxiv.org/abs/2405.00332 (cite the camera-ready figures)
+- Site: Artificial Analysis. https://artificialanalysis.ai
+- Site: Berkeley Function Calling Leaderboard. https://gorilla.cs.berkeley.edu/leaderboard.html

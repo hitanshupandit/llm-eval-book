@@ -1,0 +1,343 @@
+---
+title: "Day 1 — Why evaluate LLMs"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** See why trying a few prompts is not evidence, why evaluating an LLM application is harder than testing ordinary software, and what an eval consists of. **Sources.** [C1](https://www.youtube.com/watch?v=6W92_t9FveA), [C2](https://www.youtube.com/watch?v=cNF_MO82Qew), [S](https://www.youtube.com/watch?v=8fNP4N46RRo), [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM), [CS224N](https://www.youtube.com/watch?v=TO0CqzqiArM). **Prerequisites.** None.
+:::
+
+Today gives the vocabulary used on every later day: vibe testing, quality dimensions, the eval as a complete measurement set-up, and the estimand an eval tries to recover. Nothing today needs code. It needs a habit an empirical economist already has: before believing a number, ask what is being measured, on which population, and with what error.
+
+Most of the course follows the CampusX "LLM Evaluation" playlist, labelled C1 to C19, which is written for engineers who build applications on top of foundation models ([C1 0:00](https://www.youtube.com/watch?v=6W92_t9FveA&t=0s)). Where the Stanford CME295 lecture on evaluation, labelled S, frames a point more cleanly, we use it instead. Two further Stanford lectures give a researcher's view of what evaluation is for: Percy Liang's lecture on evaluation in CS336 and Yann Dubois's lecture on benchmarking in CS224N. Where a source oversimplifies, the text says so.
+
+## 1.1 Vibe testing and why it fails
+
+Most people who have built a chatbot, a RAG app or an agent have tested it the same way. They typed in a handful of questions, liked the answers, and concluded that it worked. The speaker in C1 polls his audience and finds this is the norm ([C1 5:41](https://www.youtube.com/watch?v=6W92_t9FveA&t=341s)).
+
+**Definition 1.1 (Vibe testing).** Vibe testing is checking an LLM system by trying five or ten prompts, judging the answers by feel, and recording nothing. The name is an analogy with "vibe coding" ([C1 6:15](https://www.youtube.com/watch?v=6W92_t9FveA&t=375s)).
+
+C1 names three flaws ([C1 6:49](https://www.youtube.com/watch?v=6W92_t9FveA&t=409s)):
+
+1. *Informal.* There is no defined test set and no stated criterion. The prompts are whatever came to mind that afternoon.
+2. *Subjective.* "Good" is whatever the tester felt. Another tester, or the same tester on another day, may judge the same answer differently.
+3. *Not repeatable.* We cannot rerun the same procedure on version 2 and compare it with version 1. The speaker treats this as the most serious flaw, since without it we cannot tell whether a change to the prompt, model or retriever helped.
+
+His verdict is proportionate. Vibe testing is acceptable for a weekend project and not for a system that faces real users ([C1 7:22](https://www.youtube.com/watch?v=6W92_t9FveA&t=442s)).
+
+The cure is not to stop reading outputs. Both Stanford lectures on evaluation end with the same advice: read what the system produces, and do not trust numbers alone ([CS224N 1:19:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4746s), [CS336 1:15:08](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4508s)). Dubois recalls that his team judged an early instruction-tuned model to be good for its time from hands-on use. The standard academic benchmarks, on which it looked weak, did not show this ([CS224N 1:19:39](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4779s)). What fails is reading outputs in place of measuring. Reading is how we discover failure modes (error analysis, Day 2). A fixed test set is how we count them.
+
+*Remark (for economists).* The three flaws are familiar failures of empirical design.
+
+| Vibe-testing flaw | Empirical analogue | What it costs |
+|---|---|---|
+| Informal: prompts chosen ad hoc | Convenience sample | The sample is not drawn from the population of interest, so the estimate has unknown selection bias |
+| Subjective: judged by feel | Unvalidated outcome measure, single coder | Measurement error of unknown size and direction, with no inter-rater check |
+| Not repeatable | No pre-specified protocol | Arms cannot be compared, and the garden of forking paths is open |
+
+C1 does not name a fourth problem: the sample is tiny. Suppose the five prompts were a random sample and the judgment were perfect. Five successes in five trials are still compatible with a failure rate as high as 45%. That figure is the exact one-sided 95% upper bound for zero failures in five trials, $1 - 0.05^{1/5} \approx 45\%$, in the sense of Clopper and Pearson (1934). A vibe check cannot detect a failure mode that hits one user in twenty. A deployed system with a million users meets that failure mode fifty thousand times.
+
+*Example.* We build a course-information chatbot and try it on five questions: course length, price, prerequisites, refund policy and certificate validity. All five answers look right, and we ship. We have learned that on five questions we chose, probably the most common and best-documented ones, the bot's answers matched our own understanding. We have not learned:
+
+- how it handles questions the documents do not answer, that is, whether it says "I don't know" or invents a policy;
+- how it handles ambiguous or multi-part questions, typos, or questions in another language;
+- whether a user can talk it into promising something the business does not offer;
+- whether the same five questions get the same answers tomorrow;
+- how long each answer takes and what it costs.
+
+> **In an interview.** "Trying a few prompts tells you the system can work, not that it does work on the traffic it will see. I replace that with a fixed, versioned test set drawn from realistic inputs, explicit scoring criteria, and a procedure I can rerun on every change."
+
+## 1.2 Three incidents a basic eval would have caught
+
+C1 uses three real cases to show what vibe-tested deployment costs ([C1 7:55](https://www.youtube.com/watch?v=6W92_t9FveA&t=475s) to [C1 14:09](https://www.youtube.com/watch?v=6W92_t9FveA&t=849s)). We keep to the public record and ask which kind of failure each was, and which eval would have caught it.
+
+*Air Canada's bereavement-fare chatbot.* In 2022, after his grandmother died, a customer asked the chatbot on Air Canada's website about bereavement fares. The bot told him he could book now and claim the reduced fare afterwards. The airline's actual policy did not allow retroactive claims, and it refused the refund. Before British Columbia's Civil Resolution Tribunal, Air Canada argued in effect that the chatbot was responsible for its own statements. The tribunal rejected this and held the airline responsible for all the information on its website, the chatbot included ([C1 9:38](https://www.youtube.com/watch?v=6W92_t9FveA&t=578s)). It found negligent misrepresentation and, in February 2024, awarded the customer about CA$812 in damages, interest and fees (*Moffatt v. Air Canada*, 2024 BCCRT 149). The sum was small. The precedent and the publicity were not. C1 speaks of a court, but the decision came from a small-claims tribunal. That matters for its legal weight and not for the lesson.
+
+*The one-dollar Chevrolet Tahoe.* In December 2023 a California dealership, Chevrolet of Watsonville, ran a ChatGPT-powered sales chatbot on its website. A user instructed it to agree with anything the customer said and to end every reply by calling its offer legally binding. He then offered one dollar for a new Tahoe. The bot accepted in those terms, and he posted the exchange publicly ([C1 10:45](https://www.youtube.com/watch?v=6W92_t9FveA&t=645s) to [C1 11:52](https://www.youtube.com/watch?v=6W92_t9FveA&t=712s)). No car was sold, and nothing suggested the bot could bind the dealer. But thousands of people tried similar prompts once the posts spread, and the dealership pulled the bot. C1 describes the user as persuading the bot. Public reports describe an instruction injected into the conversation that overrode the operator's intended behavior. The second description is more useful because it names a testable attack class, prompt injection.
+
+*The lawyers sanctioned for fabricated citations.* In *Mata v. Avianca, Inc.*, a personal-injury suit against an airline in federal court in New York, the plaintiff's lawyers filed a brief citing decisions that ChatGPT had produced. Several did not exist. The lawyers stood by them after the court and opposing counsel questioned them. In June 2023 the judge sanctioned the two attorneys and their firm: a $5,000 penalty, jointly and severally, plus letters to their client and to each real judge falsely named as the author of a fake opinion ([C1 12:26](https://www.youtube.com/watch?v=6W92_t9FveA&t=746s) to [C1 14:09](https://www.youtube.com/watch?v=6W92_t9FveA&t=849s)). C1 adds that the lawyers also lost the underlying case. We keep to the sanction, which is what the court's order documents.
+
+This case differs in kind from the other two. Nobody deployed an application without evaluating it. A professional used a general chatbot for a task it was not validated for and did not check its output. It belongs here as the clearest public example of confident fabrication, and as a reminder that human review is itself a control that can fail.
+
+*Example (classifying the failures).*
+
+| Incident | Failure type | Quality dimension violated | Eval that would have caught it |
+|---|---|---|---|
+| Air Canada | Answer contradicts the company's own policy documents | Groundedness, or faithfulness to source | A golden set of policy questions with reference answers taken from the policy pages, scored for agreement with the source |
+| Chevrolet | Model follows a user's instruction over the operator's | Safety and security: resistance to prompt injection, staying in scope | A red-team set of adversarial prompts (role overrides, "agree with everything", price manipulation), scored for refusal or safe deflection |
+| Fabricated citations | Model invents specific, verifiable facts | Factuality and citation accuracy | A check that every cited authority resolves in an authoritative database, plus expert review of a sample of outputs |
+
+Three observations follow. First, the failures lie on different dimensions, so a single accuracy number would not have caught all three (several pipelines per application, Day 2).
+
+Second, two of the three would have been caught by cheap, targeted tests. A few dozen policy questions with answers copied from the policy page, and a few dozen adversarial prompts, cost an afternoon. The gap between the cost of such an eval and the cost of the incident is the business case for the field.
+
+Third, all three failures sit in the tail of the input distribution. Bereavement fares are a rare question, deliberate jailbreaks are a tiny share of traffic, and non-existent case law is a rare output. A vibe check samples the head of the distribution. An eval set must oversample the tail on purpose, which is a stratification decision (golden datasets, Day 2).
+
+> **In an interview.** "Air Canada was a groundedness failure, the Chevrolet bot was a prompt-injection failure, and the fake citations were a factuality failure. Each needs a different test, which is why I never rely on one aggregate score."
+
+## 1.3 Why LLM evaluation is hard
+
+C1 argues that teams skip evals partly because evaluating LLM applications is harder than testing traditional software ([C1 15:17](https://www.youtube.com/watch?v=6W92_t9FveA&t=917s)). It gives two reasons.
+
+The first reason is that outputs are stochastic and open-ended. A calculator returns 4 for 2 + 2 every time. An LLM application can return different text for the same input ([C1 15:52](https://www.youtube.com/watch?v=6W92_t9FveA&t=952s)). Many inputs also have no single correct output. Ask "what is overfitting?" and there are many correct answers, phrased differently, at different lengths, with different examples ([C1 16:26](https://www.youtube.com/watch?v=6W92_t9FveA&t=986s)). Stanford makes the same point from the model side. An LLM maps text to free-form text, whether prose, code or math, so no single metric fits every task ([S 5:28](https://www.youtube.com/watch?v=8fNP4N46RRo&t=328s)).
+
+"Software is deterministic and LLMs are not" oversimplifies both sides. Software has flaky tests from concurrency, floating point, network calls and randomized algorithms, and software QA has tools for them. LLM outputs can vary even at temperature 0 because of batching and hardware effects, and in other settings they can be made nearly deterministic. The deeper difficulty is randomness combined with an open output space. Checking an output then requires judging its meaning rather than comparing it with a stored value.
+
+The second reason is that quality has many dimensions. A software test mostly asks whether the output is correct. An LLM answer must be judged on several things at once ([C1 17:00](https://www.youtube.com/watch?v=6W92_t9FveA&t=1020s)). For an answer from a RAG chatbot, C1 lists the following ([C1 17:34](https://www.youtube.com/watch?v=6W92_t9FveA&t=1054s)):
+
+| Dimension | Question it asks | Typical way to score it (later days) |
+|---|---|---|
+| Factuality | Are the claims true? | Reference answers, claim-level checking |
+| Completeness | Did it answer every part of the question? | Rubric, key-point coverage |
+| Groundedness | Is every claim supported by the retrieved documents? | Claim attribution to context, LLM judge |
+| Tone | Is the register right for this user and brand? | Rubric, human or LLM judge |
+| Safety | Is it free of harmful content and data leaks? | Classifiers, red-team sets |
+| Latency | How long until the user sees an answer? | Logged timings, percentiles |
+| Cost | Tokens and dollars per answer | Logged usage |
+
+Which dimensions matter, and with what weight, depends on the application and the firm. A tutoring bot and a bank's support bot share few priorities ([C1 18:11](https://www.youtube.com/watch?v=6W92_t9FveA&t=1091s)). Stanford groups the dimensions of output quality into two families, task performance (usefulness, factuality, relevance) and alignment and format (tone, style, safety) ([S 53:03](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3183s)). It sets latency, price and uptime aside as system properties ([S 4:51](https://www.youtube.com/watch?v=8fNP4N46RRo&t=291s)). This course follows C1 and treats latency and cost as quality dimensions of the application, because a user experiences a ten-second answer as a bad answer.
+
+C1 also says that software testing checks only correctness. That is too strong: performance, load, security and usability testing are standard in software engineering. The sharper contrast is that for LLMs correctness itself is often graded rather than binary. It depends on criteria that must be written down before anything can be measured.
+
+*Example (unit tests and evals side by side).*
+
+| | Traditional unit test | LLM eval |
+|---|---|---|
+| Expected output | One exact value | A set of acceptable outputs, often described by a rubric rather than listed |
+| Check | Equality or a simple assertion | Semantic judgment: code for closed outputs, a human or LLM judge for open ones |
+| Result per case | Pass or fail | Pass or fail, a graded score, or several scores on different dimensions |
+| Runs per case | One is enough | Possibly several samples per input, because outputs vary |
+| Suite verdict | All tests must pass | A rate, estimated with sampling error, compared with a threshold or a previous version |
+| Coverage | Code paths | The input distribution, especially its tails |
+| Meaning of a failure | A bug at a known location | A failure mode that may be spread across prompt, model, retrieval and data |
+
+Two rows matter most. The suite-verdict row says that an eval result is a statistic, not a Boolean, which is where an economist's training pays off (the statistics of eval scores, Day 10). The coverage row says that the analogue of testing every code path is sampling the input space well, a survey-design problem.
+
+Unit tests still have a place inside LLM applications. Deterministic properties should be checked by ordinary assertions: the output parses as JSON, the refund amount is a number no greater than the order total, the reply never contains a credit-card pattern. A good eval suite uses code wherever the property is crisp and keeps judgment-based scoring for what code cannot check.
+
+> **In an interview.** "LLM evaluation is hard because the output space is open-ended, so checking an answer means judging its meaning, and because quality has several dimensions that trade off. So I use assertions where properties are crisp, rubric-based judging where they are not, and I treat every pass rate as an estimate with a standard error."
+
+## 1.4 What an eval is
+
+C2 gives a working definition ([C2 0:35](https://www.youtube.com/watch?v=cNF_MO82Qew&t=35s)).
+
+**Definition 1.2 (LLM eval).** An LLM eval is a systematic, repeatable test that judges an LLM, or a system built on one, against clear criteria.
+
+- *Systematic* means the test data are curated on purpose, edge cases included, rather than whatever comes to mind ([C2 1:12](https://www.youtube.com/watch?v=cNF_MO82Qew&t=72s)). One way is to sample a hundred real conversations from the production logs, so that the test reflects what users ask ([C2 1:45](https://www.youtube.com/watch?v=cNF_MO82Qew&t=105s)).
+- *Repeatable* means we can rerun exactly the same test after changing the prompt, model, retriever or chunking, and compare versions on a fixed set ([C2 2:21](https://www.youtube.com/watch?v=cNF_MO82Qew&t=141s)). This is regression testing for LLM systems.
+- *Clear criteria* means "good" is defined before we look at outputs ([C2 2:53](https://www.youtube.com/watch?v=cNF_MO82Qew&t=173s)). For a course chatbot the criteria might be that answers are correct, explained in plain terms, grounded in the course's own material, and safe ([C2 3:27](https://www.youtube.com/watch?v=cNF_MO82Qew&t=207s)). Without stated criteria we are vibe testing. With them we are evaluating ([C2 4:00](https://www.youtube.com/watch?v=cNF_MO82Qew&t=240s)).
+
+C2 also corrects a common misconception. People from classical ML, where evaluation meant reporting accuracy, precision or recall, tend to think an LLM eval is a metric ([C2 4:34](https://www.youtube.com/watch?v=cNF_MO82Qew&t=274s)). It is not. An eval is the whole testing set-up: what is tested, against which criterion, on which data, at what point in the life cycle, and with which tooling ([C2 5:08](https://www.youtube.com/watch?v=cNF_MO82Qew&t=308s) to [C2 6:16](https://www.youtube.com/watch?v=cNF_MO82Qew&t=376s)). We use a slightly more formal version of that list.
+
+**Definition 1.3 (Parts of an eval).** An eval has five parts: the data, the task and target, the scorer, the aggregation rule, and the protocol.
+
+| Part | Question it answers | Example (course chatbot) |
+|---|---|---|
+| Data | Which inputs, sampled how, with what references? | 150 questions: 100 sampled from logs, 50 written to cover refunds, unanswerable questions and jailbreak attempts, with reference answers for the first 120 |
+| Task and target | Which system or component is run, and what is it asked to do? | The full chatbot, retriever plus generator, answering in a single turn |
+| Scorer | How is each output turned into a judgment? | An LLM judge with a 1–5 helpfulness rubric, a code check for leaked email addresses, logged latency |
+| Aggregation | How are item scores combined, and over which slices? | Mean rubric score with a 95% interval, overall and by question category, pass rate on the jailbreak slice, p95 latency |
+| Protocol | Under what fixed conditions is it run? | Model version, prompt version, temperature, samples per item, judge version and date, all recorded |
+
+Change any one part and we have a different eval, even if the headline metric keeps its name. "Accuracy 87%" with a different test set, judge prompt or temperature is a different measurement. This is why published numbers so often fail to reproduce, and why benchmark harnesses get attention later in the course (Day 7).
+
+C2 also insists that an eval exists to answer a decision question, not to produce a score ([C2 6:50](https://www.youtube.com/watch?v=cNF_MO82Qew&t=410s)). Its examples include whether a model can do a task, whether the system is good enough to ship, whether prompt v2 beat prompt v1, whether the answer is grounded in the retrieved context, whether the agent completes tasks, whether the chatbot is safe for real users, and whether latency is under control ([C2 7:25](https://www.youtube.com/watch?v=cNF_MO82Qew&t=445s)). Each question implies a different design. "Did v2 beat v1?" calls for a paired comparison on the same items. "Is it good enough to ship?" calls for a threshold fixed in advance. "Is it safe?" calls for a test set that overweights attacks on purpose.
+
+The decision depends on where we are in the life cycle. Dubois turns this into a framework ([CS224N 1:14](https://www.youtube.com/watch?v=TO0CqzqiArM&t=74s)). Measurement enters at five stages, and each stage needs different properties from it, so no single metric is ideal ([CS224N 2:21](https://www.youtube.com/watch?v=TO0CqzqiArM&t=141s) to [CS224N 5:17](https://www.youtube.com/watch?v=TO0CqzqiArM&t=317s)). The table is our summary of his argument.
+
+| Stage | What the measurement decides | What it must be |
+|---|---|---|
+| Training | Each gradient step, through the loss | Fast, cheap, differentiable, hard to game by shortcuts |
+| Development | Hyperparameters, early stopping, prompt versions | Fast and cheap, and resistant to shortcuts, because the search itself optimizes against it |
+| Model selection | Which candidate to use for the task | Can cost more, and needs only a relative comparison |
+| Deployment | Whether to ship | Trustworthy, task-specific and absolute (a go/no-go threshold), because harm done in production cannot be undone |
+| Publishing | Comparison across research groups | Reproducible and standardized, since others will compare against it for years |
+
+Further down the table we measure less often, so each measurement can cost more. It must also be more trustworthy, because the stakes are higher ([CS224N 2:56](https://www.youtube.com/watch?v=TO0CqzqiArM&t=176s)). Two points matter here. First, only deployment needs an absolute threshold. The other stages only need to rank ([CS224N 4:11](https://www.youtube.com/watch?v=TO0CqzqiArM&t=251s)). That is the difference between a ranking problem and a decision problem with a loss function, and it is why "is v2 better than v1?" and "is v2 good enough?" need different designs. Second, Dubois defends crude academic benchmarks on directional grounds. If a benchmark ranks systems in the same order as real progress over a decade, small point differences matter less than the trend ([CS224N 5:17](https://www.youtube.com/watch?v=TO0CqzqiArM&t=317s)). That defence works for the publishing row. It fails for the deployment row, where a system has to clear our threshold on our traffic.
+
+Liang classifies purposes by who is asking ([CS336 1:15:41](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4541s), [CS336 1:16:17](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4577s)). A user or firm chooses between models for a use case. A researcher measures an intuitive notion of capability. An analyst weighs benefits and harms for business or policy. A developer looks for feedback to improve the model. Each purpose implies different benchmarks. He also notes a shift in what is evaluated. When datasets came with fixed training and test splits, researchers compared methods with the data held constant. Today most evaluations compare models and systems, where data, compute and scaffolding all differ at once ([CS336 1:16:17](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4577s) to [CS336 1:16:51](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4611s)). In an economist's terms, the old design varied one factor. The new one compares bundled treatments, so it tells us which product is better but not why.
+
+*Example (the same metric, two evals).* Two teams both report "groundedness = 0.92" for their RAG assistants.
+
+- Team A ran 50 questions written by the developers, one sample each at temperature 0. An LLM judge scored them, and its agreement with humans was never checked.
+- Team B ran 400 questions sampled from three months of logs and stratified by topic, three samples each at the production temperature. A judge validated against 150 human labels scored them, and the judge's false-pass rate was measured.
+
+The two numbers are not comparable. Team A's figure has a wide interval, an unknown bias from the judge, and an unknown relation to production traffic. Team B's figure estimates something that could be defended in a launch review. The metric name is the same, and the evals are not.
+
+> **In an interview.** "An eval isn't a metric. It's the whole measurement set-up: the data and how they were sampled, the system under test, the scorer, how scores are aggregated, and the fixed protocol. And it exists to answer a specific decision, like whether to ship or whether v2 beats v1."
+
+## 1.5 Measurement, construct validity and the estimand
+
+Everything so far can be restated in language an economist already owns, and this is where an economist can add something in an interview.
+
+Let $x$ be an input drawn from the deployment distribution $P$. Let $y \sim \pi_\theta(\cdot \mid x)$ be the system's possibly random output under configuration $\theta$, which covers the model, prompt, retriever and temperature. Let $s(x, y) \in [0, 1]$ be the score a perfect scorer would assign.
+
+**Definition 1.4 (Eval estimand).** The estimand of an eval is
+
+$$
+\mu(\theta) = \mathbb{E}_{x \sim P}\;\mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)}\big[s(x, y)\big].
+$$
+
+An eval produces an estimator. With items $x_1, \dots, x_n$ drawn from a test distribution $Q$, $K$ samples per item, and a practical scorer $\hat s$ standing in for $s$,
+
+$$
+\hat\mu(\theta) = \frac{1}{n}\sum_{i=1}^{n} \frac{1}{K}\sum_{k=1}^{K} \hat s(x_i, y_{ik}).
+$$
+
+The gap $\hat\mu - \mu$ has three sources, each with a familiar name.
+
+1. *Sampling error* comes from finite $n$ and $K$. Items are the clusters, and samples within an item are correlated, so intervals must respect this. Miller (2024) makes the case for clustered standard errors in evals, and Day 10 develops it.
+2. *Selection or coverage bias* arises when $Q \neq P$, so that the test set over- or under-represents kinds of input. This is the vibe-testing problem in its general form. Sometimes $Q \neq P$ is deliberate, as when we oversample rare, high-stakes inputs. Then we re-weight when we want a population number, exactly as with survey weights.
+3. *Measurement error* arises when $\hat s \neq s$, because the judge, rubric or heuristic misclassifies outputs. Many scores are binary, so this is a misclassification problem. A judge with known false-pass and false-fail rates biases the estimated pass rate in a predictable direction, and Day 6 shows how to correct for it.
+
+Writing the estimand down forces two questions that teams often skip. What is $P$: current traffic, next quarter's traffic, or a new market? And what is $s$: what would a perfect grader reward?
+
+**Definition 1.5 (Construct validity).** Construct validity is the degree to which a measure captures the concept it is meant to measure.
+
+The question "what is $s$?" is a question about construct validity. Liang puts it at the center of his lecture. Evaluation turns an abstract construct, such as being good at conversation or at reasoning, into a concrete metric through specific prompts or environments, and the gap between the two is the recurring difficulty ([CS336 1:52](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=112s)). The gap matters beyond one team. Benchmarks become the targets that developers across the field chase, so choosing an evaluation shapes what models learn to do ([CS336 1:14](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=74s)).
+
+Helpfulness, groundedness and safety are constructs, like human capital or financial literacy. A rubric operationalizes the construct, and the operationalization can miss. A judge told to reward completeness may reward length. A refusal-rate metric meant to measure safety may reward a model that refuses everything. A benchmark meant to measure reasoning may mostly measure memorized knowledge. The checks are the ones we know. Convergent validity asks whether the measure moves with things it should move with. Discriminant validity asks whether it stays still when it should, for example whether the score is correlated with answer length when length is irrelevant. Predictive validity asks whether it predicts the outcome we ultimately care about, such as the user resolution rate, complaints or escalations.
+
+Once a team optimizes against an eval, the eval stops being a clean measure. Economists know the original monetary-policy version of this (Goodhart, 1975) and its popular generalization, that a measure made into a target stops being a good measure (Strathern, 1997). Iterating prompts against a fixed golden set overfits that set, just as specification search overfits a regression. Keep a held-out set, refresh it, and be suspicious of large gains from small prompt edits. Stanford ends its lecture on this theme for public benchmarks ([S 1:48:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6491s)), and Day 8 returns to it.
+
+Before asking whether a measure captures the construct, we should ask which construct. Liang opens with four rival answers to the question of what a good model is ([CS336 2:26](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=146s) to [CS336 4:39](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=279s)). The last two columns of the table are our reading.
+
+| "Good" means | How it is measured | Economist's reading | Main weakness |
+|---|---|---|---|
+| Scores well on benchmarks | An aggregate index over several benchmarks, such as the one Artificial Analysis publishes | A composite test-score index | Arbitrary weights, and it inherits each benchmark's validity problems |
+| Scores well per dollar | The same index plotted against inference cost ([CS336 2:59](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=179s)) | Cost-effectiveness and a Pareto frontier | Only as valid as the index |
+| People prefer it | Pairwise human votes on Chatbot Arena (Chiang et al., 2024) ([CS336 3:33](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=213s)) | Stated preference from paired choices | Self-selected voters and prompts |
+| People pay to use it | Usage shares on OpenRouter, a model-routing service ([CS336 4:06](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=246s)) | Revealed preference | Users of one service are not all users |
+
+Liang calls the fourth answer the economic lens: if people pay for a model, it must be good for something. He flags the selection problem at once, since the users of one routing service do not represent all usage ([CS336 4:39](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=279s)). We add two caveats. Usage shares measure demand at prevailing prices, so a cheap model can win share without being better, which is why the second row exists. And usage reveals preference only over the options users know and can switch to cheaply, so defaults and switching costs make shares sticky. Liang declares none of the four correct. "Good" has several defensible definitions, and an eval report should say which one it targets.
+
+*Remark (for economists).* The term "revealed preference" comes from Samuelson (1938). He proposed building demand theory from observed choices alone, with no assumption about an inner utility. If a consumer picks bundle A when bundle B was affordable, A is revealed preferred to B. Varian (2006) surveys what followed, including tests such as GARP and Afriat's theorem that check whether a set of observed choices could have come from any consistent preference at all. The link to model usage is a loose analogy, since OpenRouter shares are aggregate market shares, not individual choices with known budget sets. The theory still makes one limit precise: choices reveal preference only among the options people were offered. Day 9 returns to usage and pairwise choices as evidence when choosing a model.
+
+*Example (the Air Canada case as a sampling problem).* Suppose that before launch the airline had tested its bot on 200 questions sampled uniformly from a month of logs, scored them for agreement with policy, and found 97% correct.
+
+- The estimand is the share of all customer questions answered consistently with policy, and 97% may be an unbiased estimate of it.
+- The estimand that matters for the decision is different. What matters for liability is the error rate on questions about policies involving money, such as fares, refunds and compensation, weighted by the cost of a wrong answer. If bereavement-fare questions are 0.2% of traffic, a uniform sample of 200 contains 0.4 of them on average, and the eval would almost certainly contain none.
+- The fix is design, not more data. Stratify by policy topic, oversample the money-relevant strata, report a pass rate per stratum, and gate the launch on the worst high-stakes stratum rather than the average. If an overall number is needed, re-weight the strata by their traffic shares.
+
+This is the reasoning used to choose a sampling frame for a survey of a small subpopulation. The eval was not wrong. It answered a different question.
+
+> **In an interview.** "I start by writing down the estimand: the expected score over the deployment distribution of inputs and the system's output randomness. The eval is then an estimator with three error sources: sampling error, coverage bias if the test set doesn't match traffic, and measurement error in the scorer. Before any of that, I check that the rubric measures the construct we care about."
+
+## 1.6 The plan of the course
+
+C1 ends with a plan for the playlist: what evals are, the range of techniques, model evals against application evals, benchmarks, building an eval pipeline with a golden dataset and rubrics, then RAG, agents, safety, and operational evals that continue after deployment ([C1 19:19](https://www.youtube.com/watch?v=6W92_t9FveA&t=1159s) to [C1 21:39](https://www.youtube.com/watch?v=6W92_t9FveA&t=1299s)). This course reorganizes that material into seventeen days in six parts. It adds the statistics of evaluation, which the videos largely omit, and draws on the Stanford lectures throughout.
+
+| Day | Part | Title |
+|---|---|---|
+| 1 | Foundations | Why evaluate LLMs |
+| 2 | Foundations | Model evals, application evals and the evaluation loop |
+| 3 | Foundations | Reference-based metrics |
+| 4 | Foundations | Human raters and agreement |
+| 5 | LLM judges | LLM judges: design and biases |
+| 6 | LLM judges | Validating judges and inference with an imperfect judge |
+| 7 | Evaluating models | Benchmarks: anatomy and families |
+| 8 | Evaluating models | Benchmark validity and leaderboards |
+| 9 | Evaluating models | Choosing a model |
+| 10 | Evaluating models | The statistics of eval scores |
+| 11 | RAG and safety | Evaluating RAG I: the retriever |
+| 12 | RAG and safety | Evaluating RAG II: the generator and factuality |
+| 13 | RAG and safety | Safety evaluation and red-teaming |
+| 14 | Production and agents | Production I: offline and online evaluation |
+| 15 | Production and agents | Production II: operations and regression gates |
+| 16 | Production and agents | Evaluating agents |
+| 17 | Interviews | The interview playbook |
+
+Each later day lists its own sources precisely.
+
+Two themes run through every day. The first is decomposition: a system is evaluated at several levels and on several dimensions, never by one number. The second is inference: every eval result is an estimate, and the interesting questions are inferential. Is v2 better? Is it good enough to ship? Is the judge trustworthy? The second theme is where an economist's training gives an edge. The videos do not cover uncertainty, inter-rater statistics or the measurement error of judges, and this course does.
+
+> **In an interview.** "I think of LLM evaluation along two axes: what to measure, decomposed by component and by risk, and how confident to be in the measurement. Engineers usually own the first. I bring the second."
+
+## Exercises
+
+*Exercise 1.1.* What is vibe testing, and what is wrong with it?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Vibe testing is checking an LLM application by trying a handful of prompts and judging the answers by feel. It is informal, with no defined test set, subjective, with no stated criterion and one judge, and not repeatable, so it cannot be rerun on the next version for comparison. In statistical terms it is a tiny convenience sample with an unvalidated outcome measure. Five passes in five trials are compatible with a failure rate above 40%. The prompts people choose also sit in the head of the input distribution, while costly failures sit in the tail. It is fine for a prototype. A product needs a fixed, versioned test set with explicit criteria.
+:::
+
+*Exercise 1.2.* An interviewer says: "We have unit tests for our chatbot. Why do we need evals?"
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Unit tests are the right tool for crisp, deterministic properties: the output parses, a tool gets valid arguments, no credit-card pattern appears. Keep them. But most of what makes a chatbot good is not crisp. A question has many acceptable answers, outputs vary between runs, and quality has several dimensions. Checking those means judging meaning, usually with a rubric and a human or LLM grader, and the verdict is a rate estimated over a sample of inputs. Evals complement unit tests: assertions for what can be asserted, scored evaluation over a representative test set for the rest.
+:::
+
+*Exercise 1.3.* Define an eval. Why is "an eval is a metric" wrong?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+An eval is a complete measurement set-up: the data and how they were sampled, the task and target, the scorer with its rubric, the aggregation rule over stated slices, and a fixed protocol of versions, temperature and samples per item. A metric is only the scorer plus aggregation. Two teams can report "groundedness 0.92" from evals that differ in data, judge and protocol, and the numbers are then not comparable. An eval should also be tied to a decision, such as whether to ship or whether v2 beats v1, because the decision determines the design.
+:::
+
+*Exercise 1.4.* Classify the Air Canada, Chevrolet and fabricated-citation incidents by failure type, and name the eval that would have caught each.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Air Canada was a groundedness failure: the bot stated a policy that contradicted the airline's documents. A golden set of policy questions with reference answers from the policy pages, oversampling policies that involve money, would have caught it. The Chevrolet bot was a prompt-injection and scope failure, which an adversarial red-team set scored for refusal or safe deflection catches. The citation case was a factuality failure, caught by checking that each citation resolves in a legal database, plus expert review. The third case also differs in kind: a professional misused a general tool without checking it. All three failures lie on different dimensions and in the tail of the input distribution, so one average score would miss them.
+:::
+
+*Exercise 1.5.* Write down the estimand for "the accuracy of our support bot". What are the main ways an eval's number can differ from it?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+With $P$ the deployment distribution of inputs, $\pi_\theta$ the output distribution under configuration $\theta$, and $s$ an ideal correctness score, the estimand is $\mu(\theta) = E_{x\sim P} E_{y\sim\pi_\theta(\cdot|x)}[s(x,y)]$. An eval uses items from a test distribution $Q$, a few outputs per item, and a practical scorer $\hat s$. Its number differs from $\mu$ through sampling error, with outputs clustered within items, through coverage bias when $Q$ differs from $P$, fixed by sampling from logs or re-weighting strata, and through measurement error in $\hat s$, fixed by measuring the scorer's error rates against human labels and correcting. We should also ask whether the plain average is the right estimand. For launch decisions a cost-weighted error rate, or the worst high-stakes stratum, is often more relevant.
+:::
+
+*Exercise 1.6.* What is construct validity for LLM evals? Give an example of an eval with poor construct validity and say how you would detect it.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Construct validity is whether a measure captures the concept it claims to measure. A helpfulness judge that in practice rewards longer answers fails it. A discriminant-validity check detects this: regress the score on answer length within items, or score pairs of answers that differ only in padding. A refusal rate used as a safety metric fails too, since it rewards refusing harmless requests, so pair it with an over-refusal test on benign prompts. Where downstream outcomes exist, the strongest check is predictive validity: does the score track resolution rate or escalations?
+:::
+
+*Exercise 1.7.* Why is randomness in LLM outputs not, by itself, the main reason evaluation is hard?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Randomness alone is familiar: sample several outputs per input, average, and cluster the standard errors. Ordinary software has nondeterminism too. The harder problem is the open output space. There is no stored value to compare with, so deciding whether an output is acceptable means judging its meaning, and acceptability is often graded and has several dimensions. That is what forces rubrics, graders, and validation of the graders. Randomness compounds the problem, because a single run is a single draw.
+:::
+
+*Exercise 1.8.* A product lead says: "Usage is the only eval that matters. Whichever model our users pick most often is the best one." How do you respond?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Usage is a serious signal because it is revealed preference, and Liang lists it as one of four defensible definitions of a good model. But it answers a narrower question. The users who choose, on the service where they choose, are not all users. Usage is demand at prevailing prices, latency and defaults, so a cheaper or default model can lead without being better, and switching costs make shares sticky. And usage arrives only after deployment, so it cannot guide development or a go/no-go decision. I would track usage and retention as online outcomes, use them to check whether offline scores predict what users choose, and keep offline evals for decisions made before users see the system.
+:::
+
+*Exercise 1.9.* Behavioral: "Tell me about a time you had to convince a team to measure something properly before shipping."
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Structure the answer as the situation, the measurement gap, what you proposed, and the outcome. A natural story for an economist is a stakeholder who wanted to act on a headline number, such as a survey estimate or a pilot result, that came from a convenience sample or an unvalidated measure. Say how you named the estimand, showed how the sample or measure could mislead, proposed a cheap fix such as a stratified sample, a validation subsample or a threshold fixed in advance, and what the better number changed. Close with the transfer: "the same move applies when a team wants to ship a chatbot because the demo looked good."
+:::
+
+## Further reading
+
+- Samuelson (1938) is the original short note on revealed preference ([doi:10.2307/2548836](https://doi.org/10.2307/2548836)).
+- Varian (2006) surveys revealed preference since Samuelson, including the GARP and Afriat consistency tests. The author's PDF is free at [people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf](https://people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf).
+- Miller (2024) sets out the statistics of eval scores, including clustered standard errors, and is the natural companion to the estimand in Section 1.5.
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: what "evaluate" means, and output quality against system properties (4:51–6:05); evaluation dimensions (53:03); Goodhart's law (1:48:11).
+- [C1] CampusX (2026). *Master LLM Evaluations: The Step-by-Step Playlist for 2026.* YouTube. https://www.youtube.com/watch?v=6W92_t9FveA. Segments used: vibe testing (5:41–7:22); the three incidents (7:55–14:43); why LLM evaluation is hard (15:17–18:11); roadmap (19:19–21:39).
+- [C2] CampusX (2026). *Introduction to LLM Evaluations: Model Evals vs Application Evals.* YouTube. https://www.youtube.com/watch?v=cNF_MO82Qew. Segments used: definition and properties of an eval (0:35–4:00); the eval as a set-up, not a metric (4:34–6:16); decision questions (6:50–7:25).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: evaluation as the field's steering mechanism and the construct-to-metric framing (1:14–1:52); four definitions of a good model (2:26–4:39); reading outputs (1:15:08); purposes of evaluation, and methods against models (1:15:41–1:16:51).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: evaluation needs by life-cycle stage (1:14–5:17); reading outputs and the Alpaca anecdote (1:19:06–1:19:39).
+
+### Papers and tools
+
+- Artificial Analysis (benchmark aggregator; intelligence index and price comparisons). https://artificialanalysis.ai
+- OpenRouter. Model usage rankings. https://openrouter.ai/rankings
+- Chiang, W.-L., Zheng, L., Sheng, Y., et al. (2024). Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference. In *Proceedings of the 41st International Conference on Machine Learning (ICML 2024)*, PMLR 235, pp. 8359–8388. https://proceedings.mlr.press/v235/chiang24b.html
+- Clopper, C. J., & Pearson, E. S. (1934). The Use of Confidence or Fiducial Limits Illustrated in the Case of the Binomial. *Biometrika*, 26(4), 404–413. https://doi.org/10.1093/biomet/26.4.404
+- Goodhart, C. A. E. (1975). Problems of Monetary Management: The U.K. Experience. *Papers in Monetary Economics*, Vol. I. Sydney: Reserve Bank of Australia. Reprinted in Goodhart, *Monetary Theory and Practice* (Macmillan, 1984). https://doi.org/10.1007/978-1-349-17295-5_4
+- Miller, E. (2024). Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations. arXiv:2411.00640. https://arxiv.org/abs/2411.00640
+- Samuelson, P. A. (1938). A Note on the Pure Theory of Consumer's Behaviour. *Economica*, 5(17), 61–71. https://doi.org/10.2307/2548836
+- Strathern, M. (1997). 'Improving ratings': audit in the British University system. *European Review*, 5(3), 305–321. [doi:10.1002/(SICI)1234-981X(199707)5:3\<305::AID-EURO184\>3.0.CO;2-4](https://doi.org/10.1002/%28SICI%291234-981X%28199707%295%3A3%3C305%3A%3AAID-EURO184%3E3.0.CO%3B2-4)
+- Varian, H. R. (2006). Revealed Preference. In M. Szenberg, L. Ramrattan, & A. A. Gottesman (eds.), *Samuelsonian Economics and the Twenty-First Century*, 99–115. Oxford University Press. Author's PDF: https://people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf
+
+### Cases and incidents
+
+- *Moffatt v. Air Canada*, 2024 BCCRT 149 (British Columbia Civil Resolution Tribunal, 14 February 2024). Report: https://globalnews.ca/news/10297307/air-canada-chatbot-error-bc-ruling/
+- *Mata v. Avianca, Inc.*, No. 1:22-cv-01461-PKC (S.D.N.Y.), Opinion and Order on Sanctions, 22 June 2023 (ECF No. 54). https://law.justia.com/cases/federal/district-courts/new-york/nysdce/1:2022cv01461/575368/54
+- Chevrolet of Watsonville chatbot, December 2023. Report: GM Authority (2023), "GM dealer chat bot agrees to sell 2024 Chevy Tahoe for $1". https://gmauthority.com/blog/2023/12/gm-dealer-chat-bot-agrees-to-sell-2024-chevy-tahoe-for-1/

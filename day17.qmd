@@ -1,0 +1,286 @@
+---
+title: "Day 17 — The interview playbook"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Turn the material of the book into answers that can be given under interview pressure, and test them in a timed mock interview. **Sources.** [C1](https://www.youtube.com/watch?v=6W92_t9FveA), [C4](https://www.youtube.com/watch?v=DcZ-XCk-O_M), [C12](https://www.youtube.com/watch?v=4zn-gSckVTQ), [S](https://www.youtube.com/watch?v=8fNP4N46RRo), [S7](https://www.youtube.com/watch?v=h-7S6HNq0Vg), [S6](https://www.youtube.com/watch?v=k5Fh-UgTuCo), [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM), and the rest of the CampusX course as cited. **Prerequisites.** Days 1–16. Allow about five hours, including one full mock interview.
+:::
+
+The CampusX course opens with the claim that GenAI interviews almost always include two questions: how do you evaluate your RAG application, and how do you evaluate your agentic application ([C1 3:27](https://www.youtube.com/watch?v=6W92_t9FveA&t=207s)). Days 11 to 15 prepare the first and Day 16 prepares the second. This day collects fourteen model answers, a template for the large design question, what an economist brings that other candidates do not, the common traps, a timed mock interview with a scoring rubric, and a final quiz. Each answer names the days where its material is developed.
+
+## 17.1 Fourteen questions
+
+Answer each question aloud in about a minute before opening the model answer. The model answers run slightly long, so trim them to fit.
+
+*Q1.* What is an LLM eval, and how is evaluating an LLM app different from testing ordinary software?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+An eval is the whole testing setup, not a metric. It fixes what is evaluated, against which criterion, on which dataset, when, and with which scorer ([C2 6:16](https://www.youtube.com/watch?v=cNF_MO82Qew&t=376s)). It differs from software testing in two ways. Outputs are stochastic, so a test passes with some probability, and we need repeated measurement and statistics rather than one assertion. Quality also has many dimensions that can trade off: correctness, grounding, tone, safety, cost and latency. So we need a suite of metrics and an explicit decision rule. Many scorers are themselves models, so the measuring instrument has error too. *Review:* Days 1 and 2.
+:::
+
+*Q2.* How would you choose an LLM for a new product feature?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Start with requirements in numbers. These are a cost ceiling from tokens per query times volume, a latency SLO, the context length, deployment and privacy constraints, and how much correctness matters. Use leaderboards only to filter to a shortlist of three to five models, since leaderboards filter and do not decide ([C10 28:50](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1730s); [C11 12:00](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=720s)). Then run a custom eval on a golden set from your own task, with a scorer suited to the task, such as execution match for SQL. Plot quality against cost and latency and choose from the Pareto frontier, using confidence intervals. Two models within noise of each other are tied, so the cheaper one wins. *Review:* Days 9 and 10.
+:::
+
+*Q3.* What is the difference between reference-based and reference-free evaluation? Which RAG metrics are which?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Reference-based evaluation compares an output with a known correct answer, or with the points it must contain, written in advance. Reference-free evaluation judges the output on its own terms against criteria or a rubric ([C5 48:41](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2921s)). A rule of thumb: if the golden set stores a correct answer for each item, the eval is reference-based. In RAG, contextual recall, contextual precision, correctness and completeness need an expected answer. Faithfulness, answer relevancy, contextual relevancy, style and toxicity do not. That split decides what can run online, where there is no answer key ([C19 5:14](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=314s)). *Review:* Days 3, 11, 12 and 14.
+:::
+
+*Q4.* How do you build an LLM judge you can trust?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Write crisp criteria and ask for a rationale before the score ([S 31:20](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1880s)). Use structured output so that it always parses, prefer simple scales, use a low temperature, and use a different model from the one being judged, usually a stronger one. Mitigate the known biases: swap positions in pairwise comparisons, control for length, and avoid self-preference ([S 38:31](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2311s)). Above all, validate the judge against human labels on a held-out set, using agreement (kappa) or error (MAE) as appropriate ([S 49:56](https://www.youtube.com/watch?v=8fNP4N46RRo&t=2996s); [C5 45:14](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2714s)). Keep re-checking it, because the judge is a proxy that can diverge from humans if you optimize against it ([S 51:49](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3109s)). I treat it as a misclassifying instrument with known sensitivity and specificity. *Review:* Days 5 and 6.
+:::
+
+*Q5.* Two annotators agree on 80% of items. Is that good?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+It depends on chance agreement. If each rater says "good" independently with probabilities $p_A$ and $p_B$, chance agreement is $p_e = p_Ap_B + (1-p_A)(1-p_B)$ ([S 11:50](https://www.youtube.com/watch?v=8fNP4N46RRo&t=710s)). Cohen's kappa rescales observed agreement against it: $\kappa = (p_o - p_e)/(1 - p_e)$ ([S 14:56](https://www.youtube.com/watch?v=8fNP4N46RRo&t=896s)). If both raters say "good" 70% of the time, $p_e = 0.58$ and $\kappa \approx 0.52$, which is moderate. If they disagree a lot, I look at the rubric first, since disagreement usually means the guideline is ambiguous. *Review:* Day 4.
+:::
+
+*Q6.* A vendor reports a frontier model scoring 92% on a well-known benchmark. How much do you trust it?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+I check four things. *Contamination:* the model may have seen the test during training, which is a validity problem ([C8 43:48](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2628s)). *Saturation:* if every top model scores 88–94%, the benchmark no longer separates them ([C8 45:34](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2734s)). *Configuration:* the prompt format, the number of shots, sampling and the scoring regime (pass@1 or pass@k) all change scores, so numbers under different setups are not comparable. *Uncertainty:* on a 198-item benchmark the confidence interval is several points wide, so a 2-point gap is noise ([C9 1:14:40](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4480s)). Then there is Goodhart's law: once labs target a benchmark, it measures less ([S 1:48:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6491s)). Benchmarks give a profile of strengths. My own eval decides. *Review:* Days 7, 8 and 10.
+:::
+
+*Q7.* How do you evaluate your RAG application?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Use the template of Section 17.2. Give a framework, not a list of metrics ([C12 45:20](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=2720s)). At the component level, score retriever recall and precision, and generator faithfulness and relevancy on golden context. At the pipeline level, use the RAG triad. At the application level, score correctness, completeness and style, safety, and latency, cost and reliability. Then add a regression gate before release, online monitoring after it, and feed production failures back into the golden set ([C12 43:40](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=2620s)). Add the statistics: golden-set size, paired comparisons and judge validation. *Review:* Days 11 to 15.
+:::
+
+*Q8.* The answer is faithful to the retrieved context. Is it correct?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Not necessarily. Faithfulness promises only that the answer says nothing beyond the context. If the retriever brought the wrong document, a good generator will faithfully repeat it ([C14 11:04](https://www.youtube.com/watch?v=PATGn2XhmCY&t=664s)). All four combinations occur, including correct but unfaithful, where the model used its own knowledge ([C15 50:33](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=3033s)). Correctness needs a reference, so it is measured offline on the golden set, or online only on a labeled subsample. A related trap: a retriever and a generator can each pass their own checks while the pipeline still answers wrongly, which is why pipeline-level evals exist ([C4 10:02](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=602s)). *Review:* Day 12.
+:::
+
+*Q9.* Model B beats model A by 2 points on your 300-item eval. Do you switch?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+First, is the gap real? Both models answered the same items, so I use a paired test. This is McNemar's test on the discordant pairs (McNemar, 1947), or a paired bootstrap of per-item differences, clustered if items share source documents. An unpaired standard error for the difference on 300 items at 80% accuracy is about 3.3 points, so without pairing a 2-point gap is likely noise. Pairing may tighten the interval substantially. Second, is it worth it? I weigh the gain against cost, latency and safety on the frontier, and against the cost of switching. Third, does it hold where it matters? I check per-category results for a regression hidden in the average. If it is a statistical tie, I pick on cost. *Review:* Days 9 and 10.
+:::
+
+*Q10.* How is evaluation different after deployment?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+There is no answer key, so offline evals establish correctness and online evals mostly establish normality ([C6 27:09](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=1629s)). Online, I log every turn asynchronously and durably, with PII masked. I track captured signals such as latency, cost, errors and votes on dashboards. I run reference-free judges on a sample, using the same instrument as offline, with inverse-probability weights if the sample is stratified. I detect drift with control charts or PSI under a false-alarm budget. Confirmed failures go back to the golden set with expert references. Where possible I buy labels on a random subsample to measure correctness directly. *Review:* Days 14 and 15.
+:::
+
+*Q11.* How do you decide whether a new version is safe to ship?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+With a regression gate. One runner executes the whole suite on the baseline and the candidate. A registry gives each metric a direction, a margin and a tier ([C18 22:40](https://www.youtube.com/watch?v=Aov5QczE3Vo&t=1360s); [C18 47:59](https://www.youtube.com/watch?v=Aov5QczE3Vo&t=2879s)). I compare per-item paired differences with confidence intervals. The candidate is promoted if every metric is non-inferior within its margin, blocked if a blocking-tier metric such as safety is clearly worse, and sent to human review otherwise. The gate runs in CI on every change. I size the golden set so that the margins are detectable, because a 15-item set cannot detect anything smaller than tens of points. *Review:* Day 15.
+:::
+
+*Q12.* How do you evaluate an agent?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+By outcome first. Run tasks in a sandbox with a simulated user and check the final state against the goal, as τ-bench does ([S 1:42:48](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6168s)). Report pass^k across repeated attempts, since deployment needs consistency, not one success ([S 1:43:23](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6203s)). Then diagnose with the three-stage taxonomy of prediction, execution and synthesis, and bucket the failures into the seven modes ([S 1:22:37](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4957s)). Add step-level metrics to catch process failures that the final state hides: tool selection, argument accuracy, policy compliance, recovery, and steps and cost per task. Add the usual safety and operational evals, and monitor escalations online. *Review:* Day 16.
+:::
+
+*Q13.* A vendor's model tops a public agent benchmark. Why can't you report that score as your agent's expected performance?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Because an agent is a model plus a scaffold, and the benchmark scored a different pair. The same model gets different scores in different scaffolds, and scaffolds are usually tuned to particular models ([CS336 49:07](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2947s); [CS336 53:18](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3198s)). Our tools, router, users and success criterion differ, which makes this an external-validity problem. The number may also be inflated. Agentic test suites can pass non-working solutions, so I would ask what a do-nothing agent scores ([CS336 1:14:34](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4474s)). Test-graded tasks also double as reinforcement-learning rewards, so the model may have been optimized against the same kind of check ([S6 50:12](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3012s)). And one run hides variance. I use the score to shortlist. Then I run each candidate in our fixed scaffold on our sandboxed tasks, with repeated attempts, paired tests and pass^k. *Review:* Day 16.
+:::
+
+*Q14.* Each step of your 12-step booking agent is correct 95% of the time on a step-level eval. The PM expects about 95% task success. What do you tell them, and how would you evaluate the agent?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Errors compound across steps ([S7 1:46:37](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=6397s)). With independent steps and no recovery, task success is about $0.95^{12} \approx 0.54$, and 90% success would need about $0.9^{1/12} \approx 0.991$ per step. Recovery and clustered errors push the true figure up. One weak step pulls it down. So I would measure it. For the outcome, I run sandboxed tasks with a final-state check and repeated attempts, and report pass@1 and pass^k. For the components, I measure router recall, since a dropped tool caps success, tool-name and per-field argument accuracy on held-out pairs, and tool unit tests. For the process, I track first-failing-step buckets, recovery rate, stopping errors, and steps and cost per task. I would fix the weakest step first, since it dominates the product, and put the step metrics in the regression registry so that the gains stay fixed. *Review:* Days 15 and 16.
+:::
+
+## 17.2 A template for "How do you evaluate your RAG or agent system?"
+
+The CampusX lecture builds its whole RAG section around this question. It argues that the weak answer lists a few metrics and the strong answer gives a framework ([C12 43:40](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=2620s)). The template below works for both RAG and agents. Aim for about three minutes, then let the interviewer steer.
+
+1. *Clarify the use and the stakes (15 s).* Who are the users, what does a failure cost, what are the latency and cost budgets, and are there regulatory constraints? For example: "For a support bot where a wrong refund policy costs money, I'd weight correctness and safety above style."
+2. *Define success and the risks (15 s).* Name the construct being measured, such as a resolved question or a correctly completed booking. Name the three risk areas: quality, safety and operations ([C4 10:02](https://www.youtube.com/watch?v=DcZ-XCk-O_M&t=602s)).
+3. *Golden set (20 s).* A few hundred items, stratified by category and difficulty, including adversarial and benign safety items. The benign items measure over-refusal ([C16 45:57](https://www.youtube.com/watch?v=uHulfbxXnSU&t=2757s)). Store references that survive system changes, such as ideal answers rather than chunk IDs ([C13 42:43](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=2563s)). Grow the set from production failures.
+4. *Levels (60 s).*
+   - For RAG: the retriever, with recall, precision and rank-aware metrics. The generator on golden context, with faithfulness and relevancy. The pipeline triad. Application correctness, completeness and tone. Safety. Operations.
+   - For an agent: the tools and the router, where router recall caps success. Per-step prediction, execution and synthesis. Task outcome by final state, since step accuracy compounds. pass^k. Policy compliance. Cost and steps per task. All of this for your own model–scaffold pair, in a sandbox.
+5. *Scorers and their validity (20 s).* Code checks where possible and LLM judges where necessary. Each judge is validated against human labels with kappa or error rates and re-checked over time.
+6. *Statistics (20 s).* Confidence intervals, paired comparisons between versions, repeated runs to separate judge noise, power for the golden-set size, and per-category breakdowns.
+7. *Gate (15 s).* A registry with a direction, a margin and a tier for each metric. Promote, review or block. Run it in CI.
+8. *Online (20 s).* Tracing, captured signals, weighted judge sampling, drift alerts with a false-alarm budget, and a labeled random subsample.
+9. *Flywheel and A/B test (15 s).* Failures become regression items. Large changes go to an online A/B test on the business outcome.
+
+Close with one sentence of judgment: "The offline suite tells me what to ship, and the online A/B test tells me whether it helped users."
+
+## 17.3 What an economist brings
+
+An economist brings four things to an evaluation team that most candidates do not.
+
+*Measurement.* Every LLM metric is a measurement instrument with a validity and a reliability. Economists already think about construct validity: does "faithfulness" capture what users care about? They think about misclassification, since judges have a sensitivity and a specificity (Day 6). They know that an instrument change, such as a new judge, is a break in the series. And they know Goodhart effects, in which a targeted metric stops measuring well (Day 8). Use these words in interviews. Most candidates do not.
+
+*Inference.* Eval sets are small and noisy. An economist brings paired designs, clustered standard errors for repeated observations of one item or for items from one document, power and minimum detectable effects, and control of multiple comparisons across a dozen metrics (Day 10). Add survey weighting for stratified samples (Day 14) and censoring for timeouts.
+
+*Experiments.* The final test of an LLM feature is an online A/B test, and LLM features raise their own design questions.
+
+- *Randomization unit.* Randomize users, not conversations. Users carry experience across conversations and learn the feature.
+- *Outcomes.* Pick a primary outcome tied to value, such as resolution without escalation, task completion or retention. Add guardrail metrics for latency, cost and safety. Judge scores on sampled traces from both arms should come from the same judge, blind to the arm.
+- *Variance and power.* LLM randomness adds outcome variance. Pre-period covariates reduce it, through a CUPED-style adjustment. As an illustration, detecting a 2-point change in a 60% resolution rate at 80% power needs about 9,400 users per arm without variance reduction.
+- *Novelty and learning.* Users react to novelty, and some learn to phrase requests differently. Run the test long enough to see the effect settle.
+- *Interference.* A shared cache, a shared rate limit, or a support queue fed by both arms creates spillovers that violate SUTVA.
+
+*Causal thinking.* Offline metrics are surrogates for online outcomes, and a surrogate is useful only if it lies on the causal path. That link can be tested: does a gain in offline faithfulness predict a gain in resolution rate across past launches? Thumbs-down feedback and golden sets grown from failures are selected samples. A drop in a quality metric after a launch can be caused by a change in who uses the product rather than by the product. These are an economist's instincts, and they should be said out loud.
+
+The book also introduces several economic models that bear on evaluation, and an interviewer may ask about any of them. Mechanism design and peer prediction treat a rating protocol as a game and ask whether honest, careful labeling is in each rater's interest, even when there is no answer key (Day 4). The multitask principal–agent model explains why strong rewards on a measured skill pull effort away from unmeasured ones (Day 5). Proper scoring rules are the scores under which reporting one's true probability is the best policy (Day 6). The Lucas critique and performative prediction explain why a benchmark score changes meaning once it is targeted. Social choice theory explains why any rule that combines many tasks into one leaderboard gives something up, and discrete choice is the model behind Bradley–Terry ratings (Day 8). Revealed preference treats observed choices as evidence of quality, but only among the options people were offered (Day 9). In an interview, one of these, named precisely and tied to the problem at hand, does more than a list of all of them.
+
+> **In an interview.** "I treat every metric as an instrument with error, every comparison as a paired experiment with a power calculation, and every offline score as a surrogate whose link to the business outcome I would want to test."
+
+## 17.4 Common traps
+
+| Trap | Better answer | Review |
+| --- | --- | --- |
+| Listing metrics without a structure | Levels × risk areas, then gate, online and flywheel | Days 2, 11 |
+| Treating a 1–2 point gain as real | Paired test or CI, and check the golden-set size | Day 10 |
+| Equating faithfulness with correctness | Faithful to wrong context is still wrong | Day 12 |
+| Trusting a judge without validating it | Agreement with humans on a held-out set, re-checked | Days 5, 6 |
+| Reporting a rate from an oversampled stratum | Inverse-probability weights | Day 14 |
+| Averaging latency, or adding component P95s | Percentiles from end-to-end samples, and enough of them | Day 15 |
+| Calling pass@k "reliability" | pass^k is reliability, pass@k is capability | Day 16 |
+| Reading 95% step accuracy as 95% task success | Errors compound, about $p^k$ over $k$ steps, so measure outcomes | Day 16 |
+| Quoting a model's agent-benchmark score for your agent | Agent = model + scaffold, so run your own sandboxed tasks | Day 16 |
+| One composite score | Separate metrics with tiers, trade-offs made explicit | Day 15 |
+| Treating the failure-grown golden set as representative | Keep a random representative set | Days 14, 15 |
+| Naming tools instead of concepts | Explain the idea, then name a tool as one implementation | All days |
+| Repeating vendor claims about specific models | Use generic labels and your own evidence | Days 8, 9 |
+| Forgetting what evaluation costs | Judge calls cost money, so sample and budget | Days 6, 14 |
+
+## 17.5 A 60-minute mock interview
+
+Do this with a friend playing the interviewer, or record yourself. The interviewer reads the prompts and pushes with the follow-ups. Score the interview with the rubric afterwards.
+
+| Time | Segment | Interviewer prompt | Follow-ups | What a strong answer includes |
+| --- | --- | --- | --- | --- |
+| 0–5 | Warm-up | "Tell me about a measurement problem you solved in your research." | "What was the biggest threat to validity?" | A one-minute story linking research to evaluation: construct, instrument, uncertainty, decision |
+| 5–15 | Fundamentals | Rapid-fire: Q1, Q3, Q5 and Q8 from Section 17.1 | "Compute kappa for these numbers." | Crisp definitions, correct arithmetic, one example each |
+| 15–35 | Design case | "We are building an airline support agent that answers policy questions from documents and can rebook flights. How would you evaluate it before launch?" | "What is in your golden set?" "How do you score rebooking?" "Which metrics block a release?" "What does it cost to run?" "A vendor's model leads a public agent benchmark. Why not use that number?" | Clarifying questions, the template of Section 17.2, RAG and agent levels, final-state scoring with pass^k, router recall, model and scaffold evaluated together (Q13), a safety tier, registry and gate, judge validation, eval cost |
+| 35–45 | Statistics | "The new version passes 86% of 250 tasks versus 83% for the old one. Ship?" Then: "pass@1 is 0.83, and on four attempts per task only 52% of tasks are solved every time. Explain." | "How would you test the difference?" "How many tasks would you need?" "Rebooking takes eight steps, each 97% accurate. What task success do you expect?" | A paired test (McNemar), heterogeneity in $p_i$ explaining pass^4 above $0.83^4 = 0.47$, compounding over steps ($0.97^8 \approx 0.78$) and its caveats, power reasoning, a per-category check |
+| 45–55 | Production | "Two weeks after launch, an alert says weighted faithfulness fell from 0.86 to 0.79 overnight. Walk me through it." | "The judge sample is 60% thumbs-down. Does that matter?" "Could it be a false alarm?" | Is it real, given weights, control limits and the false-alarm budget? System, judge and provider changes, input drift, slicing by topic, reading traces, rollback criteria, adding failures to the golden set |
+| 55–60 | Behavioral and close | "Tell me about a time you pushed back on shipping something." Then: "Questions for us?" | None | Situation, evidence and a constructive alternative. One thoughtful question about how the team validates its judges or runs A/B tests |
+
+### Scoring rubric
+
+Score each dimension from 1 to 5. Anchors are given for 1, 3 and 5.
+
+| Dimension | 1 | 3 | 5 |
+| --- | --- | --- | --- |
+| Structure | Lists metrics in no order | Uses levels or risk areas, but not both | Levels × risks, then gate, online and flywheel, in a clear order |
+| LLM-specific knowledge | Vague on RAG, judges or agents | Names the right metrics and methods | Knows failure modes, judge biases, pass^k and the reference-free constraint |
+| Statistical rigor | No uncertainty | Mentions CIs or sample size | Paired tests, power, weighting and multiple testing, all applied correctly |
+| Product judgment | No link to user or business | Mentions cost and latency | Ties metrics to stakes, recognizes asymmetric losses, proposes A/B tests on outcomes |
+| Communication | Rambles, with no headline | Clear, but over time | Headline first, then detail. Checks in and finishes on time |
+
+A total of 20 or more out of 25 is a strong hire signal at most companies. Below 15, review the days behind the weakest dimension and repeat the mock. For structure, these are Days 2 and 11. For LLM-specific knowledge, Days 5, 12 and 16. For statistical rigor, Days 10 and 14. For product judgment, Day 9. Statistical rigor is the dimension where an economist should score 5. If you do not, practice the 35–45 segment until you do.
+
+*Answer key for the statistics segment.* With 250 tasks and paired results, the 3-point gap should be tested on the discordant pairs. Suppose 20 tasks moved from fail to pass and 12 from pass to fail. The exact McNemar p-value is then about 0.22, so the evidence is weak. For pass^4, if tasks were homogeneous at $p = 0.83$, pass^4 would be $0.83^4 \approx 0.47$. An observed 0.52 implies heterogeneity, with many tasks near-certain and some much harder. Find the hard ones and bucket their failures. For the step question, with independent steps and no recovery, $0.97^8 \approx 0.78$. A strong answer adds that recovery and within-task correlation push the true figure up, that a single weak step pulls it down, and that only an outcome-level eval settles it.
+
+## Exercises: a final self-check quiz
+
+Ten short questions that span the book. Aim for nine.
+
+*Exercise 17.1.* Two raters each label 70% of items "good", independently. Their observed agreement is 0.80. What is Cohen's kappa?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+$p_e = 0.7^2 + 0.3^2 = 0.58$, so $\kappa = (0.80 - 0.58)/(1 - 0.58) \approx 0.52$. *Review:* Day 4.
+:::
+
+*Exercise 17.2.* An agent succeeds on a task 90% of the time per attempt, independently. What are pass@5 and pass^5?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+pass@5 $= 1 - 0.1^5 \approx 1.00$. pass^5 $= 0.9^5 \approx 0.59$. *Review:* Day 16.
+:::
+
+*Exercise 17.3.* Which of these can run online without reference answers: contextual recall, faithfulness, correctness, toxicity, answer relevancy, completeness?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Faithfulness, toxicity and answer relevancy. Contextual recall, correctness and completeness need an expected answer. *Review:* Days 3 and 14.
+:::
+
+*Exercise 17.4.* Strata of 5,000 and 45,000 conversations are judged at 500 each, with failure rates of 16% and 2%. What are the unweighted and weighted failure rates?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Unweighted: 90/1,000 = 9.0%. Weighted: $0.1 \times 16\% + 0.9 \times 2\% = 3.4\%$. *Review:* Day 14.
+:::
+
+*Exercise 17.5.* Give an example of an answer that is faithful but incorrect.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The retriever returns last year's refund policy and the bot quotes it accurately. The answer is grounded in the context, so it is faithful. It is wrong for the current policy. *Review:* Day 12.
+:::
+
+*Exercise 17.6.* You have 30 latency samples. Why is your P95 unreliable, and roughly how many samples do you want?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+With 30 samples the P95 estimate rests on one or two tail observations. The chance that all 30 fall below the true P95 is $0.95^{30} \approx 0.21$. You need at least 59 samples for even the maximum to bound the P95 at 95% confidence, and several hundred to a thousand for a usable interval. *Review:* Day 15.
+:::
+
+*Exercise 17.7.* Contamination and saturation: what is the difference?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Contamination means the model has seen the test items, so its score overstates its ability. This is a validity problem. Saturation means the test has become too easy for current models, so scores cluster near the ceiling and no longer separate the models. This is a problem of discrimination, a ceiling effect. *Review:* Day 8.
+:::
+
+*Exercise 17.8.* Why should a tool router be tuned for recall?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+A tool the router drops can never be called, which causes a "no tool" or "wrong tool" failure. An extra tool description costs only some context tokens. The costs of the two errors are asymmetric, so the threshold should favor recall. *Review:* Day 16.
+:::
+
+*Exercise 17.9.* On 200 paired items, 14 go from pass to fail and 5 go from fail to pass. Is that a significant regression at the 5% level?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The exact McNemar test on the 19 discordant pairs gives $p \approx 0.064$, so it is not significant at 5%. Under a non-inferiority gate the change would go to review, with more items added, not to an automatic block. *Review:* Days 10 and 15.
+:::
+
+*Exercise 17.10.* Why is a golden set built from production failures not a good basis for estimating your system's error rate?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+It is a selected sample, enriched for hard cases, so its failure rate overstates the population rate. It also changes over time, so scores across versions of it are not comparable. Keep a separate random sample of traffic, refreshed regularly, for estimating rates. *Review:* Days 14 and 15.
+:::
+
+## Further reading
+
+Roughgarden's Stanford lecture notes on algorithmic game theory are the shortest formal route into mechanism design for a reader who wants more than the introduction on Day 4. Lecture 2, [Mechanism Design Basics](https://timroughgarden.org/f13/l/l2.pdf), defines a mechanism and dominant-strategy incentive compatibility. Lecture 3, [Myerson's Lemma](https://timroughgarden.org/f13/l/l3.pdf), proves the lemma for single-parameter settings. The [course page](https://timroughgarden.org/f13/f13.html) links all the notes (Roughgarden, 2013).
+
+Train's *Discrete Choice Methods with Simulation* is the standard graduate text on logit, nested logit, probit and mixed logit, and the author posts a [free online version](https://eml.berkeley.edu/books/choice2.html). [Chapter 3](https://eml.berkeley.edu/books/choice2nd/Ch03_p34-75.pdf) covers the logit model and when independence of irrelevant alternatives fails. Later chapters show how to let tastes vary across people, which is the tool for asking whether different user groups rank models differently (Train, 2009).
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: inter-rater agreement (11:50–14:56), judge design and validation (31:20–51:49), bucketing failures (1:22:37), τ-bench (1:42:48), pass^k (1:43:23), Goodhart (1:48:11).
+- [S7] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 7: Agentic LLMs.* Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segment used: compounding errors (1:46:37).
+- [S6] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 6: LLM Reasoning.* Stanford Online, YouTube. https://www.youtube.com/watch?v=k5Fh-UgTuCo. Segment used: verifiable rewards for reinforcement learning (50:12).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: scaffold effects (49:07–53:18), benchmark flaws (1:14:34).
+- [C1] CampusX (2026). *Master LLM Evaluations: The Step-by-Step Playlist for 2026.* YouTube. https://www.youtube.com/watch?v=6W92_t9FveA. Segment used: the two interview questions (3:27).
+- [C2] CampusX (2026). *Introduction to LLM Evaluations – Model Evals vs Application Evals.* YouTube. https://www.youtube.com/watch?v=cNF_MO82Qew. Segment used: what an eval is (6:16).
+- [C4] CampusX (2026). *Why Your AI Application Needs Multiple Eval Pipelines?* YouTube. https://www.youtube.com/watch?v=DcZ-XCk-O_M. Segment used: the pipeline trap and risk areas (10:02).
+- [C5] CampusX (2026). *LLM Eval Methods: LLM-as-a-Judge, Reference Based Evals vs Reference Free Evals.* YouTube. https://www.youtube.com/watch?v=uQFLY8rQVYA. Segments used: judge validation by MAE (45:14), reference-based and reference-free (48:41).
+- [C6] CampusX (2026). *Offline Evals Vs Online Evals.* YouTube. https://www.youtube.com/watch?v=SahaDGzN-Bk. Segment used: correctness versus normality (27:09).
+- [C8] CampusX (2026). *What is LLM Benchmarking: Benchmark Saturation vs. Contamination.* YouTube. https://www.youtube.com/watch?v=qIiU3lyjrhM. Segments used: contamination (43:48), saturation (45:34).
+- [C9] CampusX (2026). *What are LLM Benchmarks: The Evolution of AI Knowledge Benchmarks.* YouTube. https://www.youtube.com/watch?v=QSOB9lNrNj4. Segment used: small benchmarks and confidence intervals (1:14:40).
+- [C10] CampusX (2026). *How to Use LLM Leaderboards.* YouTube. https://www.youtube.com/watch?v=SoZPmKb5uGc. Segment used: leaderboards filter, they don't decide (28:50).
+- [C11] CampusX (2026). *Selecting the Right LLM for Your AI App: Running Custom Model Evals.* YouTube. https://www.youtube.com/watch?v=RG5A-W3eMHI. Segment used: filtering versus selection (12:00).
+- [C12] CampusX (2026). *How to Answer "How Do You Evaluate Your RAG App?" in GenAI Interviews.* YouTube. https://www.youtube.com/watch?v=4zn-gSckVTQ. Segments used: the model answer (43:40), the weak answer (45:20).
+- [C13] CampusX (2026). *How to Test RAG Retrievers (Hands-On).* YouTube. https://www.youtube.com/watch?v=9Dkz3ckRj8c. Segment used: the chunk-ID problem (42:43).
+- [C14] CampusX (2026). *Evaluating RAG: Testing the Generator & Full Pipeline with the RAG Triad.* YouTube. https://www.youtube.com/watch?v=PATGn2XhmCY. Segment used: faithful is not correct (11:04).
+- [C15] CampusX (2026). *Mastering G-Eval: The Deterministic LLM-as-a-Judge Framework Explained.* YouTube. https://www.youtube.com/watch?v=nlyxlKD5cvU. Segment used: correctness versus faithfulness (50:33).
+- [C16] CampusX (2026). *Securing Your RAG Application: Testing for Toxicity, Leakage & Scope Drift.* YouTube. https://www.youtube.com/watch?v=uHulfbxXnSU. Segment used: benign items in safety sets (45:57).
+- [C18] CampusX (2026). *RAG Regression Testing Explained: How to Prevent Silent AI Failures.* YouTube. https://www.youtube.com/watch?v=Aov5QczE3Vo. Segments used: metric registry (22:40), promotion tiers (47:59).
+- [C19] CampusX (2026). *Online RAG Evaluation: Monitoring Production LLMs with LangSmith with Code Demo.* YouTube. https://www.youtube.com/watch?v=wON2L2ZvKpE. Segment used: offline-only metrics (5:14).
+
+### Papers and tools
+
+- McNemar, Q. (1947). Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages. *Psychometrika*, 12(2), 153–157. https://doi.org/10.1007/BF02295996
+- Roughgarden, T. (2013). CS364A: Algorithmic Game Theory, lecture notes, Stanford University, Fall 2013. https://timroughgarden.org/f13/f13.html. Book version: Roughgarden, T. (2016). *Twenty Lectures on Algorithmic Game Theory*. Cambridge University Press. https://doi.org/10.1017/CBO9781316779309
+- Train, K. E. (2009). *Discrete Choice Methods with Simulation*, 2nd ed. Cambridge University Press. https://doi.org/10.1017/CBO9780511805271. Free online version: https://eml.berkeley.edu/books/choice2.html

@@ -1,0 +1,539 @@
+---
+title: "Day 6 — Validating judges and inference with an imperfect judge"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Measure how far an LLM judge agrees with humans, correct judge-based estimates for the judge's errors, spend human labels efficiently, and assess G-Eval, a judge with more structure. **Sources.** [[C5]](https://www.youtube.com/watch?v=uQFLY8rQVYA) (39:33 to 47:00), [[S]](https://www.youtube.com/watch?v=8fNP4N46RRo) (51:49), [[C15]](https://www.youtube.com/watch?v=nlyxlKD5cvU) (17:38 to 1:24:58); for a second viewpoint, [[CS224N]](https://www.youtube.com/watch?v=TO0CqzqiArM). Drills: [`code/day06_judge.py`](code/day06_judge.py), [`code/day06_ppi.py`](code/day06_ppi.py). **Prerequisites.** Day 4 (agreement statistics and the human–human ceiling), Day 5 (judge design and biases).
+:::
+
+Day 5 built the judge and listed its biases. The list is never complete, so the judge has to be measured against people. Today covers that measurement and its uses: correcting estimates for the judge's errors, spending human labels well, and deciding when a judge may act alone. The last section applies the same view to G-Eval.
+
+## 6.1 Meta-evaluation
+
+**Definition 6.1 (Meta-evaluation).** Meta-evaluation is the evaluation of an evaluator. Humans label a sample drawn from the distribution the judge will score, under the same rubric, and the judge's scores are compared with theirs.
+
+C5 does this for the UPSC essay grader of Day 5. An expert marks 50 to 100 answers ([C5 39:33](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2373s)). The judge marks the same answers, and the two columns are compared by the mean absolute error, MAE ([C5 45:14](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2714s)). An MAE of 2.3 marks is the speaker's illustration ([C5 45:49](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2749s)). The levers for reducing it are a stronger judge model, a better prompt, and a revised rubric ([C5 47:00](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2820s)).
+
+MAE alone is a thin validation. A fuller report depends on the type of label.
+
+| Label type | What to report | What it catches |
+|---|---|---|
+| Binary | Confusion matrix; sensitivity (TPR) and specificity (TNR); Cohen's kappa | A lenient or harsh judge; agreement beyond chance |
+| Ordinal (1–5, marks) | Signed mean error; MAE after normalizing by maximum marks; quadratic-weighted kappa; Spearman or Kendall rank correlation | Systematic over- or under-marking, which MAE hides; ranking quality |
+| Continuous | A Bland–Altman plot of difference against mean (Bland and Altman 1986) | Bias that depends on the level of the score |
+| Pairwise | Agreement with human preferences; order-consistency rate | Position effects |
+| All | Human–human agreement on the same items (Day 4); confidence intervals | The ceiling; sampling noise on 50 items |
+
+A judge can agree with humans more than humans agree with each other. In AlpacaFarm (Dubois et al. 2023), one rater was held out and the majority of the others taken as the target. The LLM judge matched the target more often than the held-out human did ([CS224N 46:52](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2812s)). Dubois explains this with a bias–variance decomposition ([CS224N 47:56](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2876s)). Split a rater's disagreement with the consensus into a systematic part and an idiosyncratic part. Humans define the target, so their systematic part is zero by construction, but their noise is large. Careful experts with detailed rubrics agreed only about two-thirds of the time on binary preferences ([CS224N 36:13](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2173s)). A near-deterministic judge has little noise and a large systematic part. It wins through low variance, not low bias.
+
+This is the decomposition of mean squared error, with two consequences. High agreement does not show validity, because a consistent judge can be consistently wrong, for instance towards length. And one judge reused across a field turns its bias into correlated error across every study, a failure of diversification that Dubois considers worse than the diverse biases of many raters ([CS224N 1:15:07](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4507s)).
+
+Three design rules matter more than the choice of statistic.
+
+- Hold out a test split. If we iterate on the judge prompt until it matches the humans on the same 100 items, the reported agreement is an in-sample fit. Tune on one split and report on another.
+- Stratify the sample towards hard cases. Agreement on easy passes is cheap. Oversample borderline cases and the failure types that matter, and weight back to the population when reporting rates.
+- Re-validate after every change to the judge model, its prompt, or the distribution of inputs, such as a new product or user group. The judge's error rates are not structural constants.
+
+*Example (C5's numbers, re-analyzed).* Suppose that on 50 answers the MAE is 2.3 marks out of 15 and the signed mean error is +2.0. Then the judge over-marks nearly every answer. It is biased rather than noisy, and a constant shift would remove most of the error. If instead the signed mean error is 0 with the same MAE, the judge is unbiased on average but imprecise, and the fix is a sharper rubric. With 50 items we also need an interval. If the absolute errors have a standard deviation of about 2, the standard error of the MAE is about $2/\sqrt{50} \approx 0.28$ marks.
+
+> **In an interview.** "Before I trust a judge I measure it against a held-out human-labelled sample: sensitivity and specificity or weighted kappa, the signed bias as well as the MAE, and human–human agreement on the same items as the ceiling. I tune the prompt on one split and report on another."
+
+## 6.2 The judge as a misclassified measurement
+
+A binary judge is a diagnostic test for a latent truth $Y \in \{0, 1\}$, where $Y = 1$ means the answer passes according to an expert. Agreement statistics such as kappa (Cohen 1960) do not tell us how to correct an estimate. Error rates do.
+
+**Definition 6.2 (Sensitivity and specificity).** The sensitivity of a judge $J$ is $Se = P(J=1 \mid Y=1)$, the share of true passes it passes. Its specificity is $Sp = P(J=0 \mid Y=0)$, the share of true failures it fails.
+
+The pass rate the judge reports on unlabelled data is
+
+$$
+q = P(J = 1) = Se\,\pi + (1 - Sp)(1 - \pi),
+$$
+
+where $\pi$ is the true pass rate. Unless $Se = Sp = 1$, $q$ is biased for $\pi$, and the bias depends on $\pi$. A lenient judge, with high $Se$ and low $Sp$, inflates pass rates most when the system is worst, because then there are more failures to miss.
+
+**Definition 6.3 (Rogan–Gladen estimator).** Solving for $\pi$ gives
+
+$$
+\hat\pi = \frac{\hat q + \widehat{Sp} - 1}{\widehat{Se} + \widehat{Sp} - 1},
+$$
+
+with $\widehat{Se}$ and $\widehat{Sp}$ estimated on the human-labelled validation sample and $\hat q$ on the large unlabelled sample (Rogan and Gladen 1978).
+
+It is the standard correction for misclassification in epidemiology. Three points matter in practice.
+
+First, uncertainty propagates. $\widehat{Se}$ and $\widehat{Sp}$ are estimates, often from few labelled failures. Write $\Delta = Se + Sp - 1$. By the delta method,
+
+$$
+\operatorname{Var}(\hat\pi) \approx \frac{1}{\Delta^2}\Big[\frac{q(1-q)}{N} + \pi^2\frac{Se(1-Se)}{n_1} + (1-\pi)^2\frac{Sp(1-Sp)}{n_0}\Big],
+$$
+
+where $N$ is the size of the unlabelled sample and $n_1$ and $n_0$ are the numbers of labelled true passes and true failures. The factor $1/\Delta^2$ is the price of a weak judge. When $Se + Sp$ is near 1 the judge carries almost no information and the correction explodes. The corrected estimate can also fall outside $[0, 1]$, in which case we truncate it and report the interval.
+
+Second, the main assumption is transportability: $Se$ and $Sp$ in production must equal those in the validation sample. That is plausible when only the pass rate changes. It is not plausible when the kind of input changes, such as a new language or product, because error rates can differ by type of input. This is external validity, and the fix is the one from policy evaluation: validate on a sample from the target population, or stratify and correct within strata.
+
+Third, differences are attenuated, not only levels. Comparing two systems with the same judge, the observed difference in pass rates is $\Delta$ times the true difference. A judge with $Se = 0.95$ and $Sp = 0.6$ shrinks every true difference to 55% of its size, and we need roughly $1/0.55^2 \approx 3.3$ times the sample to detect it.
+
+**Definition 6.4 (Prediction-powered inference).** Let $f_i$ be the judge's score and $Y_i$ the human label. Take a large unlabelled set of size $N$ and a labelled set of size $n$ from the same distribution. The prediction-powered estimate of the mean of $Y$ is (Angelopoulos et al. 2023)
+
+$$
+\hat\theta_{\text{PP}} = \underbrace{\frac{1}{N}\sum_{i=1}^{N} f_i}_{\text{judge on everything}} \;+\; \underbrace{\frac{1}{n}\sum_{j=1}^{n} (Y_j - f_j)}_{\text{"rectifier": average judge error}}.
+$$
+
+Its variance is approximately $\operatorname{Var}(f)/N + \operatorname{Var}(Y - f)/n$. The estimator is unbiased whatever the judge's quality, and the better the judge, the narrower the interval compared with the $n$ human labels alone. With a poor judge, though, $\operatorname{Var}(Y - f)$ can exceed $\operatorname{Var}(Y)$, and then plain PPI is wider than the human labels alone. PPI++ (Section 6.3) fixes this by estimating how much weight the judge deserves.
+
+Economists will recognize the difference estimator of two-phase survey sampling, a control-variates construction. The trade-off against Rogan–Gladen lies in the assumptions. PPI needs labels drawn from the target distribution but assumes nothing about the judge's errors. Rogan–Gladen can move to a population with a different pass rate but assumes that the error rates transport.
+
+*Example.* A judge validated on 300 human-labelled answers has $\widehat{Se} = 0.95$ and $\widehat{Sp} = 0.60$ (illustrative numbers), and reports a 70% pass rate in production. The corrected rate is $0.30/0.55 = 0.545$. The dashboard's 70% overstates quality by about 15 points, almost all of it from failures the lenient judge passes. Parts A and B of the drill reproduce this with simulated data.
+
+> **In an interview.** "A judge is a diagnostic test with a sensitivity and specificity I estimate on human labels. I report the Rogan–Gladen-corrected pass rate with an interval, or use prediction-powered inference, which stays unbiased whatever the judge's quality as long as the labelled sample is random."
+
+## 6.3 How many human labels can a judge save?
+
+Statistical work since 2023, not covered in the videos, has sharpened this toolkit. This section and the next summarize it in today's notation: $Y$ is the human label, $f$ the judge's score, $n$ the number of human-labelled items and $N$ the number of judged items. The summaries are in my own words, and the numbers are those reported by the authors.
+
+### PPI++
+
+Plain PPI trusts the judge with an implicit weight of 1. Angelopoulos, Duchi and Zrnic (2023) add a tuning weight $\lambda$:
+
+$$
+\hat\theta_\lambda = \frac{1}{n}\sum_{j=1}^{n} Y_j \;+\; \lambda\Big(\frac{1}{N}\sum_{i=1}^{N} f_i \;-\; \frac{1}{n}\sum_{j=1}^{n} f_j\Big),
+$$
+
+with approximate variance
+
+$$
+\operatorname{Var}(\hat\theta_\lambda) \approx \frac{\operatorname{Var}(Y - \lambda f)}{n} + \lambda^2\,\frac{\operatorname{Var}(f)}{N},
+\qquad
+\lambda^* = \frac{\operatorname{Cov}(Y, f)}{(1 + n/N)\operatorname{Var}(f)}.
+$$
+
+$\lambda = 0$ gives the human-only mean and $\lambda = 1$ gives plain PPI. The weight is estimated by plug-in from the labelled data. At $\lambda^*$ the asymptotic variance is never larger than the human-only variance, so a useless judge costs nothing in large samples. The construction extends to any convex M-estimator, such as quantiles, GLM coefficients and Bradley–Terry scores. The paper is an arXiv preprint, and no peer-reviewed venue is confirmed.
+
+The term in brackets is a control variate. Its expectation is zero, because the labelled items are a random subsample of the judged ones, and it is correlated with the estimation error of $\bar Y_n$. $\lambda^*$ is the OLS slope of $Y$ on $f$, shrunk slightly for finite $N$. The estimator is the regression estimator of two-phase sampling: a cheap auxiliary variable observed for the whole sample, an expensive outcome for a random subsample, and a regression adjustment that borrows strength from the first. As $N \to \infty$ the variance becomes $\operatorname{Var}(Y)(1-\rho^2)/n$, where $\rho$ is the correlation between the judge's score and the human label. The judge multiplies the effective number of human labels by $1/(1-\rho^2)$, the familiar gain from a good covariate.
+
+Two practical points follow. $\lambda$ absorbs differences in scale, so a judge that scores from 1 to 10 can estimate a 0/1 pass rate without first being calibrated to it. And everything rests on the labelled items being a random draw from the judged population, or a draw with known probabilities. If humans label only the items someone found interesting, the rectifier is biased.
+
+### AutoEval Done Right
+
+Boyeau, Angelopoulos, Li, Yosef, Malik and Jordan (2025) apply PPI++ to model evaluation. For a metric of a model, the judge term is the metric's expected value under the AI annotator's label distribution, and the human-labelled slice corrects its bias. For pairwise preference data they fit the Bradley–Terry model of Day 5 by a rectified logistic loss: the human-label loss on the labelled set, minus $\lambda$ times the AI-label loss on that set, plus $\lambda$ times the AI-label loss on the unlabelled set. Effective sample size rose by about 50% over human-only estimation for image classifiers and protein-fitness predictors, and by about 20–25% for Chatbot Arena Bradley–Terry scores with GPT-4 as the annotator. The authors caution that synthetic labels alone should not certify worst-case safety or fairness, because the method corrects average bias, not rare catastrophic failures.
+
+### The ceiling
+
+Dorner, Nastl and Hardt (2025) ask how far this can go when the model being evaluated is at the frontier.
+
+**Definition 6.5 (Sample-efficiency factor).** The sample-efficiency factor $\tau$ is the variance of the human-only estimate divided by the variance of the debiased one. It multiplies the effective number of human labels.
+
+They prove that among unbiased estimators using $n$ true labels and $N$ judge labels, optimally tuned PPI is the best possible, and therefore
+
+$$
+\tau \le \frac{1}{1 - \rho^2}.
+$$
+
+With unlimited judge labels, the human labels are needed only to pin down the part of $Y$ that the judge does not predict, whose variance is $(1 - \rho^2)\operatorname{Var}(Y)$. The gain is governed entirely by $\rho^2$:
+
+| $\rho^2$ (share of the human label's variance the judge explains) | 0.25 | 0.50 | 0.75 | 0.90 |
+|---|---|---|---|---|
+| Maximum label multiplier $1/(1-\rho^2)$ | 1.33 | 2 | 4 | 10 |
+
+Their second result bounds $\rho^2$. With binary scores, suppose the judge's agreement with the truth lies between 0.5 and the evaluated model's own accuracy, so the judge is no more accurate than the model it grades. Then $\rho^2 \le 1/2$, and $\tau \le 2$ however many judge labels we have. A heuristic reading: the label we need is whether the model was right on an item, and the information sits on the items the model gets wrong. A judge no more accurate than the model tends to stumble on the same hard items, so it cannot explain most of the variation in the model's correctness. On MMLU with binary judges, $\tau$ stayed below 2 and was often well below. On MT-Bench with GPT-4 as judge it approached 2 but did not exceed it. Gains above 2 appeared mainly when a strong judge evaluated a clearly weaker model. At the frontier we budget for human labels, and the judge can halve them at best.
+
+### Which items humans should label
+
+Section 6.1 recommended oversampling hard cases. Gligorić, Zrnic, Lee, Candès and Jurafsky (2025) turn that advice into an estimator with a guarantee. Each item $i$ is sent to a human with a known probability $\pi_i$, and $\xi_i = 1$ if it was. For a mean over $N$ items,
+
+$$
+\hat\theta = \frac{1}{N}\sum_{i=1}^{N}\Big[\lambda f_i + (Y_i - \lambda f_i)\,\frac{\xi_i}{\pi_i}\Big].
+$$
+
+The correction term is weighted by inverse probability, so the estimator is unbiased for any judge. It is the Horvitz–Thompson estimator (Horvitz and Thompson 1952) with the judge as an outcome model, in the spirit of augmented inverse-probability weighting. The variance-minimizing rule sets $\pi_i \propto \sqrt{E[(f_i - Y_i)^2 \mid \text{item}]}$, sending more labels where the judge's expected error is large. That is Neyman allocation, which samples strata in proportion to their residual standard deviation. In practice the expected squared error is predicted from the LLM's stated confidence, with a model refitted as labels arrive, and $\pi$ is scaled to meet the budget. $\lambda$ is tuned in closed form, so the method is never worse than humans alone.
+
+With GPT-4o and 500 human labels, gains in effective sample size ranged from about 30% to 319% across politeness, stance and political-bias tasks, with coverage of 91–97% at a nominal 90%. Estimates from the LLM alone covered as little as 0–2% of the time on some tasks, and for one odds ratio they had the wrong sign. Overall the method needed at least 25% fewer human annotations. The weights are what make oversampling safe. Without them, a sample enriched for failures gives a biased pass rate.
+
+*Example (a labelling budget).* We want a standard error of 0.02 on a pass rate near 0.5 (illustrative numbers). Human labels alone need $n = 0.25/0.02^2 = 625$. With a large judged set and PPI++, the required $n$ is roughly $625(1 - \rho^2)$:
+
+- a judge with $\rho = 0.6$, so $\rho^2 = 0.36$: about 400 human labels;
+- a judge with $\rho = 0.8$, so $\rho^2 = 0.64$: about 225;
+- a judge no more accurate than the frontier model being graded: $\rho^2 \le 0.5$, so at least about 313, whatever the vendor says.
+
+If the judge also reports a confidence, sending humans the low-confidence items with inverse-probability weights can cut the count further. The estimate stays unbiased even if the confidence is badly calibrated, which costs only efficiency.
+
+> **In an interview.** "I treat the judge as an auxiliary variable. PPI++ on a random human-labelled slice is a regression estimator, never worse than humans alone, and multiplies my effective labels by about $1/(1-\rho^2)$. If the judge is no better than the model it grades, that is at most two, so I still budget for human labels and spend them where the judge is least confident."
+
+## 6.4 Item-level decisions and replacing human raters
+
+The estimators of Section 6.3 correct an average. Sometimes we need a guarantee on individual verdicts, for example when the judge gates releases item by item.
+
+### Trust or Escalate
+
+Jung, Brahman and Choi (2025) let the judge decide only when its confidence $c(x)$ exceeds a threshold $\hat\lambda$, and escalate the rest to a stronger judge or a human. The target is
+
+$$
+P(\text{judge agrees with humans} \mid \text{judge decides}) \ge 1 - \alpha,
+$$
+
+holding with probability at least $1 - \delta$ over the calibration sample. On a human-labelled calibration set of about 400–500 items, they compute the disagreement rate above each candidate threshold and take an exact binomial upper confidence bound. Thresholds are scanned from strict to loose, stopping at the loosest that still passes. Because the order of testing is fixed in advance, no multiplicity correction is needed. Confidence comes from simulated annotators: the judge is prompted with few-shot examples from several annotators, and its answers are averaged. Cascades run cheap judges first. On Chatbot Arena data, a cascade guaranteed above 80% human agreement while deciding 79.1% of items, with 88.1% of those handled by the cheaper models, Mistral-7B or GPT-3.5. GPT-4 alone, deciding everything, reached about 78%.
+
+To an economist this is a screening rule, with the threshold set to guarantee a positive predictive value. The items the judge decides are not a random sample, so their pass rate is not the population pass rate. Trust or Escalate is for decisions, and PPI-type estimators are for averages.
+
+### Validation beyond raw agreement
+
+Thakur, Choudhary, Ramayapally, Vaidyanathan and Hupkes (2025) study a deliberately clean task, answer correctness on TriviaQA, where humans agree with each other. Thirteen judges grade nine exam-taker models. Only the largest judges reached high alignment with humans, and they still fell short of human–human agreement. Their scores for an exam-taker could differ from the human score by up to 5 points even when percent agreement was high. A chance-corrected statistic, Scott's $\pi$, was more informative. It is a kappa-type measure that uses pooled marginals. For ranking the exam-takers, though, even small judges and a simple lexical-match metric did reasonably well, and judges tended towards leniency. A judge can preserve the order of systems while being biased in levels, so it must be validated for the intended use.
+
+Calderon, Reichart and Dror (2025) turn the question of whether an LLM can replace a human annotator into a hypothesis test.
+
+**Definition 6.6 (Alternative annotator test).** Take about 50 to 100 items labelled by at least three humans. Hold out annotator $j$. On each item, ask whether the LLM agrees with the remaining annotators at least as well as annotator $j$ does, and the reverse. Averaging gives advantage probabilities $\rho_j^f$ for the LLM and $\rho_j^h$ for the human. The test is of
+
+$$
+H_0: \rho_j^f \le \rho_j^h - \varepsilon
+$$
+
+with a paired $t$-test, or a Wilcoxon test below 30 items. The margin $\varepsilon$ reflects costs and benefits: the authors suggest 0.2 for experts, 0.15 for skilled annotators and 0.1 for crowd workers.
+
+The tests across annotators are corrected for the false discovery rate with the Benjamini–Yekutieli procedure at $q = 0.05$, a variant of Benjamini and Hochberg (1995) that is valid under dependence. The LLM passes if it beats at least half of the annotators. This is a non-inferiority test of the LLM against each human in turn. It replaces "the judge correlates 0.7 with humans" with "the judge is not meaningfully worse than a typical rater". Across ten datasets, six LLMs and four prompting methods, some combination of LLM and prompt passed on nine datasets. Zero-shot, no LLM passed on MT-Bench or SummEval, and few-shot prompting let only two pass on SummEval.
+
+> **In an interview.** "For item-level decisions I let the judge decide only above a confidence threshold calibrated on human labels, and escalate the rest. Before replacing raters I run a non-inferiority test against each human, not a correlation."
+
+## 6.5 G-Eval
+
+C15 presents G-Eval (Liu et al. 2023) as a fix for two sources of noise in a naive judge ([C15 17:38](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1058s)). The first is a vague criterion: with a one-line definition of correctness, each call can read it differently ([C15 18:44](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1124s)). The second is sampling a single score token. If the judge's probabilities over scores are close, say 0.51 on 8 and 0.40 on 7, small perturbations flip the emitted integer between reruns ([C15 20:23](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1223s)).
+
+G-Eval has three parts.
+
+- Generated evaluation steps. The user states a criterion in a sentence, and an LLM expands it, chain-of-thought style, into a short numbered list of concrete steps ([C15 24:59](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1499s), [C15 26:11](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1571s)). For correctness these might be: compare only factual claims, mark a claim wrong only if it contradicts the reference, do not deduct for brevity, and do not lower the score for extra correct information ([C15 27:51](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1671s)). The steps are generated once per criterion and reused for every item.
+- Form-filling. The prompt contains the task, the criterion, the steps and the inputs, and ends with a slot such as `Score (1-5):` for the judge to fill. An optional rubric maps types of answer to score bands ([C15 29:29](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1769s)).
+- Probability-weighted scoring, defined next.
+
+**Definition 6.7 (Probability-weighted score).** G-Eval reports the expected score under the judge's distribution over score tokens, not the emitted score ([C15 30:02](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1802s)):
+
+$$
+\text{score} = \sum_{s} s \cdot \tilde p(s), \qquad \tilde p(s) = \frac{p(s)}{\sum_{s'} p(s')},
+$$
+
+where the sum runs over valid score tokens and the probabilities are renormalized after non-score tokens are dropped.
+
+APIs expose only the top few token log-probabilities, so in practice the sum runs over the valid scores among them ([C15 33:36](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2016s)). That is the modern implementation the video describes. The G-Eval paper's judge, GPT-4, did not then expose token probabilities, so the authors estimated the distribution by sampling the score 20 times, mostly on 1-to-5 scales. Only the estimator of $p(s)$ differs.
+
+*Example.* The speaker's arithmetic ([C15 34:09](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2049s), [C15 35:17](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2117s)): the top tokens at the score position are "8" with probability 0.70, "7" with 0.20 and "9" with 0.05, plus two non-numeric tokens. Keeping the three digits, which total 0.95, and renormalizing gives 0.737, 0.211 and 0.053. The expected score is $8(0.737) + 7(0.211) + 9(0.053) \approx 7.84$. Divided by 10, 0.784 clears a threshold of 0.7, so the item passes. Argmax decoding would have emitted 8.
+
+The video's title and the speaker call G-Eval deterministic, and say that explicit steps make the judge more so ([C15 28:56](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1736s), [C15 1:10:01](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=4201s)). It is not deterministic. It replaces a draw from a distribution with the mean of that distribution, which removes the sampling component of the variance. Other variance remains. API log-probabilities are not bit-identical across calls, generated steps differ each time a metric is re-instantiated, and prompt changes or silent model updates shift the distribution itself. The speaker's own account fits this: reruns move within a few tenths rather than by whole points ([C15 36:57](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2217s)). His evidence for determinism is a single rerun on 15 items, in which the average moved from 0.84 to 0.83 with the same item failing ([C15 1:10:01](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=4201s)). That is one draw, not an estimate of variance. The right practice is to score the same items several times and report the run-to-run standard deviation of the aggregate.
+
+The continuous score also helps ranking, because it produces fewer ties. But it mixes uncertainty with quality: 7.5 can mean a solid 7.5 or a judge torn between 5 and 10. The speaker's claim that G-Eval beats all other metrics is an overstatement. The paper reports better correlation with human judgments on specific text-generation benchmarks ([C15 39:16](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2356s)).
+
+*Remark (for economists).* A scoring rule assigns a score $S(p, y)$ to a probability forecast $p$ once the outcome $y$ is known. It is strictly proper if the forecaster gets the best expected score only by reporting their true probabilities (Gneiting and Raftery 2007). The oldest example is the Brier score, the mean squared difference between forecast probabilities and outcomes (Brier 1950). Brier's original version summed over all categories and runs from 0 to 2, while the common binary version runs from 0 to 1. The log score is the other standard example. Proper scoring rules bear on judges in two ways. Several judges report probabilities: AlpacaEval's judge returns a probability of preference (Day 5), and Trust or Escalate and confidence-driven sampling use the judge's confidence. On a human-labelled sample, a proper scoring rule measures whether those probabilities are calibrated, which the accuracy of thresholded verdicts cannot do. And G-Eval's renormalized token probabilities form a forecast of the score, with the weighted score as its mean, so the distribution can be scored against human labels like any other forecast.
+
+The link is partly an analogy. The theory concerns a forecaster who is rewarded by the rule. A judge is not rewarded at evaluation time, and its token probabilities are not elicited beliefs, so nothing guarantees their calibration, but the theory tells us how to check it. When a model is trained with a reward on its stated probabilities, it also tells us which rewards make honest calibration the best policy, and why an improper one such as thresholded accuracy rewards overconfidence. Gneiting and Raftery is free on Raftery's page ([PDF](https://sites.stat.washington.edu/raftery/Research/PDF/Gneiting2007jasa.pdf)). Brier's three-page paper is on the [publisher's site](https://doi.org/10.1175/1520-0493(1950)078%3C0001:VOFEIT%3E2.0.CO%3B2).
+
+DeepEval, an open-source evaluation library, implements G-Eval as a metric class ([C15 42:42](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2562s), [C15 43:48](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2628s)). We define:
+
+- a name, and either criteria, a sentence from which the library generates steps, or explicit evaluation steps, which skip that generation ([C15 55:49](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=3349s));
+- the evaluation parameters, the fields of the test case the judge sees: input, actual output, expected output, retrieval context. Including the expected output makes the metric reference-guided, and leaving it out makes it reference-free, as in the style metric ([C15 1:17:26](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=4646s));
+- an optional rubric of score bands. Steps tell the judge what to look at, and the rubric tells it how to map findings to a score ([C15 1:06:05](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=3965s));
+- the judge model, and a threshold on the normalized 0–1 score that turns it into pass/fail ([C15 37:33](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2253s)).
+
+The speaker's workflow is sound: start with criteria while learning how the judge behaves, then switch to hand-written steps and a rubric to freeze the instrument ([C15 56:56](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=3416s), [C15 58:36](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=3516s)). He describes the library's strict mode as turning weighting off, while the documentation describes it as forcing a binary score. Check the current documentation for its exact behaviour, including whether probability weighting is used with judge models that do not return log-probabilities.
+
+The live demonstration in C15 is a small case of the proxy warning of Day 5. The first correctness run gives an average of 0.66, with 8 of 15 items passing ([C15 1:01:01](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=3661s)). Reading the judge's reasons, the speaker finds that it treats incomplete answers as incorrect, though a step said not to penalize omissions ([C15 1:01:36](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=3696s)). He writes a more lenient criterion, under which a factually accurate answer scores highly even if shorter, and adds a rubric ([C15 1:04:23](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=3863s)). The average rises to 0.84 ([C15 1:08:23](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=4103s)). The chatbot did not change. Only the ruler did. Later he loosens the style rubric after reading failure reasons and suggests lowering the style threshold from 0.7 to 0.6 because 0.7 seems harsh ([C15 1:22:01](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=4921s), [C15 1:24:58](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=5098s)).
+
+The first change may well be right. Separating correctness from completeness is good measurement design, and he adds a separate completeness metric afterwards. But nothing in the demonstration checks it. No human labels were collected, so there is no evidence that the lenient judge agrees with experts better than the strict one. Each change was chosen after seeing which items failed, on the same 15 items that produce the reported score. That is specification search on the test set, a researcher degree of freedom, and the Stanford lecture's warning about over-optimizing a proxy makes the same point ([S 51:49](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3109s)). The fix:
+
+1. Keep a human-labelled calibration set, separate from the reporting set.
+2. Change the judge only when it disagrees with the human labels, and report agreement before and after.
+3. Fix thresholds from a policy rationale before looking at results.
+4. Log judge versions, so that a change in score can be attributed to the system or to the ruler.
+5. With 15 items, one item is 6.7 points. Report intervals, or do not report a change of a few points at all.
+
+The completeness fix in the same video is the contrast. There the speaker changes the generator's prompt to answer every part of the question, and completeness rises from 5 of 15 to 14 of 15 passing ([C15 1:14:01](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=4441s), [C15 1:16:18](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=4578s)). That is a change to the system under test, measured with a fixed ruler.
+
+> **In an interview.** "G-Eval is an LLM judge with two additions: criteria expanded into explicit evaluation steps, and a score computed as the expectation over the judge's score-token probabilities. That lowers variance but does not make it deterministic, so I still measure run-to-run variance and validate against human labels, especially after editing the rubric."
+
+## Coding drill
+
+### Part 1: validating the judge, and two biases
+
+Run with `python code/day06_judge.py`. The judge is simulated so that the script runs offline and reproducibly, and the measurement logic is the same with a real judge. Part C illustrates the position bias of Day 5 and Part D the probability-weighted scores of Section 6.5.
+
+```{.python}
+"""Day 6 drill: validating an LLM judge against humans, and two judge biases.
+
+The 'judge' here is simulated so the script runs offline and is reproducible;
+the point is the measurement, which is the same with a real judge.
+  A. judge vs. human labels: confusion matrix, TPR/TNR, kappa, and the bias
+     in the pass rate the judge reports
+  B. correcting the pass rate using the validation sample (Rogan-Gladen)
+  C. position bias in pairwise judging, and the swap-and-average fix
+  D. G-Eval-style probability-weighted scores vs. the single sampled score
+Run with: python day06_judge.py   (needs numpy only)
+"""
+import numpy as np
+
+rng = np.random.default_rng(4)
+
+# ===== Part A: agreement with humans =====
+n = 300
+human = (rng.uniform(size=n) < 0.70).astype(int)          # 70% of answers truly pass
+# The judge is lenient: catches most passes, misses many failures.
+tpr_true, tnr_true = 0.95, 0.60
+judge = np.where(human == 1, rng.uniform(size=n) < tpr_true, rng.uniform(size=n) > tnr_true).astype(int)
+tp = int(((judge == 1) & (human == 1)).sum()); fn = int(((judge == 0) & (human == 1)).sum())
+fp = int(((judge == 1) & (human == 0)).sum()); tn = int(((judge == 0) & (human == 0)).sum())
+po = (tp + tn) / n
+pe = ((tp + fp) / n) * ((tp + fn) / n) + ((tn + fn) / n) * ((tn + fp) / n)
+kappa = (po - pe) / (1 - pe)
+tpr, tnr = tp / (tp + fn), tn / (tn + fp)
+print("Part A: judge vs. human on 300 labelled answers")
+print(f"  confusion: TP {tp}, FN {fn}, FP {fp}, TN {tn}")
+print(f"  agreement {po:.3f}, Cohen's kappa {kappa:.3f}")
+print(f"  judge TPR {tpr:.3f}, TNR {tnr:.3f}")
+print(f"  human pass rate {human.mean():.3f}, judge pass rate {judge.mean():.3f}")
+
+# ===== Part B: correcting the judge's pass rate on unlabelled data =====
+N = 5000
+truth_big = (rng.uniform(size=N) < 0.55).astype(int)       # new traffic, worse model
+judge_big = np.where(truth_big == 1, rng.uniform(size=N) < tpr_true,
+                     rng.uniform(size=N) > tnr_true).astype(int)
+raw = judge_big.mean()
+corrected = (raw + tnr - 1) / (tpr + tnr - 1)               # Rogan-Gladen estimator
+print("\nPart B: 5,000 unlabelled production answers (true pass rate 0.55)")
+print(f"  judge's raw pass rate        {raw:.3f}")
+print(f"  corrected with Part A rates  {corrected:.3f}")
+
+# ===== Part C: position bias =====
+m = 500
+quality_gap = rng.normal(0, 1, m)            # >0 means answer X is truly better than Y
+position_pull = 0.6                          # judge favours whichever answer is shown first
+def prefers_first(gap):                      # P(judge picks the first-shown answer)
+    return rng.uniform(size=gap.size) < 1 / (1 + np.exp(-(1.5 * gap + position_pull)))
+x_first = prefers_first(quality_gap)         # X shown first: picks X if True
+y_first = prefers_first(-quality_gap)        # Y shown first: picks Y if True
+picks_x_order1 = x_first
+picks_x_order2 = ~y_first
+consistent = (picks_x_order1 == picks_x_order2).mean()
+truth_x = quality_gap > 0
+print("\nPart C: pairwise judging of 500 answer pairs")
+print(f"  first-shown answer wins {np.mean(np.r_[x_first, y_first]):.3f} of the time")
+print(f"  verdict unchanged when order is swapped: {consistent:.3f}")
+print(f"  accuracy, X always shown first: {np.mean(picks_x_order1 == truth_x):.3f}")
+both = picks_x_order1 & picks_x_order2
+neither = ~picks_x_order1 & ~picks_x_order2
+decided = both | neither
+print(f"  accuracy on order-consistent pairs ({decided.mean():.0%} of pairs): "
+      f"{np.mean(both[decided] == truth_x[decided]):.3f}; the rest count as ties")
+
+# ===== Part D: probability-weighted scores =====
+print("\nPart D: a 1-5 score from the judge's token probabilities")
+probs = np.array([0.02, 0.08, 0.40, 0.45, 0.05])       # P(score = 1..5) for one answer
+scores = np.arange(1, 6)
+weighted = float(probs @ scores)
+draws = rng.choice(scores, size=10, p=probs)
+print(f"  expected score {weighted:.2f}; ten sampled scores: {draws.tolist()}")
+print(f"  sampled-score SD {draws.std(ddof=1):.2f} vs. 0 for the expectation (given fixed probabilities)")
+```
+
+Output:
+
+```{.text}
+Part A: judge vs. human on 300 labelled answers
+  confusion: TP 177, FN 9, FP 50, TN 64
+  agreement 0.803, Cohen's kappa 0.551
+  judge TPR 0.952, TNR 0.561
+  human pass rate 0.620, judge pass rate 0.757
+
+Part B: 5,000 unlabelled production answers (true pass rate 0.55)
+  judge's raw pass rate        0.697
+  corrected with Part A rates  0.504
+
+Part C: pairwise judging of 500 answer pairs
+  first-shown answer wins 0.581 of the time
+  verdict unchanged when order is swapped: 0.622
+  accuracy, X always shown first: 0.710
+  accuracy on order-consistent pairs (62% of pairs): 0.859; the rest count as ties
+
+Part D: a 1-5 score from the judge's token probabilities
+  expected score 3.43; ten sampled scores: [4, 3, 2, 1, 4, 4, 4, 4, 5, 2]
+  sampled-score SD 1.25 vs. 0 for the expectation (given fixed probabilities)
+```
+
+What the output shows:
+
+- An agreement of 80% hides a lenient judge. Kappa is a respectable 0.55, but the judge passes 50 of 114 true failures, a TNR of 0.56, and reports a 76% pass rate where humans find 62%. Look at the confusion matrix, not only at agreement.
+- The correction works, with error bars. On new traffic with a true pass rate of 0.55, the raw judge says 0.70 and Rogan–Gladen gives 0.50. The gap is not a bug, because $\widehat{Sp}$ came from only 114 failures. The delta-method formula of Section 6.2 applied to the printed numbers gives a standard error of about 0.05 and a 95% interval of roughly 0.41 to 0.60, which covers 0.55 (my calculation, not script output). The raw 0.70 is far outside it. More labelled failures would tighten the interval most, because the $Sp$ term dominates.
+- Position bias is large relative to signal. The first-shown answer wins 58% of the time, and the verdict changes with the order on 38% of pairs. Keeping only the pairs that survive the swap raises accuracy from 0.71 to 0.86, at the cost of declaring 38% of pairs ties. Report the share of ties alongside the win rate.
+- For one answer whose score distribution is fixed, the expected score is 3.43, while ten sampled scores range from 1 to 5. The population standard deviation of a sampled score is about 0.79, and the printed 1.25 is itself a noisy estimate from ten draws. G-Eval's weighting removes this component of variance, but not variance from changes in the probabilities themselves, which the simulation holds fixed.
+
+### Part 2: prediction-powered inference
+
+Run with `python code/day06_ppi.py` (needs numpy and scipy). The lenient judge of Part 1, with sensitivity 0.95 and specificity 0.60, scores 5,000 production answers, and humans label a random 200 of them. The script compares four estimators of the true pass rate over 2,000 simulated replications.
+
+```{.python}
+"""Day 6 drill (part 2): prediction-powered inference for a judged pass rate.
+
+You have N = 5,000 production answers scored by an LLM judge and a random
+n = 200 of them also labelled by humans. Three estimators of the true pass rate:
+  1. humans only     mean of the 200 human labels
+  2. judge only      mean of the 5,000 judge labels (cheap but biased)
+  3. PPI             judge mean on all N, plus the mean human-minus-judge
+                     "rectifier" on the n labelled items
+  4. PPI++           as PPI, but the judge term is scaled by a data-chosen
+                     lambda that minimises variance (lambda = 0 is humans only)
+Repeats the experiment 2,000 times and reports bias, interval width and
+coverage of nominal 95% intervals.
+Run with: python day06_ppi.py   (needs numpy and scipy)
+"""
+import numpy as np
+from scipy import stats
+
+rng = np.random.default_rng(44)
+N, n, reps, p_true = 5000, 200, 2000, 0.55
+tpr, tnr = 0.95, 0.60              # the same lenient judge as Part A
+z = stats.norm.ppf(0.975)
+
+def one_run():
+    y = (rng.uniform(size=N) < p_true).astype(float)                 # truth (humans)
+    f = np.where(y == 1, rng.uniform(size=N) < tpr,
+                 rng.uniform(size=N) > tnr).astype(float)             # judge
+    lab = rng.choice(N, n, replace=False)
+    yl, fl = y[lab], f[lab]
+    out = {}
+    # 1. humans only
+    m = yl.mean(); se = yl.std(ddof=1) / np.sqrt(n)
+    out["humans only"] = (m, se)
+    # 2. judge only (the 'naive' SE ignores the judge's bias)
+    m = f.mean(); se = f.std(ddof=1) / np.sqrt(N)
+    out["judge only"] = (m, se)
+    # 3. PPI: theta = mean_N(f) + mean_n(y - f)
+    rect = yl - fl
+    m = f.mean() + rect.mean()
+    se = np.sqrt(f.var(ddof=1) / N + rect.var(ddof=1) / n)
+    out["PPI"] = (m, se)
+    # 4. PPI++: theta = lam*mean_N(f) + mean_n(y - lam*f), lam chosen to cut variance
+    c = np.cov(yl, fl)[0, 1]
+    lam = c / ((1 + n / N) * fl.var(ddof=1))
+    lam = float(np.clip(lam, 0, 1))
+    rect2 = yl - lam * fl
+    m = lam * f.mean() + rect2.mean()
+    se = np.sqrt(lam**2 * f.var(ddof=1) / N + rect2.var(ddof=1) / n)
+    out["PPI++"] = (m, se)
+    return out, lam
+
+res = {k: [] for k in ["humans only", "judge only", "PPI", "PPI++"]}
+lams = []
+for _ in range(reps):
+    o, lam = one_run(); lams.append(lam)
+    for k, v in o.items():
+        res[k].append(v)
+
+print(f"True pass rate {p_true}; {N:,} judged answers, {n} human-labelled; {reps:,} replications")
+print(f"  {'estimator':12s} {'mean est.':>9s} {'bias':>7s} {'avg 95% CI width':>17s} {'coverage':>9s}")
+for k, v in res.items():
+    a = np.array(v); m, se = a[:, 0], a[:, 1]
+    cover = np.mean(np.abs(m - p_true) <= z * se)
+    print(f"  {k:12s} {m.mean():9.3f} {m.mean() - p_true:+7.3f} {np.mean(2 * z * se):17.3f} {cover:9.3f}")
+print(f"  average PPI++ lambda {np.mean(lams):.2f}")
+eff = (np.mean([s for _, s in res['humans only']]) / np.mean([s for _, s in res['PPI++']])) ** 2
+print(f"  PPI++ is worth about {eff:.2f}x the human labels (ratio of variances)")
+```
+
+Output:
+
+```{.text}
+True pass rate 0.55; 5,000 judged answers, 200 human-labelled; 2,000 replications
+  estimator    mean est.    bias  avg 95% CI width  coverage
+  humans only      0.549  -0.001             0.138     0.939
+  judge only       0.703  +0.153             0.025     0.000
+  PPI              0.548  -0.002             0.121     0.948
+  PPI++            0.549  -0.001             0.111     0.948
+  average PPI++ lambda 0.63
+  PPI++ is worth about 1.53x the human labels (ratio of variances)
+```
+
+What the output shows:
+
+- The judge-only estimate is precise and wrong. Its interval is by far the narrowest, at 0.025, and its coverage is 0.000, because the estimate is biased by +0.15. A standard error that counts only sampling noise says nothing about bias.
+- Debiasing restores coverage and still gains precision. PPI and PPI++ are unbiased and cover at 0.948, close to the nominal 0.95. The human-only interval covers at 0.939, slightly below nominal as Wald intervals tend to be at $n = 200$, but it is wider: 0.138 against 0.121 for PPI and 0.111 for PPI++, which is about 20% narrower.
+- $\lambda$ discounts a lenient judge. The average PPI++ weight is 0.63, which matches the formula: with $Se = 0.95$, $Sp = 0.60$ and a true pass rate of 0.55, $\lambda^* = \operatorname{Cov}(Y,f)/[(1 + n/N)\operatorname{Var}(f)] \approx 0.136/(1.04 \times 0.209) \approx 0.63$ (my calculation, not script output). Plain PPI's weight of 1 over-trusts this judge.
+- The variance ratio of 1.53 means that the 200 human labels plus the judge are worth about 306 human labels alone. From the same error rates, $\rho^2 \approx 0.36$, so the bound $1/(1-\rho^2)$ is about 1.56 (my calculation), and finite $N$ explains the shortfall. This judge, with accuracy about 0.79, is more accurate than the system it grades, whose pass rate is 0.55, so the cap of 2 from Dorner, Nastl and Hardt does not formally apply. The gain is below 2 anyway, because a lenient judge explains only about a third of the variance in the human label.
+
+## Exercises
+
+*Exercise 6.1.* Your judge reports a 70% pass rate in production. On a validation set it had sensitivity 0.95 and specificity 0.60. What is your best estimate of the true pass rate, and what assumption are you making?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Rogan–Gladen gives $(0.70 + 0.60 - 1)/(0.95 + 0.60 - 1) \approx 0.545$. It assumes the judge's sensitivity and specificity in production equal those in validation, which is plausible if only the pass rate changed and not if the type of input changed. I would report an interval that reflects the uncertainty in the error rates, and recheck on a fresh labelled production sample.
+:::
+
+*Exercise 6.2.* Explain G-Eval. Is it deterministic?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+G-Eval is an LLM judge that expands a criterion into explicit evaluation steps, asks the judge to fill in a score in a form-like prompt, and reports the expected score under the judge's probabilities over score tokens instead of the sampled token. It is not deterministic. The expectation removes the sampling variance of the score token, but the probabilities vary with API nondeterminism, regenerated steps, prompt changes and model updates. I would call it lower-variance and measure run-to-run variability directly.
+:::
+
+*Exercise 6.3.* Design a validation study for a judge that will grade 50,000 support conversations a week for whether they resolved the customer's issue.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Draw a stratified sample of about 400 recent conversations, oversampling likely failures. Two trained raters label each; compute their kappa and adjudicate disagreements into a gold label. Tune the judge prompt on one split. On the other, report sensitivity, specificity and kappa with intervals, against human–human agreement as the ceiling. In production, report the Rogan–Gladen-corrected or PPI rate, not the raw judge rate, label a fresh sample monthly, and re-validate whenever the judge model or prompt changes.
+:::
+
+*Exercise 6.4.* In a demonstration, an engineer loosens the judge's rubric and the correctness score rises from 66% to 84% with no change to the chatbot. What is your concern, and what would you have done?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The instrument changed, not the system. The change may be legitimate, since omissions belong under completeness. But without human labels there is no evidence that the new judge agrees better with experts, and it was chosen by looking at failures on the same 15 items used for reporting. I would label a separate calibration set, compare both judges' agreement with it, adopt the new rubric only if agreement improves, and re-score with a frozen judge. With 15 items, one item is almost 7 points, so I would also report an interval.
+:::
+
+*Exercise 6.5.* When would you use prediction-powered inference rather than the Rogan–Gladen correction?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+PPI, when I can draw human labels at random from the population the judge is scoring: it is unbiased whatever the judge's quality and works for continuous scores and other estimands. Rogan–Gladen, when the labelled sample comes from a different population and I am willing to assume the error rates transfer, such as a pre-launch validation set with a different pass rate from production. Both need intervals that reflect the size of the labelled sample.
+:::
+
+*Exercise 6.6.* You have 20,000 judge-scored answers and a budget for 300 human labels. How would you estimate the pass rate with PPI++, why not plain PPI, and what gain in precision would you expect if the judge's correlation with the human label is 0.6?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Draw the 300 at random, or with known probabilities and inverse-probability weights. The estimate is the human mean plus $\lambda$ times the judge's mean on all 20,000 minus its mean on the 300, with $\lambda$ the regression slope of the human label on the judge score, adjusted by $1 + n/N$. It is unbiased because the bracketed term has mean zero under random sampling. Plain PPI fixes $\lambda = 1$, which over-trusts a lenient or noisy judge and can be wider than humans alone. With $\rho = 0.6$ the variance falls by a factor of about 0.64, so the 300 labels behave like roughly 470. I would report a sandwich or bootstrap interval.
+:::
+
+*Exercise 6.7.* A vendor says its judge will let you replace 90% of the human labels in your evaluation of a new frontier model. How do you respond, and what would you propose instead?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+A tenfold effective-sample gain needs $\rho^2 \ge 0.9$. Dorner, Nastl and Hardt show that $1/(1-\rho^2)$ is a hard ceiling and that a binary judge no more accurate than the model it grades has $\rho^2 \le 1/2$, so at most twice the data. For a frontier model graded by a judge of similar strength I would expect less than 2, and I would estimate the correlation on a pilot. I would use the judge where it helps: PPI++ for averages, confidence-driven sampling for choosing items, Trust or Escalate for item-level decisions, and the alternative annotator test before replacing raters.
+:::
+
+*Exercise 6.8.* Your judge matches the majority of three human raters 75% of the time, while a held-out human matches the other raters' majority only 68% of the time. A colleague concludes that the judge is better than a human and proposes using it as the reward for fine-tuning. Respond.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Higher agreement can come from lower variance, not lower bias. Humans define the target, so their systematic error is zero by construction and their disagreement is mostly noise. A near-deterministic judge has little noise but can have a large systematic error, such as a preference for length. I would slice disagreements by length, position and model family, and test whether prompting a model to be longer raises its win rate. As a reward the stakes are higher, because the policy will be optimized against those errors (reward hacking, Day 5). If we go ahead: a KL penalty, monitoring with an instrument other than the training reward, and re-validation of the judge on the tuned model's outputs, which lie outside its validation distribution.
+:::
+
+## Further reading
+
+Of the papers in Sections 6.3 and 6.4, start with Angelopoulos, Duchi and Zrnic (2023), the default method, and Dorner, Nastl and Hardt (2025), the ceiling on what a judge can save. For the Remark in Section 6.5, Gneiting and Raftery (2007) is the standard reference on proper scoring rules ([free PDF](https://sites.stat.washington.edu/raftery/Research/PDF/Gneiting2007jasa.pdf)).
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: the proxy warning ([51:49](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3109s)).
+- [C5] CampusX (2026). *LLM Eval Methods: LLM-as-a-Judge, Reference-Based vs Reference-Free Evals.* YouTube. https://www.youtube.com/watch?v=uQFLY8rQVYA. Segments used: expert labels and MAE validation of the UPSC grader ([39:33](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2373s)–[47:00](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=2820s)).
+- [C15] CampusX (2026). *Mastering G-Eval: The Deterministic LLM-as-a-Judge Framework Explained.* YouTube. https://www.youtube.com/watch?v=nlyxlKD5cvU. Segments used: flaws of the naive judge ([17:38](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1058s)–[20:23](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1223s)); G-Eval method ([24:21](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=1461s)–[39:16](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2356s)); DeepEval implementation and live runs ([42:42](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=2562s)–[1:24:58](https://www.youtube.com/watch?v=nlyxlKD5cvU&t=5098s)).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: AlpacaFarm rater agreement ([36:13](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2173s)); leave-one-out agreement and the bias–variance account ([46:52](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2812s)–[47:56](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2876s)); judge monoculture ([1:15:07](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4507s)).
+
+### Papers and tools
+
+- Angelopoulos, A. N., Bates, S., Fannjiang, C., Jordan, M. I., & Zrnic, T. (2023). Prediction-powered inference. *Science*, 382(6671), 669–674. https://doi.org/10.1126/science.adi6000
+- Angelopoulos, A. N., Duchi, J. C., & Zrnic, T. (2023). PPI++: Efficient Prediction-Powered Inference. arXiv:2311.01453 (revised 2024; no peer-reviewed venue confirmed). https://arxiv.org/abs/2311.01453
+- Benjamini, Y., & Hochberg, Y. (1995). Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing. *Journal of the Royal Statistical Society: Series B*, 57(1), 289–300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+- Bland, J. M., & Altman, D. G. (1986). Statistical methods for assessing agreement between two methods of clinical measurement. *The Lancet*, 327(8476), 307–310. https://pubmed.ncbi.nlm.nih.gov/2868172/
+- Boyeau, P., Angelopoulos, A. N., Li, T., Yosef, N., Malik, J., & Jordan, M. I. (2025). AutoEval Done Right: Using Synthetic Data for Model Evaluation. In *Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)*, PMLR 267, pp. 5276–5290. https://proceedings.mlr.press/v267/boyeau25a.html (arXiv:2403.07008)
+- Brier, G. W. (1950). Verification of Forecasts Expressed in Terms of Probability. *Monthly Weather Review*, 78(1), 1–3. https://doi.org/10.1175/1520-0493(1950)078%3C0001:VOFEIT%3E2.0.CO%3B2
+- Calderon, N., Reichart, R., & Dror, R. (2025). The Alternative Annotator Test for LLM-as-a-Judge: How to Statistically Justify Replacing Human Annotators with LLMs. In *Proceedings of ACL 2025 (Long Papers)*. https://aclanthology.org/2025.acl-long.782/ (arXiv:2501.10970)
+- Cohen, J. (1960). A Coefficient of Agreement for Nominal Scales. *Educational and Psychological Measurement*, 20(1), 37–46. https://doi.org/10.1177/001316446002000104
+- DeepEval documentation, G-Eval metric. https://deepeval.com/docs/metrics-llm-evals
+- Dorner, F. E., Nastl, V. Y., & Hardt, M. (2025). Limits to scalable evaluation at the frontier: LLM as Judge won't beat twice the data. *International Conference on Learning Representations (ICLR 2025)*, oral. arXiv:2410.13341. https://arxiv.org/abs/2410.13341
+- Dubois, Y., Li, X., Taori, R., et al. (2023). AlpacaFarm: A Simulation Framework for Methods that Learn from Human Feedback. *Advances in Neural Information Processing Systems 36 (NeurIPS 2023)*. arXiv:2305.14387. https://arxiv.org/abs/2305.14387
+- Gligorić, K., Zrnic, T., Lee, C., Candès, E., & Jurafsky, D. (2025). Can Unconfident LLM Annotations Be Used for Confident Conclusions? In *Proceedings of NAACL 2025 (Long Papers)*, pp. 3514–3533. https://aclanthology.org/2025.naacl-long.179/ (arXiv:2408.15204)
+- Gneiting, T., & Raftery, A. E. (2007). Strictly Proper Scoring Rules, Prediction, and Estimation. *Journal of the American Statistical Association*, 102(477), 359–378. https://doi.org/10.1198/016214506000001437. Free copy: https://sites.stat.washington.edu/raftery/Research/PDF/Gneiting2007jasa.pdf
+- Horvitz, D. G., & Thompson, D. J. (1952). A Generalization of Sampling Without Replacement from a Finite Universe. *Journal of the American Statistical Association*, 47(260), 663–685. https://doi.org/10.1080/01621459.1952.10483446
+- Jung, J., Brahman, F., & Choi, Y. (2025). Trust or Escalate: LLM Judges with Provable Guarantees for Human Agreement. *International Conference on Learning Representations (ICLR 2025)*, oral. arXiv:2407.18370. https://arxiv.org/abs/2407.18370
+- Liu, Y., Iter, D., Xu, Y., et al. (2023). G-Eval: NLG Evaluation using GPT-4 with Better Human Alignment. In *Proceedings of EMNLP 2023*, pp. 2511–2522. https://aclanthology.org/2023.emnlp-main.153/
+- Rogan, W. J., & Gladen, B. (1978). Estimating Prevalence from the Results of a Screening Test. *American Journal of Epidemiology*, 107(1), 71–76. https://doi.org/10.1093/oxfordjournals.aje.a112510
+- Thakur, A. S., Choudhary, K., Ramayapally, V. S., Vaidyanathan, S., & Hupkes, D. (2025). Judging the Judges: Evaluating Alignment and Vulnerabilities in LLMs-as-Judges. In *Proceedings of the Fourth Workshop on Generation, Evaluation and Metrics (GEM² 2025)*, ACL, pp. 404–430. https://arxiv.org/abs/2406.12624

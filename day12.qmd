@@ -1,0 +1,265 @@
+---
+title: "Day 12 — Evaluating RAG II: the generator and factuality"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Evaluate the generator of a RAG system on its own and inside the pipeline, and turn claim-level factuality scores into a guarantee. **Sources.** [[C14]](https://www.youtube.com/watch?v=PATGn2XhmCY), [[S]](https://www.youtube.com/watch?v=8fNP4N46RRo), [[C12]](https://www.youtube.com/watch?v=4zn-gSckVTQ), [[S7]](https://www.youtube.com/watch?v=h-7S6HNq0Vg). **Prerequisites.** Day 5 (judge biases), Day 6 (validating judges), Day 11 (the retriever and its metrics).
+:::
+
+Day 11 ended with a retriever that fetches most of what a question needs. Today we evaluate what the system does with that context. The method is the one used for the retriever. We list the failure modes, define one metric for each, score the component with its inputs held fixed, and then connect it to the rest of the pipeline and see what changes.
+
+## 12.1 The generator and its failure modes
+
+The generator is one LLM call that maps a question and a context to an answer ([C14 2:57](https://www.youtube.com/watch?v=PATGn2XhmCY&t=177s)). In the course's question-answering bot it is a small, cheap model run at temperature 0. Its system prompt tells it to answer only from the supplied context, to add no outside knowledge, and to return a fixed fallback message when the context is insufficient ([C14 4:05](https://www.youtube.com/watch?v=PATGn2XhmCY&t=245s), [C14 4:40](https://www.youtube.com/watch?v=PATGn2XhmCY&t=280s)). Temperature 0 lowers the variance of the output. It does not guarantee identical outputs across calls.
+
+The course starts from failure modes, as it did for the retriever ([C14 7:34](https://www.youtube.com/watch?v=PATGn2XhmCY&t=454s)). The generator can fail in two ways.
+
+The first is an unfaithful answer. The generator reads the context but adds information of its own. In the course's example a user asks whether a program includes live classes. The context lists recorded lessons, assignments, projects and weekly doubt sessions. The bot answers that there are two live classes a week, which nothing in the context supports ([C14 8:45](https://www.youtube.com/watch?v=PATGn2XhmCY&t=525s)).
+
+The instructor connects this failure to the Air Canada chatbot case ([C14 9:53](https://www.youtube.com/watch?v=PATGn2XhmCY&t=593s)). In *Moffatt v. Air Canada* (2024 BCCRT 149), the airline's website chatbot told a bereaved customer that he could claim a bereavement fare retroactively. The airline's policy did not allow this, and the tribunal held the airline responsible for what its chatbot said. Public records do not describe the bot's architecture, so reading the case as a failure of a RAG generator is the instructor's interpretation.
+
+**Definition 12.1 (Faithfulness).** Faithfulness is the share of the claims in a generated answer that pass a check against the context the generator was given ([C14 10:28](https://www.youtube.com/watch?v=PATGn2XhmCY&t=628s)).
+
+The second failure is an irrelevant answer. The answer is faithful, even close to verbatim, but it does not address the question. Asked about live classes, the bot lists the assignments, projects and recorded lessons and never says whether there are live classes ([C14 11:36](https://www.youtube.com/watch?v=PATGn2XhmCY&t=696s)). The ideal answer is both faithful and relevant. It says that the material does not mention live classes and then says what the material does mention ([C14 13:17](https://www.youtube.com/watch?v=PATGn2XhmCY&t=797s)).
+
+**Definition 12.2 (Answer relevancy).** Answer relevancy is the share of the statements in a generated answer that help to answer the question ([C14 13:51](https://www.youtube.com/watch?v=PATGn2XhmCY&t=831s)).
+
+Faithful does not mean correct. If the retriever brings the wrong passage, a good generator answers faithfully from it and is wrong. Faithfulness promises only that the answer says nothing beyond the context ([C14 11:04](https://www.youtube.com/watch?v=PATGn2XhmCY&t=664s)). In the same way, relevant does not mean correct ([C14 32:09](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1929s)). Correctness needs a reference answer, and it belongs to the application level of the evaluation.
+
+> **In an interview.** "A RAG generator fails in two ways: it adds things the context does not say, or it stays inside the context but does not answer the question. I measure those with faithfulness and answer relevancy, and I keep correctness as a separate, reference-based check."
+
+## 12.2 Computing faithfulness and answer relevancy
+
+Both metrics are computed by a judge model that breaks text into small units and labels each one. The course describes faithfulness in four steps ([C14 19:06](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1146s)).
+
+1. The generator answers from the question and the context.
+2. A judge model splits the generated answer into atomic claims.
+3. The judge checks each claim against the context.
+4. The score is the number of claims that pass divided by the total number of claims, averaged over questions.
+
+What it means for a claim to pass differs across implementations, and the difference matters.
+
+**Definition 12.3 (Support-based faithfulness).** A claim passes only if it can be inferred from the context. This is the course's description and the approach in RAGAS (Es et al., 2024).
+
+**Definition 12.4 (Contradiction-based faithfulness).** The judge also extracts facts from the context, and a claim passes unless it contradicts them. This is DeepEval's documented default. A claim on which the context is silent is not penalized unless one switches on the option that penalizes ambiguous claims (DeepEval documentation).
+
+The second definition is more lenient. It is one reason faithfulness scores in DeepEval tend to be high. A reported faithfulness number should always say which definition produced it.
+
+Answer relevancy is computed in a similar way ([C14 24:47](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1487s)). The judge splits the generated answer into statements and labels each as helping to answer the question or not. The score is the number of relevant statements divided by the total. The metric is reference-free: the golden set supplies the questions from which answers are generated, but no reference answers ([C14 23:34](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1414s), [C14 25:56](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1556s)). In the course's example, an answer about benchmark saturation has three statements. Two are about saturation and one is about contamination, which is off-topic, so relevancy is 2/3 ([C14 26:31](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1591s)). RAGAS computes its version differently. It generates questions from the answer and measures their embedding similarity to the original question. Here too the implementation should be named.
+
+A student asks whether an answer that omits a key point scores lower on relevancy, and the instructor says that it does ([C14 27:37](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1657s)). Under the statement-ratio formula it does not. Only statements that are present get scored, so a terse answer with one relevant statement scores 1.0. Omissions are a problem of completeness, which the course itself assigns to the application level. Faithfulness and relevancy are both precision-type measures over what the answer says. Neither measures what the answer leaves out.
+
+*Remark.* Faithfulness and contextual recall (Day 11) are easy to confuse, since both use claims. Contextual recall checks the claims of the ideal answer against the retrieved context. It asks whether the retriever brought what was needed. Faithfulness checks the claims of the generated answer against the given context. It asks whether the generator stayed inside that context. The direction of comparison is reversed ([C14 23:01](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1381s)).
+
+**Definition 12.5 (Factuality by atomic facts).** Factuality applies the same decomposition with the world as the reference. The text is split into atomic facts, each fact is verified against a knowledge source, and the verdicts are aggregated, possibly with facts weighted by importance ([S 56:02](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3362s), [S 58:27](https://www.youtube.com/watch?v=8fNP4N46RRo&t=3507s)).
+
+Factuality differs from faithfulness only in the reference: a large external source instead of the supplied context. The approach in the Stanford lecture resembles FActScore (Min et al., 2023), which the lecture does not name.
+
+*Example (faithfulness from claims).* The question is "What is benchmark contamination, and how can you detect it?" The context given to the generator says four things. Contamination is when test items appear in a model's training data. It inflates scores. One way to detect it is to check whether a model can complete benchmark items verbatim. Canary strings can be embedded in benchmark files. The judge splits the generated answer into six claims.
+
+| # | Claim | Verdict, support-based | Verdict, contradiction-based |
+|---|---|---|---|
+| 1 | Contamination means test items are in the training data | supported | passes |
+| 2 | It inflates benchmark scores | supported | passes |
+| 3 | You can test whether the model completes items verbatim | supported | passes |
+| 4 | Canary strings can be placed in benchmark files | supported | passes |
+| 5 | Contamination affects over half of popular benchmarks | not in context | passes (silent) |
+| 6 | Contamination lowers measured scores | contradicts the context | fails |
+
+Support-based faithfulness is $4/6 = 0.67$. Contradiction-based faithfulness, at the default leniency, is $5/6 = 0.83$. Claim 5 is the dangerous one. It is a specific, plausible statistic that the context does not contain, and the lenient definition lets it through. If hallucinated specifics are the concern, use the support-based definition or turn on the penalty for ambiguous claims.
+
+*Example (aggregation).* Suppose the answer to a second question has 10 claims, of which 9 are supported. The course averages per-question scores: $(0.67 + 0.90)/2 = 0.78$. Pooling the claims instead gives $(4 + 9)/(6 + 10) = 13/16 = 0.81$. The per-question mean weights questions equally, and the pooled ratio gives more weight to long answers. Neither is wrong. The first asks how faithful a typical answer is, and the second asks what share of all statements is supported. Switching between them can create spurious movement in a dashboard. The difference is the familiar one between a mean of ratios and a ratio of means.
+
+> **In an interview.** "Faithfulness splits the answer into claims and checks each against the context. Answer relevancy checks each statement against the question. Both are precision-type measures: they punish what the answer adds, not what it omits, and faithfulness says nothing about correctness if the context itself is wrong."
+
+## 12.3 Isolating and tuning the generator
+
+**Definition 12.6 (Golden context).** Golden context is the set of chunks that a person has identified as discussing the topic of a question. At the component level the generator receives the golden context instead of the retriever's output ([C14 15:36](https://www.youtube.com/watch?v=PATGn2XhmCY&t=936s), [C14 17:56](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1076s)).
+
+In the course, an LLM was given all the exported chunks and proposed one pair of question and golden context at a time. The instructor reviewed each pair, which gave fifteen items ([C14 33:17](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1997s)). Feeding golden context removes retriever error from the generator's scores. The logic is the same as holding inputs fixed to estimate one stage of a production function.
+
+The baseline was run in DeepEval, with the golden context passed as `retrieval_context` and a small judge model ([C14 35:34](https://www.youtube.com/watch?v=PATGn2XhmCY&t=2134s)). Faithfulness was about 0.91 and answer relevancy about 0.73 ([C14 39:34](https://www.youtube.com/watch?v=PATGn2XhmCY&t=2374s)). Faithfulness comes almost for free, because modern models follow an instruction to answer only from the context well. Relevancy is the harder bar ([C14 40:43](https://www.youtube.com/watch?v=PATGn2XhmCY&t=2443s)).
+
+The generator has few levers: a stronger model or a better system prompt ([C14 41:51](https://www.youtube.com/watch?v=PATGn2XhmCY&t=2511s)). The retriever, by contrast, has chunking, the embedding model, the re-ranker and $k$. The instructor iterated on the prompt over three or four runs. Each time he collected the failed cases and the judge's reasons and asked an LLM to propose new rules ([C14 43:34](https://www.youtube.com/watch?v=PATGn2XhmCY&t=2614s)). Each rule that emerged targets a specific failure ([C14 44:39](https://www.youtube.com/watch?v=PATGn2XhmCY&t=2679s)).
+
+- Do not strengthen or overstate what the context says. This targets faithfulness.
+- The context is an informal lecture transcript, so synthesize and rephrase instead of quoting.
+- Do not require the exact wording of the question to appear in the context before answering. This rule targets false refusals of the form "I don't have enough information", which were pulling relevancy down.
+
+After these changes faithfulness was 0.96 and relevancy 0.92, with 14 of 15 cases passing ([C14 45:47](https://www.youtube.com/watch?v=PATGn2XhmCY&t=2747s)).
+
+Two cautions apply to this result. The first is overfitting the prompt. The instructor warns that tuning on fifteen items can overfit, and he proposes the pipeline evaluation as the out-of-sample check ([C14 46:53](https://www.youtube.com/watch?v=PATGn2XhmCY&t=2813s)). That evaluation reuses the same fifteen questions, and only the source of the context changes. It is a robustness check, not a hold-out. Prompt iteration driven by failures is a specification search, and the remedy is a held-out set of questions never seen during tuning.
+
+The second caution is that the judge is part of the measurement. The instructor compares a flawed judge to a bad cricket pitch: it affects both teams equally, so absolute scores may be off but comparisons hold ([C14 29:55](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1795s)). In the language of measurement error, this is true only if the judge's error is non-differential, meaning unrelated to the change being tested. Judges are known to favor longer, more confident or more fluent answers (Zheng et al., 2023; see judge biases, Day 5). A prompt change that makes answers longer or more assertive can move the judge's error along with the true quality. The difference in scores is then no longer the difference in quality. The check is to have people label a sample of cases from both arms. The instructor's other remedy is sound: use the strongest judge you can afford, since eval sets are small ([C14 30:29](https://www.youtube.com/watch?v=PATGn2XhmCY&t=1829s)).
+
+*Example.* The numbers here are illustrative, chosen to match the scale of the course's baseline. Before the prompt change, three of fifteen answers were refusals on questions that the golden context could answer. A refusal has one statement, which the judge marks irrelevant, so each refusal scores 0 on relevancy. If the other twelve averaged 0.91, the mean is $(12 \times 0.91 + 3 \times 0)/15 = 0.73$. Remove the false refusals, with those three answers now scoring 0.90 each, and the mean becomes $(12 \times 0.91 + 3 \times 0.90)/15 = 0.91$. A single type of failure can account for almost all of a large gap in relevancy. Reading the judge's reasons finds it faster than staring at the mean.
+
+> **In an interview.** "I evaluate the generator on golden context so retriever errors don't contaminate its scores, then iterate on the prompt from the judge's failure reasons. Because that is a specification search on a small set, I confirm on held-out questions and spot-check with human labels that the judge isn't just rewarding a change in style."
+
+## 12.4 The RAG triad at the pipeline level
+
+Connecting the parts gives the pipeline: retrieve with re-ranking, join the chunks into a context string, and generate ([C14 55:30](https://www.youtube.com/watch?v=PATGn2XhmCY&t=3330s)). The pipeline has three objects, the question, the context and the answer, and so three pairwise relations, each with a metric ([C12 16:40](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1000s), [C14 59:31](https://www.youtube.com/watch?v=PATGn2XhmCY&t=3571s)).
+
+**Definition 12.7 (RAG triad).** The RAG triad is the set of three reference-free metrics on the edges between question, retrieved context and answer: context relevance, groundedness or faithfulness, and answer relevance. The framing and the name are associated with TruLens, which calls the edge between answer and context *groundedness* (TruLens documentation).
+
+```{mermaid}
+flowchart LR
+  Q[Question] -- context relevance --> C[Retrieved context]
+  C -- groundedness / faithfulness --> A[Answer]
+  A -- answer relevance --> Q
+```
+
+| Edge | Metric | Question it asks | Needs a reference? |
+|---|---|---|---|
+| Question to context | Context relevance | Is what was retrieved about the question? | No |
+| Context to answer | Groundedness or faithfulness | Is the answer supported by what was retrieved? | No |
+| Answer to question | Answer relevance | Does the answer address the question? | No |
+
+All three metrics are reference-free, which is why the triad can be run on live traffic. That is also its limit. Nothing in the triad compares the answer with a known correct answer.
+
+Pipeline-level faithfulness and relevancy are computed exactly as at the component level. The context now comes from the retriever, so the scores differ ([C14 1:01:48](https://www.youtube.com/watch?v=PATGn2XhmCY&t=3708s)). The gap between the component and pipeline scores is informative. It measures the effect of moving from oracle inputs to real ones.
+
+**Definition 12.8 (Contextual relevancy).** The judge splits each retrieved chunk into statements and labels each statement as relevant to the question or not. Contextual relevancy is the number of relevant statements divided by the total number of statements across all retrieved chunks ([C14 1:03:27](https://www.youtube.com/watch?v=PATGn2XhmCY&t=3807s), [C14 1:04:34](https://www.youtube.com/watch?v=PATGn2XhmCY&t=3874s)).
+
+With 15 statements across five chunks, of which 10 are relevant, the score is 10/15. Like the other two metrics it is reference-free ([C14 1:05:43](https://www.youtube.com/watch?v=PATGn2XhmCY&t=3943s)). The triad results on the course's bot were as follows ([C14 1:09:49](https://www.youtube.com/watch?v=PATGn2XhmCY&t=4189s)).
+
+| Metric | Component level (golden context) | Pipeline level (retrieved context) |
+|---|---|---|
+| Faithfulness | 0.96 | about 0.92–0.93 |
+| Answer relevancy | 0.92 | about 0.86 |
+| Contextual relevancy | n/a | about 0.42–0.43 |
+
+Relevancy held up reasonably well on real context. The instructor reads this as a sign that the prompt was not badly overfit ([C14 1:10:58](https://www.youtube.com/watch?v=PATGn2XhmCY&t=4258s)).
+
+A contextual relevancy of 0.42 makes the retriever look bad. Yet re-running the retriever evaluation gives contextual recall of 0.99 and contextual precision of 0.89 ([C14 1:11:33](https://www.youtube.com/watch?v=PATGn2XhmCY&t=4293s)). A student suggested the resolution, which is granularity ([C14 1:15:38](https://www.youtube.com/watch?v=PATGn2XhmCY&t=4538s)). Contextual precision judges at the level of the chunk, and a chunk counts as relevant if it helps at all. Contextual relevancy judges at the level of the statement, inside chunks. Take a 1,000-character chunk of informal lecture transcript that contains one useful definition and four sentences of digression. It is relevant for precision and contributes 1/5 to contextual relevancy. Recall covers whether we got what was needed, precision covers how many chunks are noise, and only contextual relevancy covers how much noise sits inside each chunk ([C14 1:16:49](https://www.youtube.com/watch?v=PATGn2XhmCY&t=4609s)).
+
+Two refinements apply. First, the comparison is not like-for-like. Retriever recall and precision were measured on the retriever's golden set, and contextual relevancy on the generator's question set. The two sets of fifteen questions differ. Granularity remains the main explanation, but in an interview one should add that the check belongs on the same questions.
+
+Second, the fix pulls against the retriever results of Day 11. Smaller chunks raise contextual relevancy ([C14 1:17:54](https://www.youtube.com/watch?v=PATGn2XhmCY&t=4674s)), but the large recall gain on Day 11 came from larger chunks. Chunk size is a single knob with opposite effects on two metrics. That is a Pareto trade-off, not an optimization with one answer ([C14 1:19:06](https://www.youtube.com/watch?v=PATGn2XhmCY&t=4746s)).
+
+The instructor judges that low contextual relevancy is acceptable when faithfulness, answer relevancy, recall and precision are all good, because the final answers are good ([C14 1:18:29](https://www.youtube.com/watch?v=PATGn2XhmCY&t=4709s)). That is a reasonable product decision for this application. Noise within chunks still has costs. It adds tokens and latency to every query, and long, noisy contexts raise the risk that the generator latches onto a distractor. On long transcript chunks contextual relevancy is also mechanically low, so it is better compared across configurations than against an absolute bar.
+
+*Example.* Five chunks are retrieved, and the judge splits each into five statements. The numbers of relevant statements per chunk are 3, 1, 2, 0 and 1. For contextual precision a chunk is relevant if any of its statements is, so chunks 1, 2, 3 and 5 are relevant. At positions 1, 2, 3 and 5 they give $(1/1 + 2/2 + 3/3 + 4/5)/4 = 0.95$. Contextual relevancy is $(3+1+2+0+1)/25 = 7/25 = 0.28$.
+
+> **In an interview.** "The triad scores the three edges between question, context and answer, all without a reference. When contextual relevancy is low but chunk-level precision is high, the noise is inside the chunks. Smaller chunks help but can cost recall, so I set chunk size with both metrics in view."
+
+## 12.5 Long context: length and position
+
+A large context window does not make it wise to pass everything to the generator. Stanford's Lecture 7 argues against pasting all available material into the prompt even when it fits. Irrelevant material degrades the answer, and every token is billed ([S7 9:45](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=585s), [S7 14:03](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=843s)).
+
+**Definition 12.9 (Needle-in-a-haystack test).** One fact is planted at a chosen depth in a filler document of a chosen length, and the model is asked to retrieve it. The result is a grid of outcomes over length and depth (Kamradt's open-source test).
+
+The heat map shown in the lecture has retrieval failing beyond some length, at some depths more than others ([S7 11:35](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=695s), [S7 12:54](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=774s)). The lecture reads the map as showing failures concentrated in the first half of the document. That is one model on one synthetic test. The controlled study of Liu et al. (2024), on multi-document question answering, found a U shape instead. Accuracy was highest when the relevant passage sat at the start or the end of the context and lowest when it sat in the middle. RULER (Hsieh et al., 2024) goes beyond single-needle lookup and finds effective context lengths well short of the advertised ones. The exact pattern depends on the model and the task. What generalizes is that position and length both matter.
+
+For a RAG generator this suggests an experiment, not a rule. Hold the question and its golden chunk fixed. Add distractor chunks to vary the length of the context, and move the golden chunk across positions. That is a factorial experiment on the generator component, scored for correctness and faithfulness in each cell. It tells us how many chunks we can afford to pass and where the re-ranker's best chunk should go. It also links the two RAG days. Retrieval precision (Day 11) is an input to the generator's quality, not only a token cost.
+
+*Example.* An illustrative design uses three context lengths, of 3, 10 and 30 chunks, and three positions for the golden chunk, first, middle and last. That gives nine cells. With 60 questions per cell the experiment needs 540 generations, each scored by the faithfulness judge and checked against a reference answer. Because every question appears in every cell, the comparison between cells is paired, and the analysis can use question fixed effects.
+
+> **In an interview.** "Long context is not free. I would hold the question and the golden chunk fixed, vary the number of distractor chunks and the position of the golden one, and score each cell. That tells me how many chunks to pass and where the best one should sit."
+
+## 12.6 From measurement to guarantee: conformal factuality
+
+Faithfulness and factuality scores measure how much of an answer is supported. They guarantee nothing about the next answer. Mohri and Hashimoto (2024) show how to turn the same claim-level machinery into a guarantee, at a price. The videos do not cover this work.
+
+The idea rests on a trade-off. An answer that says less is more likely to be entirely correct. "She was born in the 1960s in the Midwest" is safer than "she was born on 3 May 1964 in Dayton". Conformal factuality makes the trade explicit in four steps.
+
+1. Split each output into sub-claims, as the faithfulness and factuality metrics already do, and give each sub-claim a score of how likely it is to be true. In the paper's main results the score is frequency: how often the claim appears when the model is sampled several more times on the same prompt.
+2. For a threshold $t$, keep only the sub-claims scoring at least $t$ and merge them back into an answer. A higher $t$ gives a shorter, safer answer.
+3. Calibrate. On $n$ calibration prompts whose claims a person has checked, record for each prompt the lowest threshold at which everything that survives is correct. Call it $r_i$. Set $\hat q$ to the $\lceil (n+1)(1-\alpha) \rceil$-th smallest of the $r_i$.
+4. At test time, filter every new answer at $\hat q$.
+
+**Proposition 12.1 (Conformal factuality guarantee).** If the calibration and test prompts are exchangeable, the filtered answer is entirely correct with probability at least $1 - \alpha$, for $\alpha \ge 1/(n+1)$ (Mohri and Hashimoto, 2024).
+
+The authors used 50 calibration examples per dataset with GPT-4. The share of fully correct outputs rose from about 30% to about 80% on FActScore biographies, from 78% to 93% on Natural Questions, and from 75% to 95% on MATH. Realized factuality tracked the target. The cost is content. At about the 80% level on biographies, roughly half the claims were dropped.
+
+*Remark (for economists).* Split conformal prediction is a distribution-free order-statistic quantile with a finite-sample $(n+1)$ correction, much like a nonparametric tolerance interval. Backing off claims is the same trade as widening a forecast interval: coverage is bought with informativeness. Four caveats follow from this reading. The guarantee is marginal. It holds on average over prompts drawn like the calibration set, not for each question, so hard question types can fail more often while easy ones make up the difference. Exchangeability is the identifying assumption. If production questions drift away from the calibration set, for example after a new product launch or with a new user group, the guarantee lapses, and one recalibrates on recent traffic just as one re-validates a judge. "Correct" means what the human checkers said, so labelling errors in the calibration set carry straight into the guarantee. Finally, it is a precision guarantee. As with FActScore and faithfulness, omissions are free, and a filtered answer that says almost nothing counts as correct. The share of claims retained, or a completeness metric, should be tracked alongside the guarantee, or the system will look safe by saying less.
+
+In a RAG system the same recipe could use the faithfulness judge's support verdict, or its confidence, as the claim score, with the retrieved context as the reference. That application is an extension made in these notes, not a result from the paper. The judge's own errors would then need validating, as in validating judges (Day 6). The calibration logic is close to that of Trust or Escalate (Jung, Brahman and Choi, 2025; Day 6): pick a threshold on a labelled calibration set so that a stated error rate holds with high probability.
+
+*Example.* The numbers are illustrative. We have $n = 50$ calibration answers and want $\alpha = 0.10$. The index is $\lceil 51 \times 0.9 \rceil = \lceil 45.9 \rceil = 46$, so $\hat q$ is the 46th smallest of the 50 per-answer thresholds $r_i$. Only four calibration answers needed a stricter cut-off than $\hat q$ to be fully correct. The smallest error rate we can target with 50 examples is $1/51 \approx 0.02$. With 19 examples it is $1/20 = 0.05$. Suppose the filtered answers on a test batch keep on average 55% of their claims. That figure belongs next to the 90% guarantee. It is the cost of the guarantee, and it tells the product team how much less the bot will say.
+
+> **In an interview.** "Conformal factuality calibrates how much of an answer to keep. I score each claim, check about 50 answers by hand, and set the threshold at a finite-sample quantile so that the remaining claims are all correct with probability $1 - \alpha$. The guarantee is marginal, it rests on calibration and production questions being exchangeable, and it is bought with dropped content, so I report the share of claims kept alongside it."
+
+## Exercises
+
+*Exercise 12.1.* Define faithfulness and answer relevancy, say how each is computed, and give an answer that scores high on one and low on the other.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+For faithfulness, a judge splits the answer into claims and checks each against the context. The score is the share of claims that pass. A claim passes if the context supports it, as in RAGAS, or if the context does not contradict it, as in DeepEval's default. For answer relevancy, the judge labels each statement as addressing the question or not and takes the relevant share, as in DeepEval. RAGAS instead compares questions generated from the answer with the original question.
+
+High faithfulness with low relevancy: asked whether a course has live classes, the bot lists what the context says, such as recorded lessons and assignments, without addressing live classes. High relevancy with low faithfulness: the bot says there are two live classes a week. That addresses the question directly, but it is invented.
+:::
+
+*Exercise 12.2.* An answer has 8 claims. The context supports 5, contradicts 1, and says nothing about 2. Compute faithfulness under both definitions and say which you would use for a medical-policy chatbot.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Support-based faithfulness is 5/8 = 0.625. Contradiction-based faithfulness, where silent claims pass, is 7/8 = 0.875. For a medical-policy chatbot I would use the support-based definition, or turn on the penalty for ambiguous claims. Unsupported specifics, such as a dosage or an eligibility rule, are exactly the hallucinations that cause harm, and the lenient definition lets them through. I would also report the share of contradicted claims separately, since a contradiction is worse than an unsupported claim.
+:::
+
+*Exercise 12.3.* Your retriever shows contextual recall of 0.99 and precision of 0.89, but pipeline contextual relevancy is 0.42. Explain, and say what you would do.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The metrics work at different granularity. Contextual precision labels whole chunks, and a chunk counts as relevant if any part of it helps. Contextual relevancy labels statements inside chunks. Large chunks of informal text contain one useful passage and much digression, so nearly every chunk is relevant while most statements are not.
+
+First I would confirm on the same question set, since the retriever and pipeline evaluations may use different golden sets. Then I would try smaller chunks, or a step after retrieval that compresses chunks to their relevant sentences, and watch recall, because smaller chunks can split passages that are needed. If faithfulness and answer relevancy are already good, I might accept the low score and focus on the token cost of noisy context. I would compare contextual relevancy across configurations, not against an absolute bar.
+:::
+
+*Exercise 12.4.* Why evaluate the generator on golden context, and why is the pipeline evaluation not a true out-of-sample check of prompt tuning?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Golden context holds the retriever's contribution fixed at perfect, so the generator's scores reflect only the generator. Without it, a retrieval miss shows up as a generator failure. The pipeline evaluation changes the source of the context but reuses the questions the prompt was tuned on. Prompt iteration from failure reasons is a search over specifications on those questions, so any overfitting to their content carries over. A real out-of-sample check needs questions never seen during tuning. The pipeline evaluation is better described as a robustness check to the change from oracle to real inputs.
+:::
+
+*Exercise 12.5.* A team switches its dashboard from the mean of per-question faithfulness to the share of all claims that are supported, and the number rises from 0.78 to 0.81 with no change to the system. Explain.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The two numbers answer different questions. The mean of per-question scores weights every question equally and asks how faithful a typical answer is. The pooled share weights each claim equally, so long answers count for more. If long answers are more faithful than short ones, the pooled share is higher. With one answer at 4 of 6 claims supported and another at 9 of 10, the mean of ratios is 0.78 and the ratio of the totals is 13/16 = 0.81. The rise is an artifact of the change in aggregation. The dashboard should state which aggregate it shows and should not switch between them without a note.
+:::
+
+*Exercise 12.6.* Your generator will receive between 3 and 30 retrieved chunks. Design an experiment to decide how many chunks to pass and where to place the best one.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Take a set of questions, each with a golden chunk. For each question, build contexts of several lengths by adding distractor chunks, and place the golden chunk at several positions, such as first, middle and last. Every question appears in every cell, so the design is a paired factorial. Score each generation for correctness against a reference answer and for faithfulness. Analyze with question fixed effects and report the effect of length and of position.
+
+I would not assume the pattern from a needle-in-a-haystack chart. The lecture's chart showed failures in the first half of one synthetic test, while Liu et al. (2024) found a U shape on multi-document question answering. The pattern depends on the model and the task, so it has to be measured on our own generator. The result also prices retrieval precision, since each extra distractor costs tokens and may cost accuracy.
+:::
+
+*Exercise 12.7.* Compliance asks for a guarantee that at least 90% of the bot's answers contain no false statement. How could conformal factuality deliver this, what does it cost, and what does the guarantee not cover?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Split each answer into claims and score each claim's reliability. The score could be how often the claim reappears when the model is resampled, or the support verdict of a validated judge. Have experts check the claims in about 50 to 100 answers drawn like production traffic. For each answer, find the lowest threshold at which everything kept is correct. Set the operating threshold at the $\lceil (n+1)(0.9) \rceil$-th smallest of these values. Filtering new answers at that threshold gives answers that are entirely correct with probability at least 0.9, under exchangeability.
+
+The cost is informativeness. The bot drops or generalizes claims, sometimes about half of them, so I would also report the share of claims retained and a completeness metric. The guarantee is marginal, not per question. It lapses if traffic drifts from the calibration set. It is only as good as the human checks. It says nothing about omissions or about safety failures other than false statements. I would recalibrate on a schedule and monitor realized factuality on a labelled sample.
+:::
+
+## Further reading
+
+Mohri and Hashimoto (2024), "Language Models with Conformal Factuality Guarantees", asks whether a language model's answer can be guaranteed correct with a chosen probability by making it less specific when necessary. Each output is split into sub-claims scored by how often they recur in resampled outputs. Claims below a threshold are dropped, and split conformal prediction sets the threshold on a small human-checked calibration set. Under exchangeability the filtered output is entirely correct with probability at least $1-\alpha$. With 50 calibration examples per dataset, the share of fully correct outputs rose from about 30% to 80% on biographies and from 75% to 95% on MATH, at the cost of dropping many claims.
+
+Jung, Brahman and Choi (2025), "Trust or Escalate: LLM Judges with Provable Guarantees for Human Agreement", asks whether an LLM judge can guarantee a minimum rate of agreement with people by abstaining when unsure. The judge decides only above a confidence threshold. The threshold is chosen on a few hundred human-labelled items with an exact binomial bound and a fixed testing order, and the remaining items go to stronger judges or to people. On Chatbot Arena data, a cascade guaranteed more than 80% agreement while deciding 79.1% of items, mostly with cheaper models. Faithfulness and relevancy are judge verdicts, so the same calibration gives a guaranteed accuracy for the verdicts a judge does issue. For an economist, it is a screening threshold set to guarantee a positive predictive value.
+
+Boyeau, Angelopoulos, Li, Yosef, Malik and Jordan (2025), "AutoEval Done Right: Using Synthetic Data for Model Evaluation", asks how to use cheap AI labels to evaluate models without inheriting the labeller's bias. The method builds on prediction-powered inference (Day 6). It scores every item with the AI labeller and corrects the average with a small random sample labelled by people, using a weight that controls how much the AI labels are trusted. Effective sample size rose by about 50% in two scientific applications and by about 20–25% for Chatbot Arena scores with GPT-4 as annotator. Here it gives a way to report an unbiased faithfulness rate from a judge plus a modest human sample. For an economist, it is the regression estimator of two-phase sampling.
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: 56:02–58:27 (factuality by atomic facts).
+- [S7] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 7: Agentic LLMs.* Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segments used: why not paste everything into the context, needle-in-a-haystack and cost ([9:45](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=585s)–[14:03](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=843s)).
+- [C12] CampusX (2026). *How to Answer "How Do You Evaluate Your RAG App?" in GenAI Interviews.* YouTube. https://www.youtube.com/watch?v=4zn-gSckVTQ. Segment used: 16:40 (the RAG triad).
+- [C14] CampusX (2026). *Evaluating RAG: Testing the Generator & Full Pipeline with the RAG Triad.* YouTube. https://www.youtube.com/watch?v=PATGn2XhmCY. Segments used: 2:57–1:19:06 (generator failure modes, faithfulness and relevancy, prompt tuning, triad, the contextual relevancy puzzle).
+
+### Papers and tools
+
+- Boyeau, P., Angelopoulos, A. N., Li, T., Yosef, N., Malik, J., & Jordan, M. I. (2025). AutoEval Done Right: Using Synthetic Data for Model Evaluation. In *Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)*, PMLR 267, pp. 5276–5290. https://proceedings.mlr.press/v267/boyeau25a.html (arXiv:2403.07008)
+- Es, S., James, J., Espinosa Anke, L., & Schockaert, S. (2024). RAGAs: Automated Evaluation of Retrieval Augmented Generation. In *Proceedings of the 18th Conference of the European Chapter of the ACL: System Demonstrations (EACL 2024)*, pp. 150–158. https://aclanthology.org/2024.eacl-demo.16/
+- Hsieh, C.-P., Sun, S., Kriman, S., et al. (2024). RULER: What's the Real Context Size of Your Long-Context Language Models? *Conference on Language Modeling (COLM 2024)*. arXiv:2404.06654. https://arxiv.org/abs/2404.06654
+- Jung, J., Brahman, F., & Choi, Y. (2025). Trust or Escalate: LLM Judges with Provable Guarantees for Human Agreement. *International Conference on Learning Representations (ICLR 2025)*, oral. arXiv:2407.18370. https://arxiv.org/abs/2407.18370
+- Kamradt, G. Needle In A Haystack: Pressure Testing LLMs (GitHub repository). https://github.com/gkamradt/LLMTest_NeedleInAHaystack
+- Liu, N. F., Lin, K., Hewitt, J., Paranjape, A., Bevilacqua, M., Petroni, F., & Liang, P. (2024). Lost in the Middle: How Language Models Use Long Contexts. *Transactions of the ACL*, 12, 157–173. https://doi.org/10.1162/tacl_a_00638
+- Min, S., Krishna, K., Lyu, X., et al. (2023). FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation. In *Proceedings of EMNLP 2023*, pp. 12076–12100. https://aclanthology.org/2023.emnlp-main.741/
+- *Moffatt v. Air Canada*, 2024 BCCRT 149 (British Columbia Civil Resolution Tribunal, 14 February 2024). https://decisions.civilresolutionbc.ca/crt/crtd/en/525448/1/document.do
+- Mohri, C., & Hashimoto, T. (2024). Language Models with Conformal Factuality Guarantees. In *Proceedings of the 41st International Conference on Machine Learning (ICML 2024)*, PMLR 235, pp. 36029–36047. https://proceedings.mlr.press/v235/mohri24a.html (arXiv:2402.10978)
+- Zheng, L., Chiang, W.-L., Sheng, Y., et al. (2023). Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena. *Advances in Neural Information Processing Systems 36 (NeurIPS 2023), Datasets and Benchmarks Track*. https://arxiv.org/abs/2306.05685
+- DeepEval documentation (Confident AI). https://deepeval.com/docs. Faithfulness: https://deepeval.com/docs/metrics-faithfulness.
+- TruLens documentation, the RAG triad. https://www.trulens.org/

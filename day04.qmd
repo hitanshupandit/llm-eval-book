@@ -1,0 +1,382 @@
+---
+title: "Day 4 — Human raters and agreement"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Learn how to design human rating, how to measure agreement between raters with chance-corrected statistics, and how to treat human labels as measurements with error. **Sources.** [S](https://www.youtube.com/watch?v=8fNP4N46RRo) (the human-evaluation segment, 7:17 to 17:54), [C5](https://www.youtube.com/watch?v=uQFLY8rQVYA), and parts of [CS224N](https://www.youtube.com/watch?v=TO0CqzqiArM), [S5](https://www.youtube.com/watch?v=PmW_TMQ3l0I) and [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM). **Prerequisites.** Day 3 (the three families of eval methods and the reference-based metrics).
+:::
+
+Day 3 placed human raters among the three families of eval methods. They are the most valid option for open-ended quality, but they are noisy and expensive, and they do not agree with each other as often as one might hope. This day is about measuring that disagreement and designing around it. Much of the statistics of LLM evaluation is the statistics of measurement error, which an economist already knows. The human labels collected here are also the yardstick against which the LLM judge of Days 5 and 6 is validated.
+
+## 4.1 Rubrics and graders
+
+Humans need a scoring standard as much as an LLM judge does. In C5 the helpfulness rubric runs from 1 to 5. A 5 is accurate, complete and in the right tone, a 3 is partially helpful, and a 1 is unhelpful or off-topic ([C5 18:23](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1103s)). Two or more graders score each reply, and the scores are averaged ([C5 24:11](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1451s)). Frequent disagreement, say a 2 against a 4, is read as a sign that the rubric is ambiguous, not that one grader is careless ([C5 23:03](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1383s)). That is the right instinct. But C5 never quantifies agreement, and the Stanford lecture does.
+
+**Definition 4.1 (Rubric).** A rubric is a scoring standard that applies to every item. A good rubric has four parts:
+
+1. a definition of each criterion;
+2. anchored levels, with a short description and an example output for each level;
+3. explicit rules for common edge cases, such as a correct answer with a wrong tone, a refusal, or a partly correct list;
+4. one criterion per score, so that a single number does not mix tone with correctness.
+
+The lecture on tuning makes the same demand of rating guidelines in general. Preferences are sensitive to the guidelines raters receive, and these should be as clear and objective as possible, because noisy preferences are a known problem ([S5 42:40](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2560s)). Liang is blunter. Raters asked to judge without a rubric produce nonsense ([CS336 44:13](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2653s)).
+
+*Example.* For the airline support bot of Day 3, an empathy criterion might be anchored as follows. A 5 acknowledges the customer's situation in one sentence and moves to the next step. A 3 is polite but generic. A 1 ignores the situation or blames the customer. An edge-case rule might say that a reply which promises a refund outside policy scores at most 2 on empathy, because over-promising is not kindness. These anchors are illustrative.
+
+> **In an interview.** "Before I collect any human labels, I write a rubric with one criterion per score, anchored levels with examples, and rules for the edge cases I expect. Disagreement among raters is first evidence about the rubric, not about the raters."
+
+## 4.2 Chance-corrected agreement
+
+The Stanford lecture's example is a reply recommending a teddy bear as a birthday gift. One rater finds it useful because it is concrete. Another finds it useless because it does not say which bear ([S 7:17](https://www.youtube.com/watch?v=8fNP4N46RRo&t=437s)).
+
+**Definition 4.2 (Raw agreement).** The raw agreement rate $p_o$ is the share of items on which two raters give identical labels ([S 9:12](https://www.youtube.com/watch?v=8fNP4N46RRo&t=552s)).
+
+Whether $p_o = 0.85$ is good depends on how often two raters would agree by luck. Take binary labels. Suppose rater A says pass with probability $p_A$ and rater B with probability $p_B$, and they label independently of each other and of the item ([S 10:30](https://www.youtube.com/watch?v=8fNP4N46RRo&t=630s)). They agree if both say pass or both say fail ([S 11:50](https://www.youtube.com/watch?v=8fNP4N46RRo&t=710s)):
+
+$$
+p_e = p_A p_B + (1-p_A)(1-p_B).
+$$
+
+With $p_A = p_B = 0.5$, $p_e = 0.5$, so two coin-flipping raters already agree half the time ([S 13:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=791s)). With $K$ categories and marginal shares $p_{A,k}$ and $p_{B,k}$, chance agreement is $p_e = \sum_k p_{A,k}\,p_{B,k}$, estimated from the observed marginals.
+
+**Definition 4.3 (Cohen's kappa).** Cohen's kappa (Cohen 1960) rescales observed agreement so that chance is 0 and perfect agreement is 1 ([S 14:56](https://www.youtube.com/watch?v=8fNP4N46RRo&t=896s), [S 15:27](https://www.youtube.com/watch?v=8fNP4N46RRo&t=927s)):
+
+$$
+\kappa = \frac{p_o - p_e}{1 - p_e}.
+$$
+
+We read kappa as the share of the achievable above-chance agreement that the raters achieved. $\kappa = 1$ means perfect agreement, $\kappa = 0$ means agreement at the chance level, and $\kappa < 0$ means systematic disagreement.
+
+The lecture says that when the raters' probabilities are higher, chance agreement is higher too ([S 13:48](https://www.youtube.com/watch?v=8fNP4N46RRo&t=828s)). This holds only when both raters lean the same way. With $p_A = p_B = p$, $p_e = p^2 + (1-p)^2$. This is smallest at $p = 0.5$ and rises as $p$ moves towards 0 or 1. If one rater leans pass and the other leans fail, chance agreement falls.
+
+Because $p_e$ rises with skewed marginals, kappa can be low even when raw agreement is high. This is the *prevalence problem*. When 90% of answers are fine, two raters who agree on 84% of items may have a kappa under 0.4, and the coding drill below shows exactly this. The low kappa is not a flaw in the statistic. It says that most of the 84% would have happened anyway, and that the raters agree poorly on the rare failures, which are the cases we care about. We should report $p_o$, $p_e$ and $\kappa$ together, plus agreement on the minority class.
+
+*Example.* Two raters label 100 chatbot replies pass or fail. The numbers are illustrative.
+
+| | B pass | B fail | Total |
+|---|---|---|---|
+| A pass | 70 | 10 | 80 |
+| A fail | 5 | 15 | 20 |
+| Total | 75 | 25 | 100 |
+
+Observed agreement is $p_o = (70 + 15)/100 = 0.85$. The marginals are $p_A = 0.80$ and $p_B = 0.75$, so $p_e = 0.80 \times 0.75 + 0.20 \times 0.25 = 0.65$. Then $\kappa = (0.85 - 0.65)/(1 - 0.65) = 0.57$. So 85% raw agreement is only about 57% of the way from chance to perfect. Now look at failures only. A flags 20 replies, B flags 25, and they share 15. On the class that matters, the raters agree much less than the 85% headline suggests.
+
+> **In an interview.** "Raw agreement is uninterpretable without a chance baseline, because two raters who both say 'pass' 90% of the time agree 82% of the time by luck. Kappa is observed minus chance agreement over its maximum. I would report it per criterion, use weighted kappa or Krippendorff's alpha for ordinal scales and several raters, and use low agreement as a signal to fix the rubric."
+
+## 4.3 More raters, ordinal scales, and agreement over time
+
+Cohen's kappa covers two raters and nominal labels. The lecture points to three extensions ([S 16:01](https://www.youtube.com/watch?v=8fNP4N46RRo&t=961s)).
+
+**Definition 4.4 (Weighted kappa).** For ordinal scales such as a 1–5 rubric, weighted kappa (Cohen 1968) is
+
+$$
+\kappa_w = 1 - \frac{\sum_{jk} w_{jk} o_{jk}}{\sum_{jk} w_{jk} e_{jk}},
+$$
+
+where $o_{jk}$ and $e_{jk}$ are the observed and chance shares of cell $(j,k)$ and $w_{jk}$ is a disagreement weight. A common choice is quadratic, $w_{jk} = (j-k)^2$. A split of 4 against 5 then costs far less than a split of 1 against 5.
+
+**Definition 4.5 (Fleiss' kappa).** Fleiss' kappa (Fleiss 1971) applies to a fixed number $m > 2$ of raters per item and nominal labels. For item $i$ with $n_{ij}$ raters choosing category $j$, per-item agreement is the share of rater pairs that agree,
+
+$$
+P_i = \frac{1}{m(m-1)}\sum_j n_{ij}(n_{ij}-1).
+$$
+
+Let $\bar P$ be the mean of the $P_i$, let $\bar p_j$ be the overall share of category $j$, and let $\bar P_e = \sum_j \bar p_j^2$. Then $\kappa_F = (\bar P - \bar P_e)/(1 - \bar P_e)$.
+
+The raters need not be the same people across items.
+
+**Definition 4.6 (Krippendorff's alpha).** Krippendorff's alpha (Krippendorff 2019) is $\alpha = 1 - D_o/D_e$, one minus the ratio of observed to expected disagreement. It allows any number of raters and missing ratings, and it handles nominal, ordinal, interval or ratio data through the choice of a distance function.
+
+Alpha is the most general of the three and a safe default for messy annotation projects. All three keep the logic of Cohen's kappa. They compare actual agreement with what random raters with the same marginals would produce.
+
+In practice, teams track agreement over time as a health metric. When it drops, raters meet for agreement sessions. They discuss the items they split on and update the guidelines ([S 17:15](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1035s)). A workable protocol has four steps.
+
+1. Pilot. Two or three raters score the same 30–50 items independently.
+2. Compute kappa or alpha for each criterion, and read every disagreement.
+3. Fix the rubric where disagreements cluster, for example at an undefined edge case or two levels that overlap.
+4. Repeat on fresh items until agreement is acceptable. Then split the work, and keep 10–20% of items double-rated to monitor drift.
+
+Even with good agreement, human rating stays slow and expensive at the scale of thousands of outputs ([S 17:54](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1074s)). That is the case for the LLM judge. The human labels we do collect remain the yardstick for that judge.
+
+> **In an interview.** "For a 1–5 rubric with three raters and some missing ratings I would use Krippendorff's alpha with an ordinal distance. I pilot on 30 to 50 items, fix the rubric where raters split, and keep 10 to 20 percent double-rated afterwards to watch for drift."
+
+## 4.4 Why human evaluation is hard to do well
+
+Dubois, who ran large annotation projects for instruction-following models, lists the problems that remain after a rubric exists ([CS224N 33:47](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2027s) to [CS224N 42:21](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2541s)).
+
+*Scores are not portable.* A 4 out of 5 from one team's raters and instructions is not a 4 from another's. Human-evaluation scores should never be compared across papers ([CS224N 34:22](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2062s)).
+
+*Even experts disagree.* In his group's AlpacaFarm project, five researchers spent two to three hours writing detailed rubrics for pairwise preferences and then labelled independently. They agreed only about 67% of the time, where chance is 50% ([CS224N 36:13](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2173s)) (Dubois et al. 2023). With balanced marginals $p_e = 0.5$, so $\kappa = (0.67 - 0.5)/(1 - 0.5) \approx 0.34$. Careful experts got about a third of the way from chance to perfect agreement.
+
+*Raters disagree with themselves.* The same person rates differently at different times, before or after dinner, for example ([CS224N 37:22](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2242s)). The lecture says "inter-annotator" at this point, but the example is of intra-rater inconsistency.
+
+*Results rarely reproduce.* A coordinated reproduction effort kept 116 of 177 ACL and TACL papers with human evaluations after filtering. It judged that under 5% of those could be repeated from publicly available information alone, and only 13% of papers were even suitable for a reproduction attempt (Belz et al. 2023). The lecture states this more loosely, as about 5% of human evaluations being reproducible ([CS224N 38:30](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2310s)). The finding concerns whether a study can be repeated from published information, not whether its results replicate.
+
+*Raters judge precision, not recall.* A rater sees one sampled output, not the distribution of outputs the model could produce for that prompt ([CS224N 39:03](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2343s)). One good sample says little about the bad one the next user may get.
+
+*Incentives are misaligned.* Crowdworkers maximize pay per hour, not label quality ([CS224N 39:38](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2378s)). In AlpacaFarm, piece rates were set to pay 1.5 times the California minimum wage at the researchers' own careful pace. Workers earned about 2 to 2.5 times the minimum by working 2 to 3 times faster ([CS224N 40:11](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2411s)). One shortcut is to prefer the longer answer on the assumption that it has more detail, a bias that shows up in many papers ([CS224N 40:43](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2443s)).
+
+The last point is a principal–agent problem with a clear prediction. When effort is unobserved and pay is per item, raters substitute cheap signals such as length, formatting or position on the screen for reading. The remedies are monitoring and screening. Randomize the order of items and the left or right position of responses ([CS224N 41:15](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2475s)). Admit workers only after checking them against gold-labelled items ([CS224N 41:49](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2509s)). Seed every batch with known-answer items and track the time spent on each annotation ([CS224N 42:21](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2541s)).
+
+*Remark (for economists).* Kerr (1975) is a short management classic on this pattern. Using examples from politics, medicine and firms, he shows organizations that say they want one behavior, pay for another, and are then surprised to get what they paid for. A piece rate on labels rewards speed while hoping for careful reading, and the AlpacaFarm workers responded as the paper would predict. The same logic applies one level up. Whatever a reward model or leaderboard scores is what a model developer will deliver, whatever the team hoped for. Kerr's paper argues from cases rather than from a model, so it is a source of examples, not of results.
+
+*Remark (for economists).* Gold items let us monitor raters only on items whose answer we already know. Most items in a preference study have no gold label. This is a problem of mechanism design, the field recognized by the 2007 prize to Hurwicz, Maskin and Myerson (Royal Swedish Academy of Sciences 2007). Mechanism design works backwards. It starts from the outcome we want and designs the rules of the game, including what participants report and how they are paid, so that self-interested players produce that outcome. By the revelation principle we can restrict attention to rules under which telling the truth is optimal. Two such rules pay raters for honesty without an answer key. In peer prediction (Miller, Resnick and Zeckhauser 2005), each rater's report is used to predict another rater's report, and the rater is paid with a proper scoring rule applied to that prediction. Truthful reporting is then an equilibrium. The Bayesian truth serum (Prelec 2004) asks each respondent for an answer and for a prediction of how others will answer. Answers that turn out more common than the group predicted score higher, and this makes truth-telling optimal even when no one can check the facts. It also gives a reason to doubt plain majority voting among raters or among several LLM judges. None of the lectures for this day uses these schemes, and the application to LLM rating is our suggestion. The formal results hold under the papers' assumptions about how raters' beliefs are formed, which a real labelling vendor may not meet.
+
+> **In an interview.** "Human labels are not free of bias just because they are human. Raters paid per item take shortcuts like preferring the longer answer, so I randomize positions, screen workers on gold items, seed batches with known answers and track time per item."
+
+## 4.5 Preference labels
+
+Much human rating of LLM output compares rather than scores, because preference pairs are the raw material for preference tuning. The Stanford lecture on tuning sets out the design choices ([S5 11:32](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=692s) to [S5 16:57](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=1017s)).
+
+| Choice | Options | Usual practice and why |
+|---|---|---|
+| Elicitation | Pointwise (an absolute score per response), pairwise (which of two is better), listwise (rank $n$ responses) | Pairwise: comparing is easier than scoring because no scale has to be shared ([S5 12:53](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=773s), [S5 13:27](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=807s)) |
+| Scale | Binary, or graded (much better, better, slightly better, and so on) | Often binary, because graded scales are hard to use consistently on subjective tasks ([S5 15:46](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=946s), [S5 16:24](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=984s)) |
+| Prompts | Sampled from logs, or a chosen prompt set | Should follow the distribution of real queries ([S5 14:37](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=877s)) |
+| Who compares | Humans, an LLM judge, or rule-based metrics | Rule-based metrics are now rarely used for this ([S5 15:10](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=910s)) |
+
+The underlying argument is that judging is easier than producing ([S5 7:21](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=441s)). Liang makes the matching point about information. Pairwise judgments carry more signal than absolute scores such as 7 against 8 out of 10 ([CS336 43:37](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2617s)). The tuning lecture also asks that each preference target one dimension, such as usefulness or safety, rather than overall quality ([S5 41:27](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2487s)).
+
+Two consequences matter for evaluation. First, the prompt sample is a sampling frame. The preferences, and any reward model trained on them, describe only the population of prompts they came from. Second, the labels do not stop at measurement. They train a reward model, a learned evaluator that then steers the model (Day 5). Rater noise and the length shortcut therefore flow into the model's behavior, not only into an error bar.
+
+*Example.* Suppose the airline team collects 5,000 pairwise preferences on prompts written by its own staff, and most staff prompts are about baggage. A reward model trained on these labels says little about refund disputes, which make up a large share of real traffic. If the raters also preferred the longer reply, the tuned model will learn to write longer replies. The numbers are illustrative.
+
+> **In an interview.** "I collect pairwise, single-dimension preferences on prompts sampled from real traffic, because comparing is easier than scoring and the labels only describe the prompts they came from. Since the labels will train a reward model, any rater bias becomes model behavior."
+
+## 4.6 Labels as measurements with error
+
+Kappa is a chance-corrected statistic, much like an $R^2$ against a null model. It nets out the agreement implied by the two marginal distributions alone. Like $R^2$, it depends on the population. The same raters get a lower kappa on a sample where failures are rarer. Kappa values are therefore not portable across datasets with different base rates, in the same way that $R^2$ is not portable across samples with different variance in $X$.
+
+Write rater $j$'s score of item $i$ as $h_{ij} = T_i + u_{ij}$, where $T_i$ is the latent quality the rubric is trying to capture and $u_{ij}$ is rater noise.
+
+**Definition 4.7 (Reliability).** The reliability of a single rating is $\rho = \operatorname{Var}(T)/\operatorname{Var}(h)$. Inter-rater agreement estimates it.
+
+Three consequences follow, all familiar from errors-in-variables.
+
+The first is a ceiling on agreement between a judge and a human. Suppose a judge's score $J_i$ is correlated with $T_i$, and the rater's noise is independent of the judge. Then the judge's correlation with a single human's score is $\operatorname{corr}(J, h) = \operatorname{corr}(J, T)\sqrt{\rho}$. With inter-human reliability $\rho = 0.6$, even a perfect judge would correlate only $\sqrt{0.6} \approx 0.77$ with one rater. The right benchmark is that the judge agrees with humans about as well as humans agree with each other, not agreement of 1. This is Spearman's correction for attenuation (Spearman 1904).
+
+The second is attenuation in regressions on labels. Suppose we regress a downstream outcome, such as retention or ticket reopening, on a noisy human quality score. The coefficient is biased towards zero by the reliability ratio, as with classical measurement error in a regressor. Averaging $k$ raters raises reliability to $k\rho/(1 + (k-1)\rho)$, the Spearman–Brown formula (Spearman 1910; Brown 1910). With $\rho = 0.6$ and three raters it reaches 0.82.
+
+The third is that misclassification is not classical error. With binary labels the error cannot be mean-zero for every true value. A true pass can only be misread as a fail, and the reverse. If labels have sensitivity $Se$ and specificity $Sp$, the observed pass rate is $Se\,\pi + (1-Sp)(1-\pi)$, which is biased for the true rate $\pi$. A difference in pass rates between two systems is shrunk by the factor $Se + Sp - 1$. Noisy labels therefore cost power. The sample needed to detect the same true difference scales roughly with $1/(Se+Sp-1)^2$. Day 6 shows how to correct for this when the labeller is an LLM judge.
+
+High agreement does not prove that we measure the right thing. Two raters can agree perfectly that long answers are helpful. Agreement is reliability. Whether the rubric tracks what users value is validity, and that needs an outside criterion such as user outcomes or an expert audit.
+
+*Example.* We want to know whether a new prompt raises helpfulness. A single rater with reliability 0.6 scores 200 replies from each version. The true effect is 0.3 standard deviations of latent quality $T$. In units of the observed score, the effect shrinks to $0.3\sqrt{0.6} \approx 0.23$ SD, because noise inflates the denominator. The required sample for a given power scales with the inverse square of the standardized effect, so it rises by a factor of about $1/0.6 \approx 1.7$. Three raters per reply, with reliability 0.82, recover most of the loss. Whether the extra rating cost is cheaper than 70% more replies is a budget question. All numbers here are illustrative.
+
+Two recent papers take up the questions that follow once an LLM enters the picture. Where should scarce human ratings go, and what evidence would justify letting an LLM stand in for a human rater? Neither is covered in the videos. Day 6 treats prediction-powered inference and the research on LLM judges in full.
+
+The first paper spends human ratings where the LLM is unsure. Gligorić, Zrnic, Lee, Candès and Jurafsky (2025) let an LLM annotate every item and report its confidence. They then send each item to a human with a known probability $\pi_i$ that is higher where the LLM's predicted error is larger. The estimate is the LLM's labels plus an inverse-probability-weighted correction from the human-labelled items, so it is unbiased however poor the LLM is. The optimal $\pi_i$ is proportional to the square root of the expected squared LLM error on the item. An economist will recognize this as Neyman allocation, and the weighting as Horvitz–Thompson (Horvitz and Thompson 1952). The lesson for rating design is that oversampling hard or uncertain items, as the pilot protocol above already does, is efficient only if we keep the sampling probabilities and weight by them when we report a rate. With GPT-4o and 500 human labels, the authors report gains in effective sample size of about 30% to 319% across text-annotation tasks, and at least 25% fewer human labels needed overall, with valid coverage. LLM-only estimates were sometimes badly wrong.
+
+The second paper tests whether an LLM can replace a rater.
+
+**Definition 4.8 (Alternative annotator test).** Calderon, Reichart and Dror (2025) start from roughly 50–100 items, each labelled by at least three humans. Hold out one annotator $j$. On each item, ask whether the LLM agrees with the remaining annotators at least as well as annotator $j$ does, and the reverse. Averaging gives advantage probabilities $\rho_j^f$ for the LLM and $\rho_j^h$ for the human. Then test the null that the LLM is worse by more than a margin, $H_0: \rho_j^f \le \rho_j^h - \varepsilon$, with a paired $t$-test. The margin $\varepsilon$ reflects how much cheaper the LLM is. The authors suggest 0.2 for expert annotators, 0.15 for skilled ones and 0.1 for crowd workers. Repeat for every annotator and control the false discovery rate across these tests with the Benjamini–Yekutieli procedure, a variant of Benjamini and Hochberg (1995) that is valid under dependence. The LLM passes if it wins against at least half of the annotators.
+
+For an economist this is a non-inferiority test, the design used when a new treatment only has to be not meaningfully worse than the standard, combined with control for multiple testing. It improves on the reliability argument above in one respect. Instead of judging by eye whether judge–human agreement is near the human–human ceiling, it makes the comparison a pre-specified test with a margin set by costs. It also inherits the limits of that argument. Passing shows that the LLM is as reliable as a typical rater on this task and sample, not that the rubric measures the right construct. A related study, Thakur et al. (2025), finds that percent agreement can look high while a judge's scores are off in level. It recommends chance-corrected statistics such as Scott's $\pi$, which follows the logic of kappa.
+
+> **In an interview.** "I treat human labels as noisy measurements of a latent construct. Inter-rater reliability tells me the ceiling on how well any judge can agree with a single rater, how much my effect estimates are attenuated, and how much power I lose. That is often an argument for more raters per item rather than more items."
+
+## 4.7 Coding drill
+
+Run with `python code/day04_metrics.py`. Part A computes the four reference metrics of Day 3 against one reference sentence. Part B simulates two raters and computes kappa.
+
+```{.python}
+"""Day 4 drill: rule-based metrics and human agreement, from scratch.
+
+  A. exact match, token F1, BLEU-2 and ROUGE-L on four answer pairs,
+     showing why n-gram overlap rewards wording rather than meaning
+  B. Cohen's kappa for two human raters, and why raw agreement misleads
+Run with: python day04_metrics.py   (needs numpy only)
+"""
+from collections import Counter
+import math
+import numpy as np
+
+def toks(s):
+    return s.lower().replace(".", "").replace(",", "").split()
+
+def exact_match(pred, ref):
+    return float(toks(pred) == toks(ref))
+
+def token_f1(pred, ref):
+    p, r = Counter(toks(pred)), Counter(toks(ref))
+    overlap = sum((p & r).values())
+    if overlap == 0:
+        return 0.0
+    prec, rec = overlap / sum(p.values()), overlap / sum(r.values())
+    return 2 * prec * rec / (prec + rec)
+
+def bleu2(pred, ref):
+    """Sentence BLEU with uni- and bigram precision, add-one smoothing, brevity penalty."""
+    p, r = toks(pred), toks(ref)
+    logs = []
+    for n in (1, 2):
+        pn = Counter(tuple(p[i:i + n]) for i in range(len(p) - n + 1))
+        rn = Counter(tuple(r[i:i + n]) for i in range(len(r) - n + 1))
+        clipped = sum((pn & rn).values())
+        logs.append(math.log((clipped + 1) / (sum(pn.values()) + 1)))
+    bp = 1.0 if len(p) > len(r) else math.exp(1 - len(r) / max(len(p), 1))
+    return bp * math.exp(sum(logs) / 2)
+
+def rouge_l(pred, ref):
+    """F-measure based on the longest common subsequence."""
+    p, r = toks(pred), toks(ref)
+    dp = [[0] * (len(r) + 1) for _ in range(len(p) + 1)]
+    for i in range(len(p)):
+        for j in range(len(r)):
+            dp[i + 1][j + 1] = dp[i][j] + 1 if p[i] == r[j] else max(dp[i][j + 1], dp[i + 1][j])
+    lcs = dp[-1][-1]
+    if lcs == 0:
+        return 0.0
+    prec, rec = lcs / len(p), lcs / len(r)
+    return 2 * prec * rec / (prec + rec)
+
+ref = "Refunds for bereavement fares must be requested before travel."
+cases = {
+    "verbatim":        "Refunds for bereavement fares must be requested before travel.",
+    "paraphrase":      "You need to ask for the bereavement refund ahead of your trip.",
+    "wrong but close": "Refunds for bereavement fares can be requested after travel.",
+    "off-topic":       "Our lounge opens at six in the morning.",
+}
+print("Part A: reference =", repr(ref))
+print(f"  {'candidate':16s} {'EM':>4s} {'F1':>5s} {'BLEU-2':>7s} {'ROUGE-L':>8s}")
+for name, c in cases.items():
+    print(f"  {name:16s} {exact_match(c, ref):4.0f} {token_f1(c, ref):5.2f} "
+          f"{bleu2(c, ref):7.2f} {rouge_l(c, ref):8.2f}")
+
+# ---------- Part B: Cohen's kappa ----------
+def cohen_kappa(r1, r2):
+    cats = sorted(set(r1) | set(r2))
+    n = len(r1)
+    po = np.mean(np.array(r1) == np.array(r2))
+    pe = sum((r1.count(c) / n) * (r2.count(c) / n) for c in cats)
+    return po, pe, (po - pe) / (1 - pe)
+
+rng = np.random.default_rng(3)
+n = 200
+truth = rng.uniform(size=n) < 0.9            # 90% of answers are acceptable
+def rater(acc):
+    flip = rng.uniform(size=n) > acc
+    return [int(t ^ f) for t, f in zip(truth, flip)]
+h1, h2 = rater(0.90), rater(0.90)
+po, pe, k = cohen_kappa(h1, h2)
+print("\nPart B: two human raters label 200 answers pass/fail (90% truly pass)")
+print(f"  raw agreement {po:.3f}, chance agreement {pe:.3f}, Cohen's kappa {k:.3f}")
+always_pass = [1] * n
+po2, pe2, k2 = cohen_kappa(h1, always_pass)
+print(f"  rater 1 vs. a rater who always says pass: agreement {po2:.3f}, kappa {k2:.3f}")
+```
+
+Output:
+
+```{.text}
+Part A: reference = 'Refunds for bereavement fares must be requested before travel.'
+  candidate          EM    F1  BLEU-2  ROUGE-L
+  verbatim            1  1.00    1.00     1.00
+  paraphrase          0  0.19    0.14     0.19
+  wrong but close     0  0.78    0.67     0.78
+  off-topic           0  0.00    0.10     0.00
+
+Part B: two human raters label 200 answers pass/fail (90% truly pass)
+  raw agreement 0.840, chance agreement 0.745, Cohen's kappa 0.373
+  rater 1 vs. a rater who always says pass: agreement 0.850, kappa 0.000
+```
+
+What the output shows:
+
+- Overlap ranks the wrong answer above the right one. The paraphrase is correct and scores 0.14–0.19. The "wrong but close" answer reverses the policy, with "after" for "before" and "can" for "must", and scores 0.67–0.78. Every overlap metric gets the order of these two wrong, and this is the failure that matters for LLM applications.
+- Exact match is honest but harsh. It gives 0 to both the correct paraphrase and the wrong answer, so it cannot tell them apart either. It is the right metric only when the answer space is closed.
+- Smoothing leaks. The off-topic sentence gets a BLEU-2 of 0.10 only because of add-one smoothing. Sentence-level BLEU numbers near zero are not comparable across implementations.
+- High agreement can come with low kappa. Two raters who are each 90% accurate agree on 84% of items. But chance agreement at a 90% base rate is already 74.5%, so kappa is 0.37. Most of their agreement is on the easy passes.
+- A useless rater can look good on raw agreement. A rater who always says pass agrees with rater 1 on 85% of items, more than the real second rater does, and has a kappa of exactly 0. Raw agreement rewards copying the base rate.
+
+## Exercises
+
+*Exercise 4.1.* Derive Cohen's kappa for two raters with binary labels. What does $\kappa = 0$ mean, and can $\kappa$ be negative?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+If rater A says pass with probability $p_A$ and B with $p_B$, independently, they agree by chance with probability $p_e = p_A p_B + (1-p_A)(1-p_B)$, estimated from the observed marginals. With observed agreement $p_o$, $\kappa = (p_o - p_e)/(1 - p_e)$, the share of the possible above-chance agreement that was achieved. $\kappa = 0$ means the raters agree exactly as often as independent raters with the same marginals would. It does not mean they never agree. $\kappa < 0$ means they agree less often than chance, which signals systematic disagreement, such as opposite readings of the rubric.
+:::
+
+*Exercise 4.2.* Two raters agree on 92% of items and their kappa is 0.30. Your manager says the raters are fine. How do you respond?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The gap means the marginals are skewed. If 95% of items are passes, say, chance agreement is about 0.9, so 92% agreement is barely above chance. In practice the raters agree on the easy passes and disagree on the rare failures, which are the items the eval exists to catch. I would show the confusion matrix and the agreement on items that either rater flagged as a fail, read the disagreements, and tighten the rubric for those cases. I might also enrich the calibration sample with likely failures, so that the agreement statistic is computed where it matters.
+:::
+
+*Exercise 4.3.* A colleague reports that the judge correlates 0.70 with human ratings and wants to improve the judge until it reaches 0.95. What would you check first?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+I would check the ceiling set by human reliability. If two humans correlate 0.65 with each other, a single human's score has a reliability of about 0.65. Even a perfect judge of the latent quality would then correlate only about $\sqrt{0.65} \approx 0.81$ with one rater. A judge at 0.70 is close to that ceiling, and pushing towards 0.95 would mean fitting the particular rater's noise. I would compare judge–human agreement with human–human agreement on the same items, and average several raters per item if I need a sharper target.
+:::
+
+*Exercise 4.4.* Three raters score each reply on a 1–5 rubric, and some replies have only two ratings. Which agreement statistic do you report, and why not Cohen's kappa?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Cohen's kappa is for two raters and nominal labels. It would treat a 4 against a 5 as the same disagreement as a 1 against a 5, and it cannot use three raters or missing ratings. Fleiss' kappa handles more raters but assumes nominal labels and a fixed number of raters per item. Krippendorff's alpha with an ordinal or interval distance handles any number of raters, missing ratings and the ordering of the scale, so I would report it for each criterion. If I wanted a pairwise view between two particular raters, weighted kappa with quadratic weights would do.
+:::
+
+*Exercise 4.5.* You have 80 customer replies, each labelled pass or fail by three trained raters, and an LLM that labels them too. A product manager wants to replace the raters with the LLM. How would you decide?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+First I compute agreement among the humans, with Fleiss' kappa or Krippendorff's alpha, to check that the task is well defined. If humans disagree a lot, I fix the rubric before testing anything. Then I run the alternative annotator test. I leave out one rater at a time. On each item, I score whether the LLM agrees with the remaining two raters at least as well as the held-out rater does, and the reverse. Averaging gives the LLM's and the rater's advantage probabilities. A paired $t$-test then tests the null that the LLM is worse by more than a margin $\varepsilon$, set from the cost saving at around 0.1 to 0.2. I correct the three tests for the false discovery rate and require the LLM to beat at least two of the three raters. If it passes, I still keep a small, randomly sampled share of items double-rated by humans, to monitor drift and to correct aggregate rates with prediction-powered inference (Day 6). Passing shows reliability comparable to a rater. It does not show that the rubric is valid.
+:::
+
+*Exercise 4.6.* A vendor offers 20,000 pairwise preference labels from crowdworkers paid per item, at half the price of your in-house raters. What would you check before buying, and how would you structure the contract?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+I would treat it as buying a measuring instrument. Before buying, I would run a pilot of a few hundred pairs that includes items my experts have already labelled. I would measure chance-corrected agreement with the experts and among the workers. With balanced pairs, even 67% raw agreement is a kappa of only about 0.34. I would check for shortcuts: how often the longer or list-formatted answer wins, whether the left-hand answer wins more than half the time, and the time spent per item, since piece rates reward speed and rushed raters fall back on length. I would check that each judgment targets one dimension under written guidelines, and that the prompts follow my real traffic. In the contract, positions are randomized, hidden gold items go into every batch with pay tied to accuracy on them, a subset is double-labelled to track agreement, and failing batches can be rejected. These labels will train or validate a judge or reward model, so their biases will later be optimized against. A cleaner instrument at a higher price is often cheaper overall.
+:::
+
+*Exercise 4.7.* (Behavioral) Tell me about a time you had to decide whether a measurement was good enough to act on.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+A good structure is the situation, the measurement problem, what you checked, and the decision. An economist can draw on survey or administrative data. For example: "We had a survey-based outcome with a known misreporting problem. I first quantified reliability using a validation subsample linked to administrative records. Then I showed how much the misreporting attenuated our treatment effect and what sample size we needed. We added a second measurement for a subsample rather than doubling the survey. In LLM evaluation I would apply the same steps to human and judge labels: measure agreement, quantify the attenuation, and spend budget where it buys the most precision."
+:::
+
+## Further reading
+
+Calderon, Reichart and Dror (2025) ask what statistical evidence justifies replacing human annotators with an LLM, and answer with the alternative annotator test of Definition 4.8. Across ten datasets, some combination of LLM and prompt passed on nine, but no zero-shot LLM passed on MT-Bench or SummEval. It is a more honest standard than a correlation of 0.7 with humans.
+
+Gligorić, Zrnic, Lee, Candès and Jurafsky (2025) let the LLM's own confidence decide which items humans annotate, and keep valid inference by weighting the human-minus-LLM correction by inverse probabilities. The tasks were politeness, stance and political bias. It is Horvitz–Thompson estimation with Neyman allocation, and a direct guide to spending a rating budget.
+
+Thakur, Choudhary, Ramayapally, Vaidyanathan and Hupkes (2025) compare thirteen judges with human verdicts on nine models' answers to TriviaQA questions, using percent agreement and Scott's $\pi$. Only the largest judges approached human-level alignment, and scores could differ from human scores by up to 5 points despite high percent agreement. Rankings of models were more stable than levels, and the judges leaned lenient.
+
+Dorner, Nastl and Hardt (2025) bound how many human labels an LLM judge can save when combined with a debiasing correction. The effective-sample multiplier is at most $1/(1-\rho^2)$, where $\rho$ is the correlation between judge and human labels. A binary judge no more accurate than the model being evaluated has $\rho^2 \le 1/2$, so it is worth at most twice the human data, and experiments on MMLU and MT-Bench stayed at or below this bound. For an economist it is a bound on the $R^2$ of a proxy variable, and it explains why human ratings remain the yardstick after an LLM judge arrives.
+
+For mechanism design, the Nobel committee's popular information for 2007 ([PDF, free](https://www.nobelprize.org/uploads/2018/06/popular-economicsciences2007-1.pdf)) is a short non-technical account, and the Academy's scientific background ([PDF, free](https://www.kva.se/app/uploads/2007/10/globalassets-priser-nobel-2007-scibackeken07.pdf)) gives the formal version. Roughgarden's Stanford CS364A notes are the fastest route for a reader who wants the tools. Lecture 2, "Mechanism Design Basics" ([PDF](https://timroughgarden.org/f13/l/l2.pdf)), defines a mechanism and dominant-strategy incentive compatibility, and Lecture 3 ([PDF](https://timroughgarden.org/f13/l/l3.pdf)) proves Myerson's lemma. All the notes are on the [course page](https://timroughgarden.org/f13/f13.html).
+
+Miller, Resnick and Zeckhauser (2005) introduce peer prediction. A final pre-publication draft is free on [Resnick's page](https://presnick.people.si.umich.edu/papers/elicit/FinalPrePub.pdf). Prelec (2004) introduces the Bayesian truth serum in three pages of *Science* ([DOI](https://doi.org/10.1126/science.1102081)). No free copy is posted, but the [MIT Neuroeconomics Lab page](https://nel.mit.edu/bayesian-truth-serum/) describes the method.
+
+Kerr (1975), "On the Folly of Rewarding A, While Hoping for B" ([DOI](https://doi.org/10.2307/255378)), is the plain-language companion to the formal theory of incentives. It reads quickly and is easy to cite in an interview about rater pay or benchmark gaming.
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: human rating and inter-rater agreement ([7:17](https://www.youtube.com/watch?v=8fNP4N46RRo&t=437s)–[17:54](https://www.youtube.com/watch?v=8fNP4N46RRo&t=1074s)).
+- [C5] CampusX (2026). *LLM Eval Methods: LLM-as-a-Judge, Reference-Based vs Reference-Free Evals.* YouTube. https://www.youtube.com/watch?v=uQFLY8rQVYA. Segments used: human rubric and graders ([18:23](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1103s)–[24:11](https://www.youtube.com/watch?v=uQFLY8rQVYA&t=1451s)).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: problems of human evaluation and annotator management ([33:47](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2027s)–[42:21](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2541s)).
+- [S5] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 5: LLM Tuning.* Stanford Online, YouTube. https://www.youtube.com/watch?v=PmW_TMQ3l0I. Segments used: judging is easier than producing ([7:21](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=441s)); collecting preference data ([11:32](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=692s)–[16:57](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=1017s)); reward dimensions and rater guidelines ([41:27](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2487s)–[42:40](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2560s)).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: pairwise vs absolute judgments and rubrics for raters ([43:37](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2617s)–[44:13](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2653s)).
+
+### Papers and tools
+
+- Belz, A., Thomson, C., Reiter, E., et al. (2023). Missing Information, Unresponsive Authors, Experimental Flaws: The Impossibility of Assessing the Reproducibility of Previous Human Evaluations in NLP. In *Proceedings of the Fourth Workshop on Insights from Negative Results in NLP*, pp. 1–10. https://aclanthology.org/2023.insights-1.1/
+- Benjamini, Y., & Hochberg, Y. (1995). Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing. *Journal of the Royal Statistical Society: Series B*, 57(1), 289–300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+- Calderon, N., Reichart, R., & Dror, R. (2025). The Alternative Annotator Test for LLM-as-a-Judge: How to Statistically Justify Replacing Human Annotators with LLMs. In *Proceedings of ACL 2025 (Long Papers)*. https://aclanthology.org/2025.acl-long.782/ (arXiv:2501.10970)
+- Cohen, J. (1960). A Coefficient of Agreement for Nominal Scales. *Educational and Psychological Measurement*, 20(1), 37–46. https://doi.org/10.1177/001316446002000104
+- Cohen, J. (1968). Weighted kappa: Nominal scale agreement with provision for scaled disagreement or partial credit. *Psychological Bulletin*, 70(4), 213–220. https://doi.org/10.1037/h0026256
+- Dorner, F. E., Nastl, V. Y., & Hardt, M. (2025). Limits to scalable evaluation at the frontier: LLM as Judge won't beat twice the data. *International Conference on Learning Representations (ICLR 2025)*, oral. arXiv:2410.13341. https://arxiv.org/abs/2410.13341
+- Dubois, Y., Li, X., Taori, R., et al. (2023). AlpacaFarm: A Simulation Framework for Methods that Learn from Human Feedback. *Advances in Neural Information Processing Systems 36 (NeurIPS 2023)*. arXiv:2305.14387. https://arxiv.org/abs/2305.14387
+- Fleiss, J. L. (1971). Measuring nominal scale agreement among many raters. *Psychological Bulletin*, 76(5), 378–382. https://doi.org/10.1037/h0031619
+- Gligorić, K., Zrnic, T., Lee, C., Candès, E., & Jurafsky, D. (2025). Can Unconfident LLM Annotations Be Used for Confident Conclusions? In *Proceedings of NAACL 2025 (Long Papers)*, pp. 3514–3533. https://aclanthology.org/2025.naacl-long.179/ (arXiv:2408.15204)
+- Horvitz, D. G., & Thompson, D. J. (1952). A Generalization of Sampling Without Replacement from a Finite Universe. *Journal of the American Statistical Association*, 47(260), 663–685. https://doi.org/10.1080/01621459.1952.10483446
+- Kerr, S. (1975). On the Folly of Rewarding A, While Hoping for B. *Academy of Management Journal*, 18(4), 769–783. https://doi.org/10.2307/255378
+- Krippendorff, K. (2019). *Content Analysis: An Introduction to Its Methodology* (4th ed.). Thousand Oaks, CA: SAGE. https://doi.org/10.4135/9781071878781
+- Miller, N., Resnick, P., & Zeckhauser, R. (2005). Eliciting Informative Feedback: The Peer-Prediction Method. *Management Science*, 51(9), 1359–1373. https://doi.org/10.1287/mnsc.1050.0379. Free draft: https://presnick.people.si.umich.edu/papers/elicit/FinalPrePub.pdf
+- Prelec, D. (2004). A Bayesian Truth Serum for Subjective Data. *Science*, 306(5695), 462–466. https://doi.org/10.1126/science.1102081
+- Roughgarden, T. (2013). *CS364A: Algorithmic Game Theory*, lecture notes, Stanford University, Fall 2013. https://timroughgarden.org/f13/f13.html. Book version: Roughgarden, T. (2016). *Twenty Lectures on Algorithmic Game Theory*. Cambridge University Press. https://doi.org/10.1017/CBO9781316779309
+- Royal Swedish Academy of Sciences (2007). *Mechanism Design Theory.* Scientific background on the Sveriges Riksbank Prize in Economic Sciences in Memory of Alfred Nobel 2007. https://www.kva.se/app/uploads/2007/10/globalassets-priser-nobel-2007-scibackeken07.pdf. Popular information: https://www.nobelprize.org/uploads/2018/06/popular-economicsciences2007-1.pdf
+- Spearman, C. (1904). The Proof and Measurement of Association between Two Things. *American Journal of Psychology*, 15(1), 72–101. https://doi.org/10.2307/1412159
+- Spearman, C. (1910). Correlation calculated from faulty data. *British Journal of Psychology*, 3(3), 271–295. https://doi.org/10.1111/j.2044-8295.1910.tb00206.x; Brown, W. (1910). Some experimental results in the correlation of mental abilities. *British Journal of Psychology*, 3(3), 296–322. https://doi.org/10.1111/j.2044-8295.1910.tb00207.x
+- Thakur, A. S., Choudhary, K., Ramayapally, V. S., Vaidyanathan, S., & Hupkes, D. (2025). Judging the Judges: Evaluating Alignment and Vulnerabilities in LLMs-as-Judges. In *Proceedings of the Fourth Workshop on Generation, Evaluation and Metrics (GEM² 2025)*, ACL, pp. 404–430. https://arxiv.org/abs/2406.12624

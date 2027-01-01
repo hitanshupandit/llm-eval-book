@@ -1,0 +1,330 @@
+---
+title: "Day 14 — Production I: offline and online evaluation"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Learn what can and cannot be measured once a system is live, how to log and sample live traffic, how to weight and correct the estimates, and how to monitor without drowning in false alarms. **Sources.** [C6](https://www.youtube.com/watch?v=SahaDGzN-Bk), [C19](https://www.youtube.com/watch?v=wON2L2ZvKpE), [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM), [CS224N](https://www.youtube.com/watch?v=TO0CqzqiArM), [S5](https://www.youtube.com/watch?v=PmW_TMQ3l0I). **Prerequisites.** The judge as a misclassifying instrument (Day 6), the statistics of eval scores (Day 10), and the RAG and safety suites of Days 11 to 13.
+:::
+
+Days 11 to 13 built an offline evaluation suite for a RAG chatbot: retriever metrics, generator metrics, the RAG triad, application-level quality and safety. This day and the next are about what happens around that suite after the system ships. A smaller set of metrics keeps running on live traffic, alongside the operational telemetry every software system needs. Before each release the full suite becomes a regression gate, which is the subject of Day 15.
+
+Production evaluation is mostly applied statistics. Survey weighting, misclassification, censoring, sequential testing and non-stationarity all appear, usually without being named.
+
+## 14.1 Offline and online evaluation
+
+**Definition 14.1 (Offline evaluation).** Offline evaluation is any evaluation run before deployment against a fixed, curated golden set, usually one with an answer key ([C6 3:36](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=216s)).
+
+Offline evaluation does three jobs. It acts as an automated release gate in continuous integration (CI) ([C6 7:07](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=427s)). It supports fair comparison of versions, because only one thing changes while the data and the scorer stay fixed ([C6 8:14](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=494s)). And it protects against regressions: a fix for one behavior must not break another ([C6 9:59](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=599s)).
+
+Offline evaluation is necessary, but it cannot cover three production risks ([C6 15:16](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=916s)).
+
+1. *Unanticipated inputs.* A golden set holds a few hundred questions that someone thought of. Real users send code-mixed language, half-questions, angry rants with a question buried inside, and prompt injections.
+2. *Emergent failures* that appear only at scale. A course launch can bring thousands of users at once and a latency spike with them. A slight quality gap against one user group may be visible only across thousands of conversations ([C6 16:22](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=982s)).
+3. *Drift.* Prices, policies and documents change, so the corpus changes. The day-one golden set keeps passing while users complain ([C6 18:05](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=1085s)).
+
+**Definition 14.2 (Online evaluation).** Online evaluation runs on live production traffic after deployment. Its defining feature is that there is no answer key ([C6 22:37](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=1357s)).
+
+The lecture contrasts the two along several dimensions and insists that they are complements, not rivals ([C6 23:44](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=1424s), [C6 26:35](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=1595s)). The table below is our version of that comparison, with two rows added for the statistics.
+
+| Dimension | Offline | Online |
+| --- | --- | --- |
+| When | Before release, on demand | Continuously after release |
+| Inputs | A curated set of anticipated cases | Whatever users send |
+| Ground truth | Usually a per-item reference | Usually none; sometimes delayed labels |
+| Question it answers | Is the new version correct, and no worse than the old one? | Is the live system behaving as it did? |
+| Typical catch | Regressions caused by a change | Drift, surprises, scale effects, abuse |
+| Decision it feeds | Ship, block, or pick a version | Investigate, roll back, or add cases to the golden set |
+| Cost driver | Golden-set size times number of runs | Traffic volume, so we sample |
+| Main statistical problem | Small n; paired comparison of versions | Sequential monitoring; selection; non-stationarity |
+
+The lecture's summary is that offline evals establish correctness and online evals establish normality ([C6 27:09](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=1629s)). The phrase is easy to remember, but we should be precise about what normality buys. A check against a baseline detects change, not error. A stable distribution can hide a stable bias that was there from day one. A shift can also have an innocent cause, which the speaker concedes when a student raises it ([C6 32:52](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=1972s)).
+
+### Measuring quality without an answer key
+
+The lecture gives three routes ([C6 35:10](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2110s)). We add a fourth.
+
+1. *Reference-free metrics.* Faithfulness needs only the retrieved context and the answer, so an LLM judge can score it on live traffic. The same holds for answer relevancy, contextual relevancy, style and the safety metrics.
+2. *Comparison with a baseline distribution,* for metrics that would otherwise need a reference ([C6 35:46](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2146s)).
+3. *User behavior as a proxy:* thumbs-down votes, rephrased questions, requests for a human ([C6 36:53](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2213s)).
+4. *Delayed or purchased labels.* Some ground truth arrives later, as when a ticket is reopened or a refund is reversed. We can also pay experts to label a random subsample. On that subsample online evaluation becomes reference-based again. The lecture does not mention this route, but it is the only one that measures correctness directly.
+
+The later demo makes the rule concrete by sorting the offline suite ([C19 4:07](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=247s)). Contextual recall, contextual precision, correctness and completeness all need an expected answer, so they stay offline ([C19 5:14](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=314s)). The RAG triad, the safety checks and operational telemetry can run online. The resulting online suite has six metrics: contextual relevancy, faithfulness, answer relevancy, toxicity, latency and cost ([C19 9:50](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=590s)).
+
+One more rule follows. The online evaluator must be the same instrument as the offline one, which in the demo means running the same DeepEval metrics in both places ([C19 51:20](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=3080s)). Two libraries can implement "contextual relevancy" with different prompts and different aggregation. The same behavior might score 45 in one and 55 in the other, and then an online 38 cannot be compared with an offline 45 ([C19 53:04](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=3184s)). The speaker flags this as a likely interview question.
+
+Swapping the judge in the middle of a series is a break in the measurement instrument, like a statistical agency changing its survey method. If the change cannot be avoided, run the old and new judges side by side for a bridge period and estimate the mapping between them.
+
+*Example (the exam-grading app).* The lecture's running case is an app that grades answers to mock civil-service exams ([C6 31:06](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=1866s)). Offline, correctness means agreement with human examiners on a golden set. Online, a new script has no examiner mark. The speaker proposes to plot the weekly distribution of awarded marks, treat the first four weeks as a baseline, and investigate when the mass moves sharply upward in week five.
+
+We would extend the proposal in three steps. First, test the shift formally, with the drift statistics of Day 15, so that ordinary week-to-week noise does not trigger an investigation. Second, check whether the inputs moved. If answer length and topic mix are unchanged but scores rose, suspect the grader rather than the students: a prompt edit, say, or a silent update by the provider. Third, send a random sample of about 50 week-five scripts to human examiners and compare the judge–human gap with the gap on the golden set. The last step turns a normality check into a correctness estimate.
+
+> **In an interview.** "Offline evals tell me whether a version is correct and no worse than the last one before I ship it. Online evals tell me whether the live system still behaves like the one I tested. Online I can use only reference-free metrics, behavioral proxies, or labels I buy on a random subsample, and I keep the judge identical to the offline one so the numbers are comparable."
+
+## 14.2 How realistic is the golden set?
+
+**Definition 14.3 (Ecological validity).** The ecological validity of an evaluation is how well it captures real use ([CS336 1:05:04](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=3904s)).
+
+Percy Liang's evaluation lecture names ecological validity as what a golden set most often lacks. Exam-style benchmarks score low on it. Even a public arena with real voters may sample the wrong people and the wrong uses. For a deployed system the ideal evaluation set is a random sample of its own query stream. It serves both to estimate quality and to understand errors. Privacy usually stops humans from reading that stream directly ([CS336 1:08:33](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4113s)).
+
+One workaround he describes is to let language models read the conversations and report only aggregate patterns, such as which tasks people bring and in what proportions. No person then reads an individual conversation ([CS336 1:07:25](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4045s), [CS336 1:07:58](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4078s)). Tamkin et al. (2024) describe such a system, which summarizes and clusters large numbers of conversations into aggregate topics.
+
+The idea has a direct use in production. Run the aggregate analysis on traffic to get the task mix, then compare it with the golden set's category shares. Categories that are common in traffic but thin in the golden set are where offline scores tell us least. Reweighting the golden-set categories to their traffic shares is post-stratification. It gives an offline headline number that describes our users rather than whoever wrote the test cases.
+
+Liang also calls private internal data, never posted online, the most reliable source of contamination-free evaluation ([CS336 1:12:05](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=4325s)). A team's own logs are exactly that, provided they stay out of training. Section 14.6 returns to this condition.
+
+Yann Dubois's benchmarking lecture explains why deployment evaluation is held to a different standard from a research benchmark. At deployment the measure must be trustworthy, because harm done in production cannot be undone. It must also be task-specific and absolute, meaning a go/no-go threshold and not only a ranking of versions ([CS224N 3:35](https://www.youtube.com/watch?v=TO0CqzqiArM&t=215s), [CS224N 4:11](https://www.youtube.com/watch?v=TO0CqzqiArM&t=251s)). Development and model selection need only relative comparisons. This is the argument for giving blocking-tier metrics an absolute floor on top of the relative margins of the regression gate (Day 15).
+
+> **In an interview.** "My golden set is a convenience sample of cases someone thought of. I estimate the real task mix from traffic, in aggregate so nobody reads private conversations, and reweight the golden-set categories to those shares before I quote a headline number."
+
+## 14.3 Logging and online signals
+
+Online evaluation starts with logging: a structured, replayable record of every turn of every conversation. Anything not logged cannot be evaluated ([C6 41:35](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2495s)). A useful record has four parts ([C6 42:41](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2561s)):
+
+- identifiers: conversation, turn, user and session IDs, and a timestamp;
+- content: the query, the retrieved context and the output;
+- operations: latency, prompt and completion tokens, cost and errors;
+- behavior signals: votes, escalations and rephrasings.
+
+The lecture names four engineering properties of a good logging layer.
+
+1. *Non-blocking.* Logging runs asynchronously and must not add latency that the user feels ([C6 44:58](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2698s)). Tracing SDKs are mostly asynchronous, but there is some client-side overhead, and short-lived scripts may have to wait for buffered logs to flush.
+2. *Durable and queryable,* in a warehouse or an observability store ([C6 45:33](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2733s)).
+3. *Late signals attach to the original trace.* A complaint email that arrives the next day is joined back by conversation ID ([C6 46:06](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2766s)).
+4. *Personal data is masked before storage,* including phone numbers, addresses, card numbers and national ID numbers ([C6 46:41](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2801s)).
+
+Two consequences are worth adding. Late signals make recent windows look better than they are, because a conversation from ten minutes ago has not yet had time to produce a complaint. This is right-censoring of the outcome, so windows should be compared only once their labels have matured. Redaction can also remove exactly what a PII-leakage evaluator needs to see. Run that evaluator before redaction inside a restricted environment, or replace values with typed placeholders such as `<PHONE>`.
+
+**Definition 14.4 (Trace and span).** In tracing tools a request is a trace. A trace is made of nested spans, one for each step: retrieval, reranking, the LLM call, parsing.
+
+Framework components are often traced automatically. Custom code, such as a hand-written retriever, may need an explicit decorator ([C19 18:36](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=1116s)). Once it has one, it appears as a child span under one root ([C19 20:23](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=1223s)). Without the retrieval span we cannot tell whether a slow or failed request was held up by the retriever or the generator.
+
+**Definition 14.5 (Captured and computed signals).** A captured signal already exists and needs only to be stored: latency, token counts, cost, errors, votes. A computed signal needs an evaluator, usually an LLM judge: faithfulness, relevancy, hallucination, toxicity, bias ([C6 48:59](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=2939s)).
+
+Captured signals are complete, since every request has them. They are cheap, and most are generic software metrics ([C6 51:53](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=3113s)). Latency and cost arrive automatically once tracing is switched on ([C19 16:20](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=980s)). Each computed signal costs money to produce, so computed signals are evaluated on a sample.
+
+Votes deserve a warning. They are a voluntary-response sample. Few users vote, mostly when annoyed, and a vote mixes tone with accuracy. A thumbs-down rate works as an alarm but gives a biased measure of quality. It also jumps whenever the interface changes how votes are collected.
+
+### Usage as revealed preference
+
+Liang lists four rival definitions of a good model. The last is the economist's: a model is good if people choose to use it and pay for it. A routing service that sends traffic to many models publishes which ones are used most ([CS336 4:06](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=246s)). He adds at once that its users are not representative of all usage ([CS336 4:39](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=279s)).
+
+The same logic and the same caveat apply inside a product. Retention, repeat use, completed tasks and upgrades to a paid tier are revealed-preference signals. They are harder to fake than a thumbs-up and closer to value. But they are selected, because only retained users keep generating data. They are slow to arrive, and they are confounded by everything else that changed in the product. Use them as outcomes in randomized A/B tests (Day 17), not in a before-and-after comparison on a dashboard.
+
+> **In an interview.** "I log every turn asynchronously with stable IDs so late signals can be joined, and I mask personal data. Captured signals like latency and cost go straight to dashboards. Judged signals run on a sample, and I treat votes as an alarm, not a measure of quality."
+
+## 14.4 Sampling and reweighting
+
+Judging every conversation can roughly double inference spend, so we sample ([C6 1:02:24](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=3744s)). The demo shows a sampling-rate setting on a built-in online evaluator. The rate is set by budget, for example a random 30% of traces ([C19 43:52](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=2632s)).
+
+The lecture then improves on simple random sampling with stratified sampling. It oversamples risky strata: thumbs-down conversations, abrupt endings, escalations, repeated rephrasing, and money topics such as refunds and fees ([C6 1:06:27](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=3987s)). Assigning conversations to strata may itself need a small classifier ([C6 1:07:38](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=4058s)).
+
+Oversampling is the right way to find failures. The lecture never says, however, that a rate estimated from such a sample must be reweighted. Without weights, the dashboard's hallucination rate is the rate in an artificially risky sample, not in our traffic.
+
+**Definition 14.6 (Horvitz–Thompson estimator).** Let stratum $h$ contain $N_h$ conversations, of which $n_h$ are judged, and let $N = \sum_h N_h$. Each judged conversation $i$ has inclusion probability $\pi_i = n_h / N_h$ and outcome $y_i \in \{0,1\}$, where 1 means the judge flags a failure. The Horvitz–Thompson estimator of the population rate weights each judged conversation by $1/\pi_i$ (Horvitz and Thompson, 1952):
+
+$$
+\hat p_{HT} = \frac{1}{N}\sum_{i \in s} \frac{y_i}{\pi_i} = \sum_h \frac{N_h}{N}\,\hat p_h,
+\qquad
+\widehat{\operatorname{Var}}(\hat p_{HT}) = \sum_h \left(\frac{N_h}{N}\right)^2 \left(1-\frac{n_h}{N_h}\right)\frac{\hat p_h(1-\hat p_h)}{n_h-1}.
+$$
+
+*Example (a hallucination rate off by a factor of 2.6).* The numbers are illustrative. A support bot handles 50,000 conversations a day. A rule flags 5,000 of them as risky because of a thumbs-down, an escalation or a money topic, and leaves 45,000 as normal. The budget allows 1,000 judge calls, split 500 and 500.
+
+| Stratum | $N_h$ | $n_h$ | Weight $N_h/n_h$ | Flagged | $\hat p_h$ |
+| --- | --- | --- | --- | --- | --- |
+| Risky | 5,000 | 500 | 10 | 80 | 16.0% |
+| Normal | 45,000 | 500 | 90 | 10 | 2.0% |
+| Pooled, unweighted | | 1,000 | | 90 | 9.0% |
+| Weighted (HT) | 50,000 | | | 1,700 estimated | 3.4% (SE 0.58 pp) |
+
+The unweighted rate overstates the truth by a factor of 2.6. Worse, it moves whenever the share of risky traffic changes, even when quality within each stratum is unchanged. A new feedback button or a pricing announcement is enough. That is a pure composition effect, and it will trigger false alerts.
+
+Two refinements follow. First, the allocation that best serves discovery is not the one that best serves the estimate. For the overall rate, Neyman allocation sets $n_h \propto N_h S_h$, where $S_h$ is the standard deviation within stratum $h$. Here it would put about 23% of the judge budget in the risky stratum, not 50%. A practical design is a small uniform random sample for the headline rate plus a targeted sample for finding failures, both weighted. Second, store $\pi_i$ with every judged trace. Strata must be defined from information available before the judge runs. If they are, misassigning a conversation to the wrong stratum costs only efficiency, not bias.
+
+*Remark (for economists).* The judge is a misclassifying instrument. If it has sensitivity $\text{se}$ and specificity $\text{sp}$ against human labels, the observed rate is $q = \text{se}\cdot p + (1-\text{sp})(1-p)$, so
+
+$$
+p = \frac{q + \text{sp} - 1}{\text{se} + \text{sp} - 1}.
+$$
+
+With se = 0.90, sp = 0.99 and $q = 3.4\%$, the corrected rate is about 2.7%. When failures are rare, specificity dominates, because one percentage point of false positives is a large share of a 3% rate. Estimate se and sp on a human-labeled subsample, as in Day 6, and report the corrected rate with its uncertainty.
+
+Two more habits come from survey practice. The first is to seed the judge's stream with gold items. Dubois describes how annotation teams monitor crowdworkers. They mix known-answer items into every batch and track accuracy on them, along with the time spent per item ([CS224N 42:21](https://www.youtube.com/watch?v=TO0CqzqiArM&t=2541s)). The same works for an online LLM judge. Insert a few dozen labeled traces each day. If the judge's accuracy on them drops, the measuring instrument has broken, and we can tell that apart from a change in the system. The gold items also keep se and sp up to date for the correction above.
+
+The second habit is to decide whether every conversation should count equally. Dubois criticizes benchmarks for weighting all examples alike, when agent-written code headed for production matters more than a casual recommendation ([CS224N 1:12:48](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4368s)). In production the stakes can be made explicit. Report the plain rate, with weights $1/\pi_i$, alongside a stakes-weighted rate with weights $v_i/\pi_i$. Here $v_i$ is a value or risk score, such as the refund amount. The two rates answer different questions, and both are legitimate if they are labeled.
+
+> **In an interview.** "I oversample risky conversations to find failures, but I estimate rates with inverse-probability weights, and I correct for the judge's own error rates, measured against human labels and kept current with gold items in the stream."
+
+## 14.5 Dashboards, alerts and always-valid monitoring
+
+Dashboards show aggregates over time windows. The latency of one conversation is noise, while a rising hourly average is a problem with the system ([C6 56:33](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=3393s)). Typical charts are P95 latency and average cost per query over selectable windows, plus judge scores stored as feedback on traces ([C19 30:37](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=1837s)).
+
+Nobody watches dashboards around the clock, so alerts fire when a metric crosses a threshold within a window. They notify a channel such as Slack or a pager ([C6 54:47](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=3287s), [C19 32:54](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=1974s)). Thresholds and windows come top-down from service-level objectives (SLOs) and the business use case, not from an engineer's taste ([C19 38:45](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=2325s)). The baseline for a quality metric usually comes from offline evaluation. With a faithfulness baseline of 85, a reading of 87 is fine, and a 24-hour slide to 75 should alert ([C6 1:17:18](https://www.youtube.com/watch?v=SahaDGzN-Bk&t=4638s)).
+
+In the demo the class found that the tool's alert builder offered average latency rather than P95. The speaker guessed that tails are too much of an outlier to alert on ([C19 34:46](https://www.youtube.com/watch?v=wON2L2ZvKpE&t=2086s)). Standard site-reliability practice does the opposite and alerts on P95 or P99 latency against an SLO. Check what the tool currently supports instead of building on that guess.
+
+Window length is a bias–variance trade-off. A five-minute window with 40 judged traces gives a rate with a huge standard error and frequent false alarms. A 24-hour window is precise but detects a problem a day late.
+
+### Multiple testing over time
+
+Most dashboards ignore this problem. Monitor 10 metrics hourly at $\alpha = 0.05$ and we run 240 tests a day, so about 12 false alarms a day even when nothing is wrong. Within a week the team mutes the channel. Three-sigma limits, with $\alpha \approx 0.0027$, bring this down to about 0.65 a day, which is still one false alarm every day and a half. In control-chart terms, the in-control average run length (ARL) of a single Shewhart chart is about 370 checks. Control charts themselves are covered with drift detection in Day 15.
+
+The practical fixes are these:
+
+- choose thresholds from an explicit false-alarm budget, say one page a week;
+- require persistence, such as two of three consecutive windows;
+- use sequential methods such as CUSUM that accumulate evidence;
+- tier alerts by severity, with a page for safety and a ticket for style;
+- compare against a seasonally matched baseline, such as the same hour last week.
+
+The last fix matters because traffic and question mix have daily, weekly and academic-calendar cycles. Monitoring is repeated testing for structural breaks in a non-stationary series. Economists know that repeated Chow tests at a fixed size overstate significance, and that seasonality must be removed before a break can be read. The same discipline applies here.
+
+### Always-valid inference
+
+The multiple-testing problem has a twin that appears whenever we compare two versions online: an A/B test of a new prompt, or a stream of pairwise preferences between models. A fixed-sample test is valid only if we decide $n$ in advance and look once. Teams do not work that way. They check the dashboard every morning and stop the experiment when it looks significant. Each look is another chance for noise to cross the threshold, so the error rate compounds over time, as it compounds over metrics.
+
+Our own illustration, not taken from the papers below, shows the size of the effect. With no true difference, checking a 5% z-test after each of ten equal batches and stopping at the first rejection gives a false-positive rate of about 19%. Checking after every observation from 10 to 1,000 gives about 46%. With unlimited looks the rate tends to one.
+
+**Definition 14.7 (Always-valid p-value).** A sequence of p-values $(p_t)$ is always valid if $\Pr(p_T \le \alpha) \le \alpha$ for any stopping time $T$, including one chosen by looking at the data.
+
+Johari, Koomen, Pekelis and Walsh (2022) formalize this fix for A/B testing platforms. With always-valid p-values, users can monitor continuously and stop whenever they like without inflating the type I error. The construction is a mixture sequential probability ratio test, the modern form of Wald's sequential analysis. The price is power. Against a fixed-horizon test whose horizon was chosen well, the always-valid version needs more data to reject. In return it removes both the need to fix $n$ in advance and the temptation to peek.
+
+**Definition 14.8 (E-process).** An e-process is a nonnegative statistic $E_t$, built like a running likelihood ratio, whose expectation is at most one under the null at every stopping time.
+
+Ville's inequality then gives $\Pr(\sup_t E_t \ge 1/\alpha) \le \alpha$. Rejecting the first time $E_t$ reaches $1/\alpha$ therefore controls the error over the whole monitoring period, not only at one look. One way to read $E_t$ is as the wealth of a gambler who bets against the null at fair odds. Under the null the gambler cannot expect to multiply the stake by $1/\alpha$.
+
+Gu, Sun, Gang and Xia (2026) apply this machinery to ranking LLMs from pairwise preferences that arrive one at a time, which is how an arena or an internal side-by-side tool collects them. Their method, SERPANT, runs an e-process for each ordered pair of models $(j, k)$. It tests whether $j$ is not preferred to $k$, meaning a win probability of at most one half. With $m$ models it rejects a pair when its e-value exceeds $m(m-1)/\alpha$. This Bonferroni-style threshold controls the family-wise error rate across all pairs at every monitoring time. Resolved pairs are retired, transitivity prunes comparisons already implied, and new comparisons go to pairs still unresolved. An optional Bradley–Terry model on prompt features shapes the e-process to gain power, but validity does not depend on it.
+
+In their simulations with 10 to 20 models, the family-wise error stayed at the nominal 0.1 at every time point. On prompts from the Databricks-Dolly dataset, SERPANT made 0 or 1 false discoveries, against 4 to 6 for a naive ranking by empirical win rate. The cost was that it resolved fewer pairs: 71% against 91% after 4,000 comparisons.
+
+The alerting problem above is multiplicity over metrics and over time. Always-valid inference handles the time dimension, and the Bonferroni step over pairs handles the metric or pair dimension. CUSUM is a close relative. It accumulates a log-likelihood ratio and fires when it crosses a threshold, but the threshold is set by the in-control average run length rather than by a probability bound.
+
+Two cautions apply. Always-valid tests assume that the null itself is fixed. For a metric that drifts with traffic mix or seasonality, first compare against a seasonally matched baseline, as above. And these tests are the right tool for decisions with a stopping rule, such as an A/B test, a canary rollout or an online ranking. A dashboard that runs forever still needs an explicit false-alarm budget.
+
+Economists meet the same sequential-analysis problem in clinical trials with interim analyses, and in critiques of optional stopping in experiments. A pre-analysis plan solves it by fixing $n$. Always-valid inference solves it by making the test valid under any stopping rule, which suits a product team that will peek whatever the plan says.
+
+> **In an interview.** "I alert on SLO-derived thresholds over windows long enough to be precise, against a seasonally matched baseline, and I set the false-alarm rate deliberately. For online A/B tests that people will peek at, I use always-valid p-values or an e-process, so stopping early does not inflate the error rate."
+
+## 14.6 Logs as training data
+
+Production logs feed the evaluation set, as Day 15 describes under the data flywheel. Many teams also feed logs into training. Stanford's lecture on LLM tuning describes the standard route. Prompts for preference data should follow the distribution of real user queries, for example by drawing them from logs ([S5 14:37](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=877s)). A person can rewrite a bad response found in the logs into a good one, which yields a preference pair ([S5 16:57](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=1017s)). The pairs train a reward model, the reward model drives preference tuning, and the next release ships.
+
+Three points from the same lecture explain why such a release needs the regression gate more than most.
+
+1. *Preference tuning is meant to change style, not knowledge.* In the lecture's example the tuned model gives the same factual advice in a gentler tone ([S5 1:45:22](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=6322s)). The tuning objective penalizes divergence from the starting model, partly so that the model does not forget what it already knew ([S5 49:35](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=2975s)). The gate checks whether that worked: factual and policy categories should stay flat while tone metrics move. Per-category regression testing is the right instrument for that check.
+2. *The training metric is not an evaluation.* Average reward is a poor monitor of progress because, unlike a cross-entropy loss, it does not track the goal directly ([S5 1:18:08](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=4688s)). A rising proxy reward is also exactly what reward hacking looks like. Gao, Schulman and Hilton (2023) show that as a policy optimizes a learned reward, the true reward first rises and then falls. Only a held-out evaluation, scored by an instrument the training never optimized against, shows that the release is better.
+3. *Errors in the learned scorer propagate.* If the reward model turns out to be flawed, both stages have to be redone ([S5 1:16:21](https://www.youtube.com/watch?v=PmW_TMQ3l0I&t=4581s)). Validate it against held-out human preferences before tuning, as we would validate an online judge. RewardBench (Lambert et al., 2025) offers a public check of how often a reward model prefers the better of two responses, but a team's own held-out pairs are the test that matters.
+
+Two rules follow for the evaluation team. First, keep the gate's items out of the training pool. If a failed conversation enters both the regression set and the preference data, the next release passes that item because it was trained on it. The gate then measures memory rather than improvement. Assign conversations to training or evaluation before either use, and split by user if users repeat questions. Second, do not let the online judge and the reward model be the same model. Otherwise the release is optimized against the instrument that monitors it, which is Goodhart's law (Day 8) in its purest form.
+
+After a release trained on logs, also re-establish the online baselines of Section 14.5. The new policy changes how users behave, so a baseline estimated under the old policy is the wrong reference.
+
+*Remark (for economists).* The last point is the Lucas critique in miniature. Lucas (1976) argued that relationships estimated from past data break down when policy changes, because people adjust their behavior to the new policy. Perdomo, Zrnic, Mendler-Dünner and Hardt (2020) give the machine-learning version, which they call performative prediction: a deployed model can change the outcomes it is trying to predict. They define when repeated retraining on data collected under the deployed model settles at a stable point and when it does not. A log-trained release is an instance of the loop they study. The logs used for the next round were generated by users reacting to the current model, so training data, user behavior and online baselines all move together. The paper's convergence results rest on assumptions about how the data distribution responds to the model, which a team cannot easily check, so we take the connection as a framing, not as a guarantee. Day 8 treats both ideas more fully, for benchmarks. Links: Perdomo et al. on [arXiv](https://arxiv.org/abs/2002.06673) (free), and Lucas at the [publisher](https://doi.org/10.1016/S0167-2231(76)80003-6).
+
+A dictionary of the problems in this day, in terms an economist already uses:
+
+| Production-eval problem | What economists call it | What to do |
+| --- | --- | --- |
+| Oversampled risky traffic | Unequal-probability survey design | Horvitz–Thompson weights; Neyman allocation for the headline rate |
+| Judge errors | Misclassification | Validate on human labels; correct with sensitivity and specificity |
+| Votes as a quality signal | Voluntary-response selection | Use as an alarm, not a measure |
+| Late complaints | Right-censored outcomes | Compare windows only after labels mature |
+| Many alerts checked hourly | Multiple testing over time | False-alarm budget; ARL; persistence rules |
+| Changing judge or library | Break in the measurement instrument | Bridge period with both instruments |
+| Retraining on logs | Lucas critique; performative prediction | Separate training and evaluation items; re-baseline after release |
+
+> **In an interview.** "If we train on our logs, I split conversations into training and evaluation before either use, I never let the reward model double as the online judge, and I re-establish the online baselines after release, because the new model changes how users behave."
+
+## Exercises
+
+*Exercise 14.1.* What is the difference between offline and online evaluation, and why do we need both?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Offline evaluation runs before release on a curated golden set, usually with reference answers. It gates releases, compares versions on fixed data and catches regressions. Online evaluation runs on live traffic after release, where there is usually no answer key. It catches what the golden set could not anticipate: new kinds of input, failures that appear only at scale, and drift as the business, the documents or the upstream models change. Offline answers "is this version correct and no worse?" Online answers "is the live system still behaving like the one we tested?" A stable online distribution can hide a stable error, so I also buy expert labels on a random sample of traffic to measure correctness directly.
+:::
+
+*Exercise 14.2.* Design an online evaluation for a customer-support RAG bot that handles 50,000 conversations a day, with a budget of about 2,000 judge calls a day.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+*Logging.* Asynchronous traces with conversation and user IDs, retrieved context, output, tokens, cost, latency, errors, votes and escalations. Personal data is masked, and late signals such as reopened tickets are joined by ID.
+
+*Captured signals.* P50, P95 and P99 latency, time to first token, cost per query, error and timeout rates, and escalation rate, all on dashboards with SLO thresholds.
+
+*Computed signals.* Faithfulness, answer relevancy, contextual relevancy and a safety check, using the same judge and prompts as offline.
+
+*Sampling.* About 600 uniform random conversations for headline rates, plus about 1,400 targeted at risky strata for discovery: thumbs-down, escalations, refund and fee topics. Inclusion probabilities are logged and rates are computed with inverse-probability weights.
+
+*Validation.* A monthly human-labeled subsample to estimate the judge's sensitivity and specificity.
+
+*Alerts.* Control-chart limits against a same-hour-last-week baseline, persistence rules and a false-alarm budget. Safety alerts page someone, and quality alerts open a ticket.
+
+*Flywheel.* Confirmed failures go to the regression set with expert references, and a random sample is kept separately as the representative set.
+:::
+
+*Exercise 14.3.* Your dashboard says the hallucination rate is 9%, up from an offline baseline of 3%. The online judge runs on a sample that is 50% thumbs-down conversations. What do you tell the product manager?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+That 9% is probably not a population rate. If thumbs-down conversations are, say, 10% of traffic but half the judged sample, the sample is heavily enriched for failures. Weighting each stratum by its population share, as Horvitz–Thompson does, might give something like 3.4%, consistent with the baseline. I would recompute the weighted rate with a standard error. I would check whether the share of thumbs-down traffic changed, since a composition shift moves the naive rate with no change in quality. I would also correct for the judge's false-positive rate, which matters a great deal when failures are rare. Only if the weighted, corrected rate is outside its control limits would I escalate.
+:::
+
+*Exercise 14.4.* Why must the online quality evaluator be the same as the offline one?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Because the offline score is the baseline the online score is compared with. Two libraries that implement a metric with the same name differ in prompts, claim extraction and aggregation, so the same behavior can score 45 in one and 55 in the other. If the instruments differ, a gap between online and offline mixes a real change with an instrument difference, and the two cannot be separated. If a change of instrument is unavoidable, run both for a bridge period and estimate the mapping, the way a statistical agency splices a series after a change of method.
+:::
+
+*Exercise 14.5.* Your PM runs an online A/B test of a new prompt, checks the dashboard every morning, and wants to ship as soon as the p-value for resolution rate drops below 0.05. What is the problem, and what would you set up instead?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+A fixed-sample p-value is valid only at a sample size chosen in advance. Checking it daily and stopping at the first value below 0.05 gives noise many chances to cross the line, so the false-positive rate is far above 5%. With ten looks at no true difference it is around 19%, and with continuous monitoring it tends to one.
+
+There are two fixes. Either fix the sample size from a power calculation and look once, or, since the team will look anyway, use always-valid inference. An always-valid p-value or e-process (Johari et al., 2022) keeps its error guarantee at any stopping time, so the PM can stop whenever the evidence is strong. The cost is some power relative to a well-planned fixed-horizon test.
+
+I would also pre-register the primary metric and the guardrails, such as safety and latency, adjust for those multiple metrics, and compare against a seasonally matched baseline so that a weekday effect is not mistaken for the prompt. If we were ranking several prompt variants by pairwise preference, I would use an anytime-valid ranking procedure such as SERPANT, which controls the family-wise error across all pairs at every look.
+:::
+
+*Exercise 14.6.* Your team wants to take thumbs-down production conversations, have support staff rewrite the bad answers, and use the pairs for the next round of preference tuning. What changes in your evaluation setup?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Four things.
+
+*Data separation.* Assign conversations, or users, to training or evaluation before anything else, so that no item in the regression set or the representative set ever appears in the preference data. Otherwise the gate rewards memorization.
+
+*Sampling frame.* Thumbs-down conversations are a voluntary, failure-enriched sample, so the reward model learns preferences for that population. I would add randomly sampled traffic to the training pool and judge the release on the representative set, not only on the failure set.
+
+*Gate design.* Preference tuning should change tone, not facts. The registry therefore needs per-category factual and policy metrics with tight non-inferiority margins, and tone metrics that are expected to move. If a factual category regresses, the constraint meant to prevent forgetting did not hold.
+
+*Instruments.* I would not treat the reward model's average score as evidence of improvement, since a rising proxy reward is also what reward hacking looks like. I would not use the reward model as the online judge either, and I would validate it against held-out human preferences before tuning. After release I would re-establish the online baselines, because the new model changes user behavior and the old baseline no longer applies.
+:::
+
+## Further reading
+
+*Johari, Koomen, Pekelis and Walsh (2022), "Always Valid Inference: Continuous Monitoring of A/B Tests."* The source of the always-valid p-values in Section 14.5. Read it for the mixture sequential probability ratio test and for the argument that a platform should give users p-values that stay valid however often they look. For an economist, this is sequential analysis designed for how people behave rather than how a pre-analysis plan says they should.
+
+*Gu, Sun, Gang and Xia (2026), "Anytime-Valid Inference for Online Ranking of Large Language Models."* The SERPANT procedure of Section 14.5. Read it for the construction of the pairwise e-processes, the use of transitivity to retire comparisons, and the simulations. For an economist, it combines Wald's sequential testing with a multiple-comparison correction.
+
+*Gligorić, Zrnic, Lee, Candès and Jurafsky (2025), "Can Unconfident LLM Annotations Be Used for Confident Conclusions?"* The paper bears on the question of Section 14.4: which production traces should go to human reviewers. If an LLM annotator reports its confidence, can that guide which items get human labels while keeping confidence intervals valid? The method samples each item for human review with a known probability, higher where the LLM is likely to be wrong. It then combines LLM and human labels with inverse-probability weights, so the estimate is unbiased however poor the LLM is. A tuned weight ensures it is never worse than humans alone. With GPT-4o and 500 human labels, effective sample size rose by about 30% to 319% across tasks, coverage was 91–97% at a 90% target, and the method needed at least 25% fewer human annotations. For an economist this is Neyman allocation plus Horvitz–Thompson weighting.
+
+## References
+
+### Videos
+
+- [C6] CampusX (2026). *Offline Evals Vs Online Evals.* YouTube. https://www.youtube.com/watch?v=SahaDGzN-Bk. Segments used: definitions and benefits of offline evals (3:36–9:59), production risks (15:16–18:05), online evals and the comparison (22:37–27:09), the grading-app example (31:06–32:52), routes without an answer key (35:10–36:53), logging (41:35–46:41), captured and computed signals (48:59–51:53), dashboards and alerts (54:47–56:33), judge sampling and stratification (1:02:24–1:07:38), baselines (1:17:18).
+- [C19] CampusX (2026). *Online RAG Evaluation: Monitoring Production LLMs with LangSmith with Code Demo.* YouTube. https://www.youtube.com/watch?v=wON2L2ZvKpE. Segments used: the reference constraint and the online suite (4:07–9:50), tracing (16:20–20:23), dashboards and alerts (30:37–38:45), sampling rate (43:52), the consistency principle (51:20–53:04).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: revealed preference through usage (4:06–4:39), ecological validity and real usage data (1:05:04–1:08:33), private data as a contamination-free source (1:12:05).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: deployment-stage requirements (3:35–4:11), gold items for monitoring annotators (42:21), equal weighting of examples (1:12:48).
+- [S5] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 5: LLM Tuning.* Stanford Online, YouTube. https://www.youtube.com/watch?v=PmW_TMQ3l0I. Segments used: prompts drawn from logs (14:37), rewriting bad responses into preference pairs (16:57), the divergence penalty against forgetting (49:35), the two-stage dependency on the reward model (1:16:21), average reward as a weak monitor (1:18:08), style rather than facts (1:45:22).
+
+### Papers and tools
+
+- Gao, L., Schulman, J., & Hilton, J. (2023). Scaling Laws for Reward Model Overoptimization. *Proceedings of the 40th International Conference on Machine Learning (ICML 2023)*, PMLR 202, 10835–10866. https://proceedings.mlr.press/v202/gao23h.html
+- Gligorić, K., Zrnic, T., Lee, C., Candès, E., & Jurafsky, D. (2025). Can Unconfident LLM Annotations Be Used for Confident Conclusions? *Proceedings of NAACL 2025 (Long Papers)*, 3514–3533. arXiv:2408.15204. https://aclanthology.org/2025.naacl-long.179/
+- Gu, R., Sun, W., Gang, B., & Xia, X. (2026). Anytime-Valid Inference for Online Ranking of Large Language Models. *Proceedings of the 43rd International Conference on Machine Learning (ICML 2026)*, PMLR 306, 37229–37260. https://proceedings.mlr.press/v306/gu26l.html. Code: https://github.com/ranzer30/serpant_python
+- Horvitz, D. G., & Thompson, D. J. (1952). A Generalization of Sampling Without Replacement from a Finite Universe. *Journal of the American Statistical Association*, 47(260), 663–685. https://doi.org/10.1080/01621459.1952.10483446
+- Johari, R., Koomen, P., Pekelis, L., & Walsh, D. (2022). Always Valid Inference: Continuous Monitoring of A/B Tests. *Operations Research*, 70(3), 1806–1821. https://doi.org/10.1287/opre.2021.2135
+- Lambert, N., Pyatkin, V., Morrison, J., et al. (2025). RewardBench: Evaluating Reward Models for Language Modeling. *Findings of the Association for Computational Linguistics: NAACL 2025*, 1755–1797. https://aclanthology.org/2025.findings-naacl.96/
+- Lucas, R. E., Jr. (1976). Econometric Policy Evaluation: A Critique. *Carnegie-Rochester Conference Series on Public Policy*, 1, 19–46. https://doi.org/10.1016/S0167-2231(76)80003-6
+- Perdomo, J. C., Zrnic, T., Mendler-Dünner, C., & Hardt, M. (2020). Performative Prediction. *Proceedings of the 37th International Conference on Machine Learning (ICML 2020)*. arXiv:2002.06673. https://arxiv.org/abs/2002.06673
+- Tamkin, A., McCain, M., Handa, K., et al. (2024). Clio: Privacy-Preserving Insights into Real-World AI Use. arXiv:2412.13678. https://arxiv.org/abs/2412.13678
+- DeepEval documentation. Confident AI. https://deepeval.com/docs
+- LangSmith documentation. LangChain. https://docs.smith.langchain.com/

@@ -1,0 +1,465 @@
+---
+title: "Day 11 — Evaluating RAG I: the retriever"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Give a structured answer to the question of how to evaluate a RAG application, then evaluate its first component, the retriever: how it fails, how to build its golden set, which metrics to report and how to read a tuning log. **Sources.** [[C12]](https://www.youtube.com/watch?v=4zn-gSckVTQ), [[C13]](https://www.youtube.com/watch?v=9Dkz3ckRj8c), a short recap from [[S]](https://www.youtube.com/watch?v=8fNP4N46RRo), and the retrieval half of Stanford CME295 Lecture 7, [[S7]](https://www.youtube.com/watch?v=h-7S6HNq0Vg). **Prerequisites.** LLM judges (Days 5 and 6), paired comparisons and standard errors for eval scores (Day 10).
+:::
+
+Days 7 to 10 evaluated models. From today the object of evaluation is an application, a system in which a model is one part among several. Retrieval-augmented generation (RAG) is the most common such system in production, and how to evaluate it is the most predictable interview question in applied LLM work. Here we give the structure of a good answer and treat the retriever. The generator and pipeline follow on Day 12, safety on Day 13.
+
+## 11.1 RAG systems and the structured answer
+
+A RAG system does not answer from the model's weights alone. It first fetches passages from a document collection and hands them to the language model with the question, and the model is told to answer from those passages. Lewis et al. (2020) introduced the idea under this name, combining a learned retriever with a sequence-to-sequence generator.
+
+**Definition 11.1 (RAG pipeline).** A RAG pipeline has four parts ([C12 8:06](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=486s)):
+
+1. *Chunking.* The source documents, here lecture transcripts, are split into overlapping pieces of a few hundred to a thousand characters. Chunk size and overlap are tuning parameters.
+2. *Embedding.* An embedding model maps each chunk to a dense vector, stored in a vector database.
+3. *Retriever.* At query time the question is embedded too, and the $k$ nearest chunks, typically by cosine similarity, are returned as the context ([C13 9:48](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=588s)).
+4. *Generator.* A language model reads the question and the context and writes the answer ([C12 10:27](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=627s)).
+
+Stanford's Lecture 7 treats each chunking parameter as a trade-off. A chunk that is too small loses its context, one that is too large cannot be summarized well by a single embedding, and overlap carries over the material needed to read the next chunk ([S7 21:10](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1270s), [S7 22:54](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1374s)). Splitting by token count also ignores document structure such as JSON or markdown ([S7 26:27](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1587s)). The embedding dimension is a third knob: more dimensions capture more nuance at more storage and compute ([S7 20:34](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1234s)).
+
+Production systems often retrieve in two stages. A fast bi-encoder embeds query and chunks separately and compares them by a dot product to fetch candidates. A slower cross-encoder reads query and chunk jointly to re-rank them ([S 0:39](https://www.youtube.com/watch?v=8fNP4N46RRo&t=39s)). Lecture 7 develops this design in detail ([S7 24:02](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1442s)).
+
+The CampusX instructor opens the application half of his course with the interview question "How do you evaluate your RAG app?" He argues that most candidates list three or four metric names, and that a structured answer signals hands-on experience ([C12 5:49](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=349s), [C12 45:20](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=2720s)). His claim about how often it comes up is anecdotal, but the case for structure does not rest on it.
+
+The running case study is a doubt solver: a chatbot over the transcripts of every lecture in a course, which students query about what was taught ([C12 7:30](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=450s)). The proposed answer is an eval suite in three levels, followed by regression testing and online evaluation ([C12 9:55](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=595s), [C12 43:40](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=2620s)).
+
+**Definition 11.2 (Component, pipeline and application evaluation).** A *component evaluation* scores one stage with its inputs held fixed. To evaluate the generator, we feed it hand-curated context instead of the live retriever's output, so its errors are not confounded with retrieval errors ([C12 14:57](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=897s)). A *pipeline evaluation* connects the parts and scores the three pairwise relations among question, context and answer, the RAG triad ([C12 16:40](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1000s)). An *application evaluation* asks the questions a product owner cares about ([C12 18:28](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1108s), [C12 20:10](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1210s), [C12 20:46](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1246s)).
+
+The instructor compares the levels to unit, integration and system tests in software ([C12 17:54](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1074s)).
+
+| Level | Question it answers | Metrics |
+|---|---|---|
+| Component: retriever | Does it fetch the right chunks? | Recall, precision and rank-aware variants |
+| Component: generator | Given the right context, does it answer well? | Faithfulness, answer relevance, citation accuracy |
+| Pipeline (the RAG triad) | Do the parts work together on real retrieved context? | Context relevance, faithfulness (groundedness), answer relevance |
+| Application: quality | Is the answer right and useful? | Correctness, completeness, style or tone |
+| Application: safety | Can it be made to do harm? | Toxicity, PII leakage, jailbreak resistance, scope |
+| Application: operations | Can we afford to run it? | Latency, cost per query, tokens |
+
+Two further layers complete the answer. In regression testing, every change re-runs the whole suite and compares each metric with a baseline ([C12 24:46](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1486s)). The video describes three levels of maturity: manual comparison with a baseline, an experiment tracker that logs configuration and metrics for every run, and a continuous-integration gate that blocks a deploy if any metric falls more than a tolerance below baseline ([C12 29:59](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1799s), [C12 32:52](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1972s), [C12 35:44](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=2144s)). Day 15 develops these gates. In online evaluation, we log latency, cost and user feedback per interaction, run the offline metrics on sampled live traffic, watch for metrics that decline over time, and add production failures to the offline golden sets ([C12 37:59](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=2279s), [C12 40:14](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=2414s), [C12 40:47](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=2447s)). Day 14 covers this.
+
+```{mermaid}
+flowchart LR
+  A[Component<br/>retriever, generator] --> B[Pipeline<br/>RAG triad]
+  B --> C[Application<br/>quality, safety, ops]
+  C --> D[Regression gate<br/>vs baseline]
+  D --> E[Online eval<br/>traces, drift]
+  E -- failures become goldens --> A
+```
+
+A strong candidate adds three refinements the video leaves out.
+
+1. *Almost every metric in the table is itself an LLM judge.* Faithfulness, relevance, correctness, tone and toxicity are scored by a second model. That judge has bias and variance of its own (Day 5), so every number in the suite is a measurement with error.
+2. *Passing the triad is not the same as being right.* The video treats a pipeline that does well on all three triad metrics as one that works ([C12 17:54](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1074s)). But the triad never compares the answer with a reference. A pipeline that retrieves a wrong but on-topic passage and paraphrases it faithfully scores well on all three. Correctness and completeness sit at the application level for this reason.
+3. *A fixed tolerance gate ignores noise.* A rule such as "block if any metric drops by more than 3 points" fires on random judge variation when the golden set is small. Gates need repeated runs, paired comparisons or confidence intervals (Section 11.5 and Day 10).
+
+**Definition 11.3 (Reference-based and reference-free metrics).** A *reference-based* metric needs a golden answer or golden context. A *reference-free* metric needs only the question and the system's output ([C12 21:23](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1283s)).
+
+Retriever recall and precision are reference-based, and answer relevance is reference-free. The split tells us what data must exist first.
+
+The videos use DeepEval, an open-source library whose test cases and metrics follow the pattern of the Python testing framework pytest ([C12 22:31](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1351s), [C12 23:37](https://www.youtube.com/watch?v=4zn-gSckVTQ&t=1417s)). RAGAS (Es et al., 2024) and TruLens provide similar metrics. The instructor's prediction that one library will become standard is speculation. Name the tool you used and why, and note that the concepts carry across tools.
+
+*Example.* For an internal HR-policy chatbot, the whole structure fits in two minutes. The retriever was scored with contextual recall and precision on about a hundred real employee questions, with ideal answers written from the policy documents. The generator was fed curated context and scored on faithfulness and answer relevance. The triad then ran on the connected system, because faithfulness on retrieved context can differ from faithfulness on curated context. The application was scored on correctness and completeness against reference answers, tone, PII leakage, scope, and latency and cost per query. Every change re-ran the suite with paired comparisons against the baseline, and in production sampled traffic was scored the same way, with failures moved into the golden set.
+
+> **In an interview.** "I evaluate each component in isolation, the pipeline with the RAG triad, and the application on quality, safety and cost, then gate changes against a baseline and feed production failures back into the golden set."
+
+## 11.2 How retrievers fail
+
+The course's method throughout is to list the ways a component can fail and then define one metric per failure mode ([C13 21:15](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=1275s)).
+
+**Definition 11.4 (Missed and noisy context).** Context is *missed* when the chunks needed to answer are in the store but are not returned. If the answer needs chunks 1, 13 and 15 and the retriever returns 27, 28 and 29, no generator can answer correctly ([C13 22:24](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=1344s)). Context is *noisy* when needed chunks come back alongside irrelevant ones. Noise costs tokens and can distract the generator or lead it to blend unrelated material into the answer ([C13 23:34](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=1414s)).
+
+**Definition 11.5 (Recall@$k$ and precision@$k$).** Let $R$ be the set of relevant chunks for a query and $T_k$ the top $k$ retrieved. Then
+$$
+\text{Recall@}k = \frac{|R \cap T_k|}{|R|}, \qquad \text{Precision@}k = \frac{|R \cap T_k|}{k}.
+$$
+
+Recall measures misses and precision measures noise ([C13 24:46](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=1486s), [C13 25:19](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=1519s)). System-level scores average over queries. The parameter $k$ trades the two off. Raising $k$ from 5 to 10 is the cheapest way to raise recall, but each extra chunk is more likely to be noise, so precision falls. Retrieving the whole corpus gives recall 1 and precision near the base rate of relevant chunks ([C13 26:26](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=1586s)). Neither metric can be computed without knowing which chunks, or which information, are relevant to each query ([C13 28:47](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=1727s)). The golden set is therefore the binding constraint.
+
+The two failures rarely cost the same. A miss is often fatal: the generator refuses or, worse, fills the gap from its weights. Noise usually costs tokens and some distraction. Practitioners therefore tune for recall first and recover precision by re-ranking.
+
+Lecture 7 explains where misses and noise arise with a two-stage design borrowed from search and recommender systems ([S7 24:02](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1442s)). A cheap first stage cuts the corpus to roughly a hundred candidates and is built to maximize recall ([S7 24:38](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1478s)). An optional, expensive second stage reorders them so the truly relevant ones come first ([S7 25:15](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1515s)). Three scorers appear.
+
+| Scorer | How it works | Strength | Weakness |
+|---|---|---|---|
+| Bi-encoder (semantic, dense) | Query and chunk encoded separately and compared by cosine similarity; an approximate nearest-neighbor index avoids scanning every chunk ([S7 27:40](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1660s), [S7 29:35](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1775s), [S7 30:50](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1850s)) | Cheap, indexable, matches meaning | No guarantee of keyword overlap; the index approximation can drop items |
+| BM25 (lexical) | A heuristic score from term overlap between query and chunk ([S7 34:19](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2059s); Robertson & Zaragoza, 2009) | Finds chunks containing the query's words | Misses paraphrase |
+| Cross-encoder (re-ranker) | Query and chunk read together by one encoder that outputs a relevance score (Nogueira & Cho, 2019; [S7 45:48](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2748s), [S7 46:24](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2784s)) | Attention runs across both texts, capturing interactions separate embeddings miss | One forward pass per pair, so viable only on a short candidate list; cannot be indexed |
+
+The lecture recommends the Sentence Transformers library for both kinds of encoder ([S7 47:00](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2820s)). It shows why dense and lexical scoring complement each other with two toy bears that have similar pet names. Under semantic search a query naming one bear can return documents about the other, because the names sit close in embedding space, while BM25 returns only documents containing the name typed ([S7 33:45](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2025s), [S7 35:00](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2100s)). Many practitioners therefore combine the two in a *hybrid* search. The lecture does not say how the scores are fused ([S7 36:56](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2216s)).
+
+The design has three consequences for evaluation.
+
+1. *Score each stage on its own objective.* The first stage is a recall device, so we report recall at its candidate depth, such as recall@100. The re-ranker is a top-of-list device, so we report nDCG or MRR at the $k$ that reaches the prompt (Section 11.4). A single hit rate on the final top 5 cannot say which stage failed.
+2. *Stratify the golden set by query type.* Dense retrieval should underperform, and BM25 help, on questions built around exact strings: names, product codes, error IDs, clause numbers. Paraphrased questions are the reverse. An average over a set dominated by one type picks the wrong retriever for the other, so we report recall per stratum.
+3. *First-stage recall is a ceiling.* A chunk the first stage drops can never be re-ranked into the prompt, and a chunk outside the final top $k$ never reaches the generator. For this reason the lecture calls retrieval the stage that RAG depends on most ([S7 18:06](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1086s)).
+
+**Proposition 11.1 (Recall ceiling).** Let $r$ be the share of questions whose needed chunks all reach the prompt, $a_1$ the generator's accuracy when they do and $a_0$ its accuracy when they do not. End-to-end accuracy is $r\,a_1 + (1-r)\,a_0$. A generator told to answer only from context should have $a_0$ near zero, so end-to-end accuracy is capped at about $r$ whatever we do to the generator.
+
+*Remark (for economists).* Upstream recall is a selection mechanism. Every downstream metric computed on what the retriever let through, such as re-ranker nDCG on the candidates or generator faithfulness on the retrieved context, is conditional on selection, as a wage regression on the employed is conditional on participation. Good conditional scores can coexist with a poor unconditional outcome.
+
+*Example.* The video's chunk-ID illustration, with $k=5$ ([C13 33:27](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=2007s)):
+
+| Query | Relevant chunks | Retrieved | Recall | Precision |
+|---|---|---|---|---|
+| Q1 | {72, 89, 100} | {72, 81, 89, 99, 100} | 3/3 = 1.00 | 3/5 = 0.60 |
+| Q2 | {120, 111} | {1, 2, 3, 120, 5} | 1/2 = 0.50 | 1/5 = 0.20 |
+| Mean | | | 0.75 | 0.40 |
+
+Q1 has no misses but two noisy chunks, while Q2 has both failures. The averages hide that Q2 is the far more serious problem.
+
+*Example.* The recall ceiling with illustrative numbers. Of 200 questions, every needed chunk reaches the prompt for 170, so $r = 0.85$. With full context the generator is right 95% of the time, and without it the generator declines. End-to-end accuracy is $0.85 \times 0.95 \approx 0.81$. A perfect generator would lift that only to 0.85. Raising $r$ to 0.95 with the current generator would lift it to 0.90, so the cheaper route runs through the retriever.
+
+> **In an interview.** "Recall measures misses and precision measures noise. I tune for recall first, re-rank to recover precision, and score the first stage on recall at its candidate depth, because it caps everything downstream."
+
+## 11.3 Golden sets for retrieval
+
+The textbook information-retrieval golden set labels, for each question, the IDs of the relevant chunks. "What is regression testing?" maps to chunks 72, 89 and 100, and so on for about fifty rows ([C13 31:04](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=1864s)). Recall@$k$ and precision@$k$ then follow by set arithmetic, with no model in the loop.
+
+The instructor asks why this method is wrong for the doubt solver ([C13 36:25](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=2185s)). There are two reasons. The first is labeling cost. At chunk size 750 with overlap 100 the transcripts produce roughly 800 chunks, and an annotator must scan all of them for every question ([C13 40:57](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=2457s)). The second is that the labels are tied to the thing being tuned. The first thing we change to improve recall is chunk size or overlap. Re-chunking, say to 1000/150, changes the number of chunks and every ID, so the golden set no longer refers to anything, and each experiment would need a new one ([C13 42:43](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=2563s)).
+
+The chunk-ID method is fine when documents are cleanly separated, each answer lives in one document and the chunking is frozen ([C13 44:26](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=2666s)). Many enterprise search settings meet those conditions. Labeling documents rather than chunks is another common fix.
+
+**Definition 11.6 (Ideal-answer golden set).** An *ideal-answer golden set* stores, for each question, an ideal answer written from what the corpus says ([C13 46:07](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=2767s)). Ideal means faithful to the knowledge base, not objectively correct: if the lecture taught a simplified definition, the ideal answer uses it ([C13 47:17](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=2837s)). A retrieved chunk is relevant if it supports part of that answer.
+
+The ideal answer does not change when we re-chunk, re-embed or change $k$, so one golden set serves every tuning experiment ([C13 54:08](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=3248s)). The price is that an LLM judge, not set arithmetic, now decides relevance.
+
+*Remark (for economists).* A chunk-ID golden set is a measurement instrument defined in terms of the treatment. It is like measuring a training program's effect with test items that change whenever the curriculum does. In both cases the fix is to anchor the measure to the target construct, here what the user needs to know, and not to the intervention's internal units.
+
+The course lists four ways to source goldens ([C13 1:08:45](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=4125s)).
+
+| Source | Strength | Weakness |
+|---|---|---|
+| Hand-authored by a domain expert | Highest quality; questions reflect what matters | Slow, tiring past about fifty items, expensive if paid |
+| LLM-drafted, human-reviewed | Fast and cheap; the reviewer controls quality | Drafts may import facts not in the corpus, which the reviewer must remove ([C13 1:10:27](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=4227s)) |
+| Automatic synthesizer, e.g. DeepEval's | Scales to thousands | Mines the text rather than the users; questions can be stilted or about incidental details ([C13 1:15:41](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=4541s)) |
+| Production logs | Real user distribution | Unavailable before launch; selected on success signals ([C13 1:17:56](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=4676s)) |
+
+The synthetic questions in the demo included one phrased in research jargon no student would type and one about a passing example the course was not about. A synthesizer reproduces the distribution of the text, not of the users ([C13 1:15:41](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=4541s)). The instructor took the second route in the end. An LLM drafted fifteen question and ideal-answer pairs from the transcripts one at a time, and he checked each against what he had taught ([C13 1:19:06](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=4746s)).
+
+The video also suggests adding interactions that received a thumbs-up. This selects on the outcome. Users upvote answers that look plausible, and they keep asking the questions the system already handles well enough to hold them. A golden set grown this way over-represents easy successes and overstates quality, as a sample of surviving firms overstates average returns. Production logs should enter through stratified random draws from traffic, labeled after sampling, with the thumbs-down cases included on purpose.
+
+*Example.* A policy chatbot over 2,000 pages has a chunk-ID golden set of 80 questions at chunk size 500, and we want to try 800 and 1,200. On the chunk-ID route we relabel 80 questions twice, several annotator-days, or map old labels to new chunks by character offsets. With offsets, a relevant 500-character span may sit inside a 1,200-character chunk that is mostly noise, so the meaning of a relevant chunk shifts across arms. On the ideal-answer route we write 80 answers once and score every configuration with the same judge against them. The comparison is clean, at the cost of judge noise, which re-running measures.
+
+> **In an interview.** "While chunking is being tuned I store question and ideal-answer pairs, not chunk IDs, so the golden set survives any change to chunking, embeddings or $k$."
+
+## 11.4 Retrieval metrics: classical and judged
+
+The CampusX videos discuss only recall and precision. Stanford's Lecture 7 defines the four ranking metrics the retrieval literature uses most, precision@$k$, recall@$k$, reciprocal rank and NDCG, and tells students to learn their formulas ([S7 56:38](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3398s)). Our definitions match the lecture's where it states them. Hit rate comes from IR practice, not from either course.
+
+Let $\text{rank}_q$ be the position of the first relevant chunk for query $q$, and $\text{rel}_i \in \{0,1\}$ the ground-truth relevance label of the chunk at position $i$. The lecture stresses that the retriever's similarity scores enter only through the order they produce ([S7 53:03](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3183s)).
+
+**Definition 11.7 (Ranking metrics).**
+
+- *Hit rate@$k$* is the share of queries with at least one relevant chunk in the top $k$, $\frac{1}{|Q|}\sum_q \mathbf{1}[\,|R_q \cap T_{k,q}|>0\,]$. It is coarse, but meaningful when one good chunk suffices.
+- *Precision@$k$* and *recall@$k$* are as in Definition 11.5, which matches the lecture ([S7 54:47](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3287s)). Both are set metrics and ignore order within the top $k$.
+- *Mean reciprocal rank (MRR)* is $\frac{1}{|Q|}\sum_q 1/\text{rank}_q$, with $1/\text{rank}_q = 0$ if nothing relevant is returned. It rewards putting the first relevant item high and ignores the rest.
+- *Normalized discounted cumulative gain* (Järvelin & Kekäläinen, 2002) is
+$$
+\text{DCG@}k = \sum_{i=1}^{k} \frac{\text{rel}_i}{\log_2(i+1)}, \qquad \text{nDCG@}k = \frac{\text{DCG@}k}{\text{IDCG@}k},
+$$
+where IDCG is the DCG of the ideal ordering, with all relevant items first.
+
+The lecture defines reciprocal rank per query: a first relevant document at rank 2 scores 1/2. It calls the metric simpler than NDCG and usually well correlated with the others ([S7 54:10](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3250s)). Averaging over queries is the standard convention. For NDCG, cumulative gain sums relevance over the top $k$, discounting divides by a quantity that grows with rank, and normalizing by the ideal ordering makes a perfect ranking score 1 for every query, however many relevant items it has ([S7 51:16](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3076s), [S7 51:50](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3110s)). nDCG credits every relevant item, discounted by position, and handles graded relevance if $\text{rel}_i$ takes values beyond 0 and 1. The $\log_2(i+1)$ discount is the standard choice of Järvelin and Kekäläinen. The spoken lecture does not name the function.
+
+| Metric | Order-aware? | Uses all relevant items? | Use when |
+|---|---|---|---|
+| Hit rate@$k$ | No | No | One chunk usually suffices |
+| Precision@$k$ | No | Yes | Context budget is tight |
+| Recall@$k$ | No | Yes | Answers need several chunks |
+| MRR | Yes, first hit only | No | Users or generators mostly use the top result |
+| nDCG@$k$ | Yes | Yes | General ranking quality, graded relevance |
+
+A person reading search results starts from the top. A RAG generator sees all $k$ chunks at once, so order matters less, though not zero, since models attend unevenly across long contexts. Rank-aware metrics are also the only ones that register the benefit of a re-ranker that reorders a fixed set.
+
+For choosing an embedding model the lecture points to the Massive Text Embedding Benchmark, MTEB (Muennighoff et al., 2023), which reports these metrics across many retrieval tasks ([S7 56:38](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3398s), [S7 57:12](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3432s)). Like any leaderboard (Day 8), it is a filter for a shortlist. It measures general-purpose embedding quality on other people's corpora and queries and says little about our corpus and our users' phrasing. Only a domain golden set closes that external-validity gap.
+
+With ideal-answer goldens, relevance must be inferred. DeepEval provides two judge-based metrics for this (DeepEval documentation).
+
+**Definition 11.8 (Contextual recall).** Retrieve the top $k$ chunks. The judge splits the ideal answer into atomic claims and decides for each claim whether any retrieved chunk supports it. *Contextual recall* is the share of claims supported ([C13 49:33](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=2973s)).
+
+This is recall with information rather than chunks as the unit: of what the user needed to be told, how much reached the generator. RAGAS implements the same idea as context recall ([C13 55:16](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=3316s)). Because the judge decides how to split the answer into claims, a claim that merges two facts held in different chunks can be scored as unsupported. The instructor's remedies are to write ideal answers as clearly separable statements and to use a strong judge with clear instructions ([C13 55:51](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=3351s)).
+
+**Definition 11.9 (Contextual precision).** For each retrieved chunk the judge sees the question, the ideal answer and that chunk, and labels the chunk relevant if it helps produce the expected answer. No claims are extracted ([C13 57:36](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=3456s)). The DeepEval version is rank-aware ([C13 1:03:34](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=3814s)), with documented formula
+$$
+\text{CP} = \frac{1}{\#\text{relevant retrieved}} \sum_{k=1}^{n} \frac{\#\text{relevant in top }k}{k}\, r_k,
+$$
+where $r_k=1$ if the chunk at position $k$ is relevant.
+
+This is the average of precision@$k$ at the positions of the relevant chunks. It is the IR quantity called average precision, except that it is normalized by relevant chunks retrieved rather than by all relevant chunks in the corpus, which the judge cannot know.
+
+The video's arithmetic departs from this formula. It averages precision@$k$ over all five positions, which gives 0.71 for the ordering [relevant, relevant, noise, noise, noise] and 0.13 for [noise, noise, noise, relevant, relevant] ([C13 1:01:16](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=3676s), [C13 1:03:34](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=3814s)). Under the documented formula the scores are $(1/1 + 2/2)/2 = 1.00$ and $(1/4 + 2/5)/2 = 0.325$. The ranking of the two cases is the same, but the numbers are not. The coding drill reproduces the corrected values.
+
+The chunk-ID problem turned planned set arithmetic into judge metrics ([C13 1:08:09](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=4089s)), with the usual costs: variation across runs, sensitivity to the judge model and prompt, and money. Each test case also returns the judge's reasons. An average says how much is wrong, and the reasons say what ([C13 1:34:13](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=5653s)).
+
+In DeepEval each golden becomes a test case, with the question as `input`, the ideal answer as `expected_output` and the retrieved chunk texts as `retrieval_context`. The metrics take a judge model, a pass threshold and an option to return reasons, and an `evaluate` call scores every case ([C13 1:21:58](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=4918s), [C13 1:27:13](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=5233s)). Each run should log its configuration: embedding model, chunk size, overlap, $k$, judge and golden file.
+
+*Example.* An ideal answer has four claims: (a) regression testing compares a new version with a baseline, (b) it re-runs the full eval suite, (c) it can be automated in CI, (d) it should block deployment if a metric drops. Five chunks are retrieved, in this order.
+
+| Position | Chunk content | Supports | Judge label |
+|---|---|---|---|
+| 1 | Definition comparing versions | (a) | relevant |
+| 2 | Unrelated material on tokenization | none | noise |
+| 3 | Running the suite on each change | (b) | relevant |
+| 4 | CI tools and blocking a release | (c), (d) | relevant |
+| 5 | Course logistics | none | noise |
+
+Contextual recall is 4/4 = 1.00 and set precision@5 is 3/5 = 0.60. Contextual precision is $(1/1 + 2/3 + 3/4)/3 = (1 + 0.667 + 0.75)/3 = 0.81$. Swapping chunks 2 and 4 leaves recall and set precision unchanged and raises contextual precision to $(1/1 + 2/2 + 3/3)/3 = 1.00$, which is the effect a re-ranker is supposed to have.
+
+> **In an interview.** "Hit rate, precision and recall are set metrics; MRR and nDCG are rank-aware. Contextual precision is average precision over the judge's relevance labels."
+
+## 11.5 Reading a tuning log
+
+The second half of [C13] is an experiment log on the doubt solver, with fifteen goldens, a judge pass threshold of 0.7, and DeepEval contextual recall and precision. The baseline uses chunk size 750, overlap 100, a small OpenAI embedding model and $k=5$ ([C13 15:38](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=938s)).
+
+| Trial | Change | Recall | Precision | Failing cases (of 15) | Source |
+|---|---|---|---|---|---|
+| 1 | Baseline (750/100, small embedder, $k=5$) | 0.80 | 0.80 | 5 | [C13 1:34:48](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=5688s) |
+| 2 | Chunks 1000/150 (about 700 chunks) | 0.97 | 0.83 | 3 | [C13 1:35:22](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=5722s) |
+| 3 | + cross-encoder re-ranker | about 0.92 | 0.85 | 2 | [C13 1:40:56](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=6056s) |
+| 4 | + larger embedding model | 0.99 | 0.85 | 3 | [C13 1:42:06](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=6126s) |
+| 5 | $k=3$ | n/r | 0.84 | n/r | [C13 1:43:52](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=6232s) |
+
+Here n/r means not clearly reported. The instructor's reading is that larger chunks with more overlap fixed most misses, the re-ranker nudged precision up, the larger embedder pushed recall to near 1 at extra cost, and cutting $k$ to 3 did not buy the expected precision. He settled on recall of at least 0.95 and precision near 0.85 as good enough to move on to the generator ([C13 1:45:34](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=6334s)).
+
+Two remarks on the log are worth making. The first concerns the re-ranker. A re-ranker that only reorders the same five chunks cannot change set precision, only a rank-aware metric. It changes which chunks are kept only if it re-scores a larger candidate pool, say 20, and keeps the top 5. In the Stanford design the re-ranker scores about a hundred first-stage candidates, which is the second mechanism ([S7 57:48](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3468s)). The session does not make clear which mechanism the demo used. A reported re-ranker gain should name its mechanism.
+
+The second concerns noise. The instructor notes that re-running identical settings shifts the scores, because the judge is stochastic and there are only fifteen rows ([C13 1:44:59](https://www.youtube.com/watch?v=9Dkz3ckRj8c&t=6299s)).
+
+- With $n=15$, one test case is 6.7 percentage points of pass rate. The movement from 3 failures to 2 and back to 3 across trials 2 to 4 is one case each way.
+- Suppose per-question contextual precision has a standard deviation of about 0.20 across questions, an illustrative figure typical of a bounded score over easy and hard questions. The standard error of a mean over 15 questions is $0.20/\sqrt{15} \approx 0.052$, and a two-sample comparison has a standard error near 0.073. A change from 0.83 to 0.85 is about a quarter of a standard error.
+- The design is paired, with the same 15 questions under both configurations. If per-question differences have a standard deviation of 0.08, the paired standard error is $0.08/\sqrt{15} \approx 0.021$, and 0.02 is still only about one standard error. Pairing helps a lot, but not enough to separate 0.83 from 0.85.
+- Judge noise adds to this. Repeating each configuration three times and averaging reduces the judge component, but not the sampling of questions.
+
+On this evidence trial 2 is probably a real improvement: recall rose from 0.80 to 0.97 with two fewer failures, a change large relative to any plausible noise and with a clear mechanism. Trials 3 to 5 cannot be told apart. Five sequential trials on the same fifteen questions also invite specification search, since the chosen configuration is in part the one that drew favorable noise. A held-out set of questions, never used for tuning, gives the clean test.
+
+Lecture 7 lists further upgrades. *HyDE*, hypothetical document embeddings (Gao et al., 2023), addresses a mismatch: queries are short questions and chunks are long passages, so one shared encoder may not place them comparably. HyDE has an LLM write a hypothetical answer passage and retrieves with that passage's embedding instead of the question's ([S7 37:32](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2252s), [S7 38:47](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2327s)). The speaker's verdict is that it may or may not help and is worth trying ([S7 39:23](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2363s)). *Contextual retrieval* (Anthropic, 2024) has an LLM read each chunk alongside its whole document and write a short context that is prepended to the chunk before embedding, for chunks that lose their meaning once cut out ([S7 39:56](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2396s)). Prompt caching makes that per-chunk call affordable, because the document prefix repeats across calls ([S7 41:08](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2468s)).
+
+Each technique adds an LLM call, and with it cost and latency. HyDE also adds run-to-run variation in the query itself. Each should be evaluated as an ablation: the same labeled questions, base retriever against base plus one technique, paired per-question differences, and cost and latency next to recall and nDCG. HyDE can retrieve documents that confirm a wrong hypothetical answer, so we read the questions where it lowered recall, not only the mean. Contextual retrieval rewrites chunk text, so chunk-ID labels break again (Section 11.3), while ideal-answer goldens survive.
+
+*Example.* How many goldens does a paired design need to detect a 0.05 improvement in contextual precision? Take per-question differences with an illustrative standard deviation $\sigma_d = 0.10$. For a two-sided test at 5% with 80% power,
+$$
+n \approx \left(\frac{(z_{0.975}+z_{0.80})\,\sigma_d}{\delta}\right)^2 = \left(\frac{(1.96+0.84)(0.10)}{0.05}\right)^2 = 5.6^2 \approx 31.
+$$
+A 0.02 improvement would need about 196. Fifteen goldens catch large regressions and nothing subtle.
+
+> **In an interview.** "Fifteen goldens show a large, mechanistic gain like re-chunking. One- or two-point differences are noise, so I report paired bootstrap intervals and confirm on held-out questions."
+
+## 11.6 Retrieval as screening, and selection in golden sets
+
+For a given query, treat each chunk in the store as a test of the null that the chunk is irrelevant. Retrieving the chunk rejects the null.
+
+| | Chunk relevant | Chunk irrelevant |
+|---|---|---|
+| Retrieved | True positive | False positive (type I error) |
+| Not retrieved | False negative (type II error) | True negative |
+
+Precision is one minus the false discovery rate among retrieved chunks, and recall is the power of the procedure. The similarity threshold implied by $k$ is the critical value. Raising $k$ lowers the bar, so power and the false discovery rate rise together. The precision-recall curve is the retrieval analogue of trading size against power, with one twist. Because $k$ is fixed and the threshold is not, the effective critical value varies across queries, and a query with many relevant chunks gets a stricter effective threshold than one with few.
+
+Choosing $k$ is then a decision problem. If a missed chunk costs $c_{\text{FN}}$, a wrong or refused answer, and a noisy chunk costs $c_{\text{FP}}$ in tokens, latency and distraction, the right $k$ minimizes expected cost rather than any single metric. With $c_{\text{FN}} \gg c_{\text{FP}}$, as in most question answering, we choose a $k$ with high recall and accept noise. A tight context window, or evidence that noise misleads the generator, shifts the balance. A re-ranker in effect adds a second, better-powered test on the candidates that passed the first screen. That is why retrieving 20, re-ranking and keeping 5 often dominates retrieving 5.
+
+Selection in golden sets goes beyond thumbs-up logs. Synthetic goldens sample from the distribution of documents, not of queries, so a retriever that does well on questions phrased like the documents may do poorly on how users ask, a covariate-shift problem. Expert-written goldens reflect what the expert thinks users ask, which over-represents well-posed questions. Production logs suffer from survivorship: users who got bad answers early may stop using the system, so later logs under-represent hard cases. The remedy is the one from survey work. Define the target population, such as real user questions over some period, sample from it with known probabilities, label after sampling, and reweight strata if rare but important question types are oversampled.
+
+*Example.* A log shows 10,000 questions a week: 60% about leave policy, 30% about expenses and 10% about visas. We build 100 goldens split 34/33/33, because visa questions are hard and we want precision on them. Per-topic contextual recall is 0.95, 0.90 and 0.60. The unweighted average is $(0.95 \cdot 34 + 0.90 \cdot 33 + 0.60 \cdot 33)/100 = 0.82$. The traffic-weighted average is $0.6 \cdot 0.95 + 0.3 \cdot 0.90 + 0.1 \cdot 0.60 = 0.90$. Both correctly answer different questions. The weighted figure is expected recall on live traffic, and the strata are for diagnosis: the visa stratum is where the work is.
+
+> **In an interview.** "Recall is the power of a screen and precision one minus its false discovery rate. I choose $k$ from the costs of misses and noise."
+
+## Coding drill
+
+The script builds a toy retrieval problem: five queries, each with a set of relevant chunk IDs, and ranked lists from two retrievers labeled dense and hybrid. In practice hybrid retrieval combines dense embeddings with keyword matching, but here the labels only name two rankings. Part A computes hit rate, precision, recall, reciprocal rank and nDCG at $k=3$. Part B computes the rank-weighted contextual precision for two orderings of the same five chunks. Run with `python code/day11_retrieval.py`.
+
+```{.python}
+"""Day 11 drill: retrieval metrics on a toy RAG retriever.
+
+Five queries, each with a set of relevant chunk IDs and a ranked list returned
+by two retrievers. Part A computes hit rate@k, precision@k, recall@k, MRR and
+nDCG@k; Part B computes a rank-weighted 'contextual precision' of the kind
+DeepEval reports.
+Run with: python day11_retrieval.py   (needs numpy only)
+"""
+import numpy as np
+
+relevant = {
+    "q1": {"c3"},
+    "q2": {"c7", "c8"},
+    "q3": {"c1", "c4", "c9"},
+    "q4": {"c2"},
+    "q5": {"c5", "c6"},
+}
+dense = {     # ranked chunk IDs
+    "q1": ["c3", "c9", "c1", "c4", "c2"],
+    "q2": ["c1", "c7", "c2", "c8", "c3"],
+    "q3": ["c4", "c2", "c5", "c1", "c6"],
+    "q4": ["c6", "c5", "c3", "c7", "c8"],
+    "q5": ["c5", "c6", "c1", "c2", "c3"],
+}
+hybrid = {
+    "q1": ["c3", "c1", "c9", "c2", "c4"],
+    "q2": ["c7", "c8", "c1", "c2", "c3"],
+    "q3": ["c4", "c1", "c9", "c2", "c5"],
+    "q4": ["c5", "c2", "c3", "c7", "c8"],
+    "q5": ["c6", "c1", "c5", "c2", "c3"],
+}
+
+def metrics(ranked, rel, k):
+    top = ranked[:k]
+    hits = [c in rel for c in top]
+    hit = float(any(hits))
+    prec = sum(hits) / k
+    rec = sum(hits) / len(rel)
+    rr = next((1 / (i + 1) for i, c in enumerate(ranked) if c in rel), 0.0)
+    dcg = sum(h / np.log2(i + 2) for i, h in enumerate(hits))
+    idcg = sum(1 / np.log2(i + 2) for i in range(min(len(rel), k)))
+    return hit, prec, rec, rr, dcg / idcg
+
+k = 3
+print(f"Per-query metrics at k = {k} (dense retriever)")
+print(f"  {'query':5s} {'hit':>4s} {'P@k':>5s} {'R@k':>5s} {'RR':>5s} {'nDCG':>5s}")
+for q in relevant:
+    h, p, r, rr, nd = metrics(dense[q], relevant[q], k)
+    print(f"  {q:5s} {h:4.0f} {p:5.2f} {r:5.2f} {rr:5.2f} {nd:5.2f}")
+
+print(f"\nAverages over 5 queries at k = {k}")
+print(f"  {'retriever':9s} {'Hit':>5s} {'P@k':>5s} {'R@k':>5s} {'MRR':>5s} {'nDCG':>5s}")
+for name, sysrank in [("dense", dense), ("hybrid", hybrid)]:
+    m = np.array([metrics(sysrank[q], relevant[q], k) for q in relevant]).mean(axis=0)
+    print(f"  {name:9s} " + " ".join(f"{v:5.2f}" for v in m))
+
+# ===== Part B: rank-weighted "contextual precision" =====
+# DeepEval-style contextual precision is a weighted average of precision@k taken
+# at the ranks where a relevant chunk appears (the same idea as average precision,
+# AP, but normalised by the number of relevant chunks *retrieved*). It rewards
+# putting the relevant chunks first.
+def contextual_precision(ranked, rel):
+    hits, total = 0, 0.0
+    for i, c in enumerate(ranked):
+        if c in rel:
+            hits += 1
+            total += hits / (i + 1)
+    return total / hits if hits else 0.0
+
+print("\nPart B: contextual precision (top 5) for two orderings of the same chunks")
+rel = {"c7", "c8"}
+for name, order in [("relevant first", ["c7", "c8", "c1", "c2", "c3"]),
+                    ("relevant last ", ["c1", "c2", "c3", "c7", "c8"])]:
+    print(f"  {name}: precision@5 {metrics(order, rel, 5)[1]:.2f}, "
+          f"contextual precision {contextual_precision(order, rel):.2f}")
+```
+
+Output:
+
+```{.text}
+Per-query metrics at k = 3 (dense retriever)
+  query  hit   P@k   R@k    RR  nDCG
+  q1       1  0.33  1.00  1.00  1.00
+  q2       1  0.33  0.50  0.50  0.39
+  q3       1  0.33  0.33  1.00  0.47
+  q4       0  0.00  0.00  0.00  0.00
+  q5       1  0.67  1.00  1.00  1.00
+
+Averages over 5 queries at k = 3
+  retriever   Hit   P@k   R@k   MRR  nDCG
+  dense      0.80  0.33  0.57  0.70  0.57
+  hybrid     1.00  0.60  1.00  0.90  0.91
+
+Part B: contextual precision (top 5) for two orderings of the same chunks
+  relevant first: precision@5 0.40, contextual precision 1.00
+  relevant last : precision@5 0.40, contextual precision 0.33
+```
+
+What the output shows:
+
+- Hit rate flatters. The dense retriever has a hit rate of 0.80 but recall of only 0.57. For q2 and q3 it finds something relevant but misses half or two-thirds of what is needed. When answers need several chunks, hit rate is the wrong headline.
+- The data cap precision@$k$. For q1 only one chunk is relevant, so precision@3 cannot exceed 0.33 even for a perfect retriever. Averaging precision across queries with different numbers of relevant chunks mixes retriever quality with question type. Recall and nDCG are normalized per query and avoid this.
+- Rank-aware metrics see what set metrics miss. For q3 the dense retriever has recall 0.33 but reciprocal rank 1.00, because its single hit is at the top. nDCG, at 0.47, credits the top hit and penalizes the two misses. The script computes reciprocal rank over the full returned list of five, so MRR here is not truncated at $k$.
+- Part B reproduces the corrected arithmetic of Section 11.4. Both orderings have precision@5 of 0.40, but contextual precision is 1.00 when the relevant chunks lead and 0.33 when they trail, from $(1/4+2/5)/2 = 0.325$.
+- Five queries are not an evaluation. Each is 20 points of hit rate. The hybrid wins on every metric here, but a real comparison needs dozens to hundreds of queries and a paired test (Section 11.5).
+
+## Exercises
+
+*Exercise 11.1.* An interviewer asks: "How do you evaluate your RAG app?" Give a structured two-minute answer.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Three levels. Components: the retriever alone, with contextual recall and precision against question and ideal-answer goldens, and the generator alone on curated context, with faithfulness, answer relevance and citation accuracy. Pipeline: the RAG triad on the connected system. Application: correctness and completeness against references, toxicity, PII leakage, prompt injection and scope tests, and latency, cost and tokens per query. Most scores come from a judge, so I validate it against human labels and re-run it to measure its noise. Changes are compared with a baseline by paired tests, not a raw tolerance, and after launch sampled live traffic is scored the same way, with failures moved into the golden set.
+:::
+
+*Exercise 11.2.* Why do chunk-ID golden sets break during RAG development, and what replaces them?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Chunk size and overlap are the first levers pulled. Re-chunking changes every ID, so a label saying question 7 needs chunks 72, 89 and 100 no longer refers to anything, and annotators must scan hundreds of chunks per question to relabel. The replacement stores each question with an ideal answer written from the corpus. A judge decides which retrieved chunks support it, for contextual precision, and which of its claims some chunk supports, for contextual recall. The ideal answer is invariant to chunking, embedding and $k$, at the cost of judge error. Chunk-ID or document-ID labels remain fine when chunking is frozen and answers live in single documents.
+:::
+
+*Exercise 11.3.* Compute precision@5, the reciprocal rank and DeepEval-style contextual precision for a ranked list in which positions 2 and 5 are relevant, with two relevant items retrieved.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Precision@5 is 2/5 = 0.40. The reciprocal rank is 1/2 = 0.50. Contextual precision averages precision at the relevant positions, 1/2 and 2/5, giving $(0.50 + 0.40)/2 = 0.45$. With the relevant chunks at positions 1 and 2 it would be 1.00, while precision@5 stays 0.40. Set precision cannot reward a re-ranker that only reorders.
+:::
+
+*Exercise 11.4.* Your retriever has contextual recall 0.97 and precision 0.83 on fifteen goldens. A colleague's change gives 0.97 and 0.85. Should you ship it?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Not on this evidence. One question moves a fifteen-item average by several points, and the stochastic judge moves scores even on identical settings. I would bootstrap a confidence interval for the mean paired difference and re-run each configuration several times to separate judge noise from question sampling. If per-question differences have a standard deviation near 0.08, the paired standard error is about 0.02, the size of the gain. If the change is cheaper or simpler and regresses nothing, shipping it is a fine cost decision, but not a precision claim. Gains this small need a couple of hundred goldens or a held-out confirmation.
+:::
+
+*Exercise 11.5.* Design a golden set for a RAG assistant over a bank's internal compliance manuals, before launch.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Start from the questions compliance staff ask, collected from help-desk tickets, emails and interviews with a few users. Stratify by topic and difficulty: lookup, synthesis across documents, and questions the manual does not cover, where the right answer says so. Draft ideal answers with an LLM from the relevant sections, have a compliance officer correct each and remove anything not in the manuals, and write them as separable claims so contextual recall is stable. Aim for 100 to 200 items, record stratum weights, and hold out a portion never used for tuning. After launch, add a stratified random sample of production questions labeled after sampling, not only thumbs-up cases.
+:::
+
+*Exercise 11.6.* Explain the precision-recall trade-off in retrieval in the language of hypothesis testing, and say how you would choose $k$.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Each chunk is a test of the null that it is irrelevant. Retrieving an irrelevant chunk is a type I error and missing a relevant one a type II error, so recall is power and precision is one minus the false discovery rate. Raising $k$ lowers the effective critical value and raises both. I would choose $k$ by expected cost. Misses cause wrong or refused answers and noise costs tokens, so I pick a high-recall $k$ and re-rank a larger pool to recover precision, lowering $k$ if noise misleads the generator or the context budget binds.
+:::
+
+*Exercise 11.7.* Why is a golden set built from thumbs-up production interactions a biased sample, and what would you do instead?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+It selects on the outcome. Users upvote answers that look right rather than answers verified to be right, they upvote more on easy questions, and those who got bad answers may have left. The set overstates quality and under-samples the failures the eval should catch. Instead, draw a stratified random sample of production queries with known probabilities, label it afterward with expert ideal answers, add thumbs-down and escalated cases as a separate stratum, and reweight to traffic shares.
+:::
+
+*Exercise 11.8.* (Behavioral) Tell me about a time an evaluation metric misled you.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Give the situation, the misleading number, how you found out and what changed. For example: "Hit rate at 5 for a document assistant was over 90%, yet users complained about incomplete answers. The failing cases needed two or three passages and we usually returned one, which hit rate counted as a success. We switched the headline to contextual recall on ideal-answer goldens, around 70%, re-chunked with more overlap and reached the high 80s. Since then I pick the metric from how the component fails."
+:::
+
+*Exercise 11.9.* Users of a parts-catalog assistant report that questions naming a specific part number return documentation for a similar-looking part. Diagnose the problem and design the retriever evaluation.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Dense retrieval fails on exact keywords. Part numbers that differ by a character sit close in embedding space, whereas BM25 returns only documents containing the string. I would split the golden set into identifier and natural-language strata and report recall for each, since a pooled average hides the failure. Dense, BM25 and hybrid retrievers run on the same questions and are compared by paired differences. The first stage is scored on recall at its candidate depth, say 100, and the re-ranker on nDCG or MRR at the final $k$. The share of identifier questions whose correct chunk reaches the prompt caps accuracy on that stratum, so no generator fix helps until it rises. I would report the hybrid's extra cost and latency and confirm the winner on held-out questions.
+:::
+
+## Further reading
+
+Manning, Raghavan and Schütze (2008) is the standard information-retrieval textbook, free online, and its evaluation chapter covers precision, recall and ranked evaluation. Voorhees (2000) reports the first question-answering track at TREC, an early record of how the field scored systems that return short answers rather than whole documents.
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segment used: 0:39 (RAG recap: bi-encoder retrieval and cross-encoder re-ranking).
+- [S7] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 7: Agentic LLMs.* Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segments used: retrieval as the stage RAG depends on ([18:06](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1086s)); chunking and embedding knobs ([20:34](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1234s)–[26:27](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1587s)); two-stage retrieval, bi-encoders, BM25 and hybrid search ([24:02](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=1442s)–[36:56](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2216s)); HyDE, contextual retrieval and prompt caching ([37:32](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2252s)–[41:08](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2468s)); cross-encoders, retrieval metrics and MTEB ([45:48](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2748s)–[57:48](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=3468s)).
+- [C12] CampusX (2026). *How to Answer "How Do You Evaluate Your RAG App?" in GenAI Interviews.* YouTube. https://www.youtube.com/watch?v=4zn-gSckVTQ. Segments used: 5:49–45:20 (three-level suite, regression levels, online evaluation, model interview answer).
+- [C13] CampusX (2026). *How to Test RAG Retrievers (Hands-On).* YouTube. https://www.youtube.com/watch?v=9Dkz3ckRj8c. Segments used: 9:48–1:45:34 (failure modes, chunk-ID goldens, contextual recall and precision, golden sources, DeepEval structure, tuning log).
+
+### Papers and tools
+
+- Anthropic (2024). Introducing Contextual Retrieval [Blog post, September 2024]. https://www.anthropic.com/engineering/contextual-retrieval
+- Es, S., James, J., Espinosa Anke, L., & Schockaert, S. (2024). RAGAs: Automated Evaluation of Retrieval Augmented Generation. In *Proceedings of the 18th Conference of the European Chapter of the ACL: System Demonstrations (EACL 2024)*, pp. 150–158. https://aclanthology.org/2024.eacl-demo.16/
+- Gao, L., Ma, X., Lin, J., & Callan, J. (2023). Precise Zero-Shot Dense Retrieval without Relevance Labels. In *Proceedings of the 61st Annual Meeting of the ACL (Volume 1: Long Papers)*, pp. 1762–1777. https://aclanthology.org/2023.acl-long.99/
+- Järvelin, K., & Kekäläinen, J. (2002). Cumulated gain-based evaluation of IR techniques. *ACM Transactions on Information Systems*, 20(4), 422–446. https://doi.org/10.1145/582415.582418
+- Lewis, P., Perez, E., Piktus, A., et al. (2020). Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. *Advances in Neural Information Processing Systems 33 (NeurIPS 2020)*. https://arxiv.org/abs/2005.11401
+- Manning, C. D., Raghavan, P., & Schütze, H. (2008). *Introduction to Information Retrieval*. Cambridge University Press. https://nlp.stanford.edu/IR-book/
+- Muennighoff, N., Tazi, N., Magne, L., & Reimers, N. (2023). MTEB: Massive Text Embedding Benchmark. In *Proceedings of the 17th Conference of the European Chapter of the ACL (EACL 2023)*, pp. 2014–2037. https://aclanthology.org/2023.eacl-main.148/
+- Nogueira, R., & Cho, K. (2019). Passage Re-ranking with BERT. arXiv:1901.04085. https://arxiv.org/abs/1901.04085
+- Robertson, S., & Zaragoza, H. (2009). The Probabilistic Relevance Framework: BM25 and Beyond. *Foundations and Trends in Information Retrieval*, 3(4), 333–389. https://doi.org/10.1561/1500000019
+- Voorhees, E. M. (2000). The TREC-8 Question Answering Track Report. In *Proceedings of the Eighth Text REtrieval Conference (TREC-8)*, NIST Special Publication 500-246, 77–82. https://www.nist.gov/publications/trec-8-question-answering-track-report
+- DeepEval documentation (Confident AI). https://deepeval.com/docs. Contextual precision: https://deepeval.com/docs/metrics-contextual-precision. Contextual recall: https://deepeval.com/docs/metrics-contextual-recall.
+- TruLens documentation, the RAG triad. https://www.trulens.org/
+- Sentence Transformers documentation (bi-encoders and cross-encoders; recommended in [S7 47:00](https://www.youtube.com/watch?v=h-7S6HNq0Vg&t=2820s)). https://www.sbert.net/

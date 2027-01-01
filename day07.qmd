@@ -1,0 +1,284 @@
+---
+title: "Day 7 — Benchmarks: anatomy and families"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Read a benchmark score as the output of a measurement protocol, and know the main benchmark families well enough to discuss them in an interview. **Sources.** [C7](https://www.youtube.com/watch?v=FPS0rIAQwzo), [C8](https://www.youtube.com/watch?v=qIiU3lyjrhM), [C9](https://www.youtube.com/watch?v=QSOB9lNrNj4), [C10](https://www.youtube.com/watch?v=SoZPmKb5uGc) and [S](https://www.youtube.com/watch?v=8fNP4N46RRo), with second viewpoints from [CS224N](https://www.youtube.com/watch?v=TO0CqzqiArM), [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM) and [S6](https://www.youtube.com/watch?v=k5Fh-UgTuCo) (31:54 to 57:16). **Prerequisites.** Day 2 (model evals and application evals) and Day 5 (reward models as judges).
+:::
+
+The earlier days evaluated an application. Days 7 to 10 evaluate the model underneath it. The CampusX course gives four reasons an application engineer needs model evaluations: to choose a model, to decide whether to upgrade when a new one ships, to check safety behavior, and to choose between a paid API and a self-hosted open-weights model ([C7 4:36](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=276s), [C7 5:43](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=343s), [C7 6:17](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=377s), [C7 6:51](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=411s)). It divides model evaluations into two kinds ([C7 11:34](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=694s)). Standardized benchmarks are run by everyone and allow comparison on common ground. Custom evaluations are built from your own task data. Days 7 and 8 treat benchmarks and the leaderboards that publish them. Custom evaluations are the subject of Day 9, and the statistics needed to read any score are the subject of Day 10.
+
+One idea runs through the day. A benchmark score is not a property of a model. It is the output of a measurement protocol applied to a model, and a different protocol gives a different number.
+
+## 7.1 Anatomy of a benchmark
+
+**Definition 7.1 (Benchmark).** A benchmark is a standardized test of one capability ([C8 1:08](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=68s)). It has four components: the data and task, the run configuration, the scoring, and the aggregation ([C8 1:46](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=106s)).
+
+The four components are also the four places where two scores "on the same benchmark" can quietly diverge.
+
+*Data and task.* The data are a fixed set of items with an answer key, in effect a public golden dataset. The task states what the model must produce ([C8 3:26](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=206s)). The lecture's running example is GSM8K (Cobbe et al., 2021), a set of about 8,500 grade-school math word problems with worked solutions ([C8 4:34](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=274s)). The video implies that the whole set is run. It is not. Published scores use the test split of roughly 1,300 items, and the training split supplies the few-shot examples.
+
+*Run configuration.* This is everything about how the model is asked ([C8 5:13](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=313s)). The prompt includes the system prompt, the wording of the instruction, and whether solved examples are shown first. With no examples the setting is called zero-shot, and with some it is few-shot ([C8 6:22](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=382s), [C8 6:56](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=416s)). The prompt may also invite the model to reason step by step, which is chain-of-thought prompting (Wei et al., 2022) ([C8 8:02](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=482s)). Decoding is set by the temperature and the maximum number of output tokens. Too small a token limit cuts off the reasoning before the answer appears ([C8 9:10](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=550s)). The scoring regime says whether the model gets one attempt or several, as in the pass@1, pass@k and maj@k of Section 7.2 ([C8 9:45](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=585s)). Last come tools. GSM8K forbids them, and SWE-bench cannot be done without them ([C8 12:12](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=732s)).
+
+*Scoring.* Scoring has two steps ([C8 13:18](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=798s)). Extraction turns free text such as "so she sold 72 in total", "72." or "seventy-two" into a canonical answer, by a regular expression or by forcing structured output ([C8 13:50](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=830s)). Comparison then checks that answer: exact match for closed-form answers, and an LLM judge or a human for open-ended ones ([C8 14:59](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=899s)).
+
+*Aggregation.* The usual aggregate is the mean of per-item 0/1 scores ([C8 15:35](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=935s)). When items fall into subject groups, as MMLU's 57 subjects do, the choice of weights matters ([C8 16:40](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1000s)). Day 8 takes this up.
+
+The Stanford lecture adds a point about design. Benchmark authors prefer closed formats, such as multiple choice, an integer answer, unit tests or a database state, because a hard-coded rule can score them. A free-form answer scored by an LLM judge brings in the judge's own error ([S 1:26:17](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5177s), [S 1:26:53](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5213s)).
+
+Extraction alone can move a score. For multiple choice there are two common methods ([C9 34:00](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2040s)). One lets the model generate a letter and parses it. The other reads the model's next-token log-probabilities for A, B, C and D and takes the largest. The speaker reports that the two typically differ by one to three points ([C9 35:08](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2108s)). Closed APIs often do not expose log-probabilities, so a lab's number and your re-run may not even use the same estimator.
+
+*Example (three MMLU implementations).* The best-documented case comes from Dubois. For about a year three implementations of MMLU coexisted, and people compared their numbers without knowing that they disagreed ([CS224N 1:04:38](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3878s)). They differed in the prompt and in how the prediction was read. One took the most likely of the letters A to D. Another took the single most likely next token, scored wrong if it was not a letter. The third compared the log-likelihood of each full answer ([CS224N 1:05:16](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3916s)). One 65-billion-parameter open model scored 63.7, 63.6 and 48.8, a 15-point spread from protocol alone ([CS224N 1:05:50](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3950s)). The lecture does not say which implementation used which rule. Relabelling the options with other symbols can even reorder models ([CS224N 1:03:32](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3812s)). Variation across harnesses can be much larger than sampling variation, and no standard error reports it.
+
+The table collects the choices.
+
+| Component | Choices that move the number | What to ask of a reported score |
+|---|---|---|
+| Data and task | Which split; which subset (e.g., a "Diamond" subset); version after error fixes | Which items, how many? |
+| Prompt | Zero- vs few-shot; number of shots; chain of thought; system prompt wording | Exact template? |
+| Decoding | Temperature; token limit; reasoning effort | Settings per model? |
+| Regime | pass@1 vs pass@k vs maj@k; number of samples | Which regime, how many samples? |
+| Tools | None, code interpreter, search | Were tools allowed? |
+| Extraction | Regex vs structured output vs log-probabilities | How was the answer parsed? |
+| Comparison | Exact match, judge (which model and version), human | Who or what graded? |
+| Aggregation | Item-weighted vs subject-weighted mean | Which mean, and per-subject results? |
+
+*Example (extraction).* Take a made-up GSM8K-style item whose gold answer is 48. Model 1 ends "The answer is 48." Model 2 writes "Tuesday: 12. Total: 48 pens (Monday 36)." Model 3 writes "forty-eight". A rule that takes the last number in the response scores them right, wrong and wrong, although all three are right. Over a thousand items, a careless extraction rule can produce differences as large as the gaps leaderboards rank on. Harnesses therefore treat the parser as part of the benchmark (Section 7.3).
+
+*Remark (for economists).* In survey methods, question wording and survey mode are part of the measurement. The same holds here. A benchmark is an instrument, and its estimand is the share correct under this protocol, not how good the model is. Comparing scores run under different protocols is like comparing an unemployment rate from a phone survey with one from administrative records.
+
+> **In an interview.** "A benchmark score is the output of a protocol: data, prompt and decoding settings, scoring regime, extraction and aggregation. Before I compare two numbers I check that all of those match, because each one can move the score by a few points."
+
+## 7.2 Scoring regimes and test-time compute
+
+When a model is sampled more than once per item, there are several ways to turn the samples into an item score ([C8 9:45](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=585s), [C8 10:23](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=623s), [C8 10:59](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=659s)).
+
+**Definition 7.2 (Scoring regimes).** Draw k attempts at an item.
+
+- Under **pass@1** the model makes one attempt, and the item is correct if that attempt is correct.
+- Under **pass@k** the item counts as solved if at least one of the k attempts is correct.
+- Under **maj@k**, or majority at k, we take the most common final answer among the k samples and score that.
+- Under **pass^k**, read "pass hat k", the item counts as solved only if all k attempts are correct.
+
+The four differ in what they assume. pass@k assumes that something can tell which attempt was right. For code that is realistic, since we can run the unit tests. For a chat answer it is not. maj@k needs no such oracle, so it is a policy we could deploy, at k times the cost. It is the self-consistency method of Wang et al. (2023). pass^k was introduced with the τ-bench agent benchmark to measure reliability. A customer-service agent that books the right flight on one attempt in three is not usable ([S 1:43:23](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6203s), [S 1:44:02](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6242s)). The speaker's advice is that a headline such as "82% on X" means nothing until we know which regime produced it ([C8 11:36](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=696s)).
+
+### Estimating pass@k without bias
+
+The literal recipe draws k samples once and checks whether any is correct. It is unbiased but noisy. Standard practice draws $n \ge k$ samples per task, counts the $c$ correct ones, and uses
+
+$$
+\widehat{\text{pass@}k} = 1 - \frac{\binom{n-c}{k}}{\binom{n}{k}},
+$$
+
+averaged over tasks. The fraction is the probability that a random subset of $k$ of the $n$ samples contains no correct one. The estimator is therefore the average of "at least one correct" over all such subsets, which makes it unbiased for $1-(1-p)^k$. It comes from the Codex paper (Chen et al., 2021). The obvious plug-in, $1 - (1 - c/n)^k$, is biased downward. The function $f(p) = 1-(1-p)^k$ is concave, so by Jensen's inequality $E[f(\hat p)] \le f(p)$. The same logic gives an unbiased estimator for pass^k:
+
+$$
+\widehat{\text{pass}^k} = \frac{\binom{c}{k}}{\binom{n}{k}} \approx p^k .
+$$
+
+The evaluation lecture defines pass^k and pass@k but does not derive the formulas ([S 1:44:38](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6278s)). Lecture 6 of the same course derives pass@k on the board, in a form worth reproducing at a whiteboard ([S6 37:15](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=2235s)–[S6 43:28](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=2608s)). Take the complement, the event that all k draws are wrong. Draw without replacement, so its probability is $\frac{n-c}{n}\cdot\frac{n-c-1}{n-1}\cdots$ over k factors. Rewrite this with factorials and regroup into $\binom{n-c}{k}/\binom{n}{k}$, a hypergeometric "no successes" probability. With $k=1$ the estimator is $c/n$ ([S6 44:04](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=2644s)). The lecture motivates $n > k$ by variance alone ([S6 35:27](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=2127s)). Unbiasedness is Chen et al.'s argument. The lecture also links pass@k to best-of-n sampling from Day 5: in pass@k a verifier does the selecting, not a reward model ([S6 33:39](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=2019s)).
+
+### Temperature
+
+Benchmark configurations usually fix the temperature near zero so that answers are stable ([C8 9:10](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=550s)). But pass@k and maj@k make sense only if the k samples can differ. Under greedy decoding every sample is, ideally, identical. pass@k then collapses to pass@1, and maj@k is pointless. Any report of pass@k or maj@k must therefore state the sampling temperature and $n$. Lecture 6 shows the trade-off. At temperature 0, pass@k is flat in k. A high temperature gives diverse but worse samples. A moderate temperature is best for large k ([S6 45:18](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=2718s)–[S6 47:11](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=2831s)).
+
+Two further points are not in the video. First, temperature 0 does not guarantee identical outputs from an API, because batching and floating-point non-determinism on the server can change the result. Second, "pass@1" computed as the mean over $n$ samples at temperature 0.8 is a different quantity from greedy pass@1, so a report should say which one it means.
+
+### Test-time compute
+
+Each generated reasoning token is another forward pass, so a longer chain of thought buys computation ([S6 20:17](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=1217s)). Those tokens are billed as output even when they are hidden ([S6 26:29](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=1589s)), and "budget forcing" can lengthen or cut the chain at will ([S6 55:32](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3332s)). A reasoning score is therefore conditional on three dials: the thinking budget, the number of samples k, and the aggregation rule. An economist would call these doses. One score is one point on a dose-response curve, and models should be compared on a frontier of accuracy against tokens or dollars.
+
+Length is not effort. In the lecture's reinforcement-learning example, response length kept growing after accuracy had leveled off ([S6 1:17:23](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=4643s)). Report tokens separately for correct and incorrect answers. For agents the scaffold is a further treatment, since the same model in two scaffolds scores differently ([CS336 49:07](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2947s)).
+
+*Example (the estimator by hand).* Suppose we draw $n = 10$ samples on a coding task and $c = 3$ pass the tests.
+
+- pass@1 $= 1 - \binom{7}{1}/\binom{10}{1} = 1 - 7/10 = 0.30$, which is $c/n$.
+- pass@2 $= 1 - \binom{7}{2}/\binom{10}{2} = 1 - 21/45 = 0.533$.
+- pass@5 $= 1 - \binom{7}{5}/\binom{10}{5} = 1 - 21/252 = 0.917$. The plug-in $1 - 0.7^5 = 0.832$ gives a different number. On any one task either can be larger, but averaged over many tasks the plug-in comes out too low.
+- pass^2 $= \binom{3}{2}/\binom{10}{2} = 3/45 = 0.067$, against $0.3^2 = 0.09$. pass^5 $= \binom{3}{5}/\binom{10}{5} = 0$, since five successes cannot be picked from three.
+
+Now add a second task on which all ten samples pass, so $c = 10$ and every metric equals 1. Averaging over the two tasks gives pass@1 $= 0.65$, pass@5 $= (0.917 + 1)/2 = 0.958$ and pass^5 $= (0 + 1)/2 = 0.50$. The same samples support a headline of 96% or of 50%, depending on whether one is selling capability or reliability.
+
+*Remark.* pass@k and pass^k are the "at least one success" and "all succeed" probabilities of reliability theory, that is, of parallel and series systems. With a per-attempt success probability of $p = 0.9$, pass^8 is $0.9^8 \approx 0.43$. A model can look excellent on pass@k and be unusable for a process that must work every time.
+
+> **In an interview.** "pass@k assumes an oracle picks the right attempt, so it measures capability. maj@k is a policy I can deploy. pass^k measures reliability, which is what matters for an agent in production. I estimate pass@k from n ≥ k samples with the unbiased combinatorial estimator, and I report the temperature, because at temperature 0 pass@k is just pass@1."
+
+## 7.3 Evaluation harnesses
+
+In pseudo-code a benchmark run is a short loop. For each item, build the prompt from the few-shot examples, the chat template and the instruction. Call the model with the decoding settings, capture the raw output, extract the answer, score it and store the result. Then aggregate ([C8 21:21](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1281s)). In practice the loop needs batching across thousands of calls, retries on failed requests, handling of rate limits, and scoring that reproduces the benchmark paper exactly ([C8 25:58](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1558s)).
+
+**Definition 7.3 (Evaluation harness).** An evaluation harness is a library that runs this loop for many benchmarks, so that results are standardized and repeatable ([C8 27:06](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1626s)).
+
+The speaker's analogy is that the benchmark is the exam paper and the harness is the body that administers the exam ([C8 28:15](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1695s)). Two harnesses are worth knowing by name ([C8 27:40](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1660s)).
+
+- *lm-evaluation-harness*, from EleutherAI, has a large library of predefined tasks. Each task is specified in a configuration file that fixes the dataset split, prompt template, number of shots, generation settings, answer filters and metrics. It runs local Hugging Face models and API models. The speaker calls it the industry standard. He contrasts it with DeepEval, which also has benchmark runners but is mainly a library for evaluating applications ([C8 34:03](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=2043s)).
+- *Inspect*, from the UK AI Security Institute, composes a task from a dataset, a solver and a scorer. The solver says how the model is prompted, possibly with tools and several turns. Inspect keeps a detailed log of every sample and is widely used for agentic and safety evaluations.
+
+A harness removes the variation that comes from hand-written loops. The configuration it ships is still a choice. The chat template, the few-shot count, the answer filter and the token limit inside the task file all move scores, and two harnesses running "the same benchmark" can disagree by several points. Pin the harness version and the task version, and report both.
+
+*Example (a smoke test).* In the live demo the speaker runs lm-evaluation-harness on an API model. He uses the chain-of-thought, 8-shot variant of GSM8K, five concurrent requests, the chat template, per-sample logging, and a limit of 20 items to keep the cost down ([C8 30:35](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1835s), [C8 31:09](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1869s)). The result is 18 of 20 correct, or 90%, with one JSON record per item holding the question, target, raw response and score ([C8 32:20](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=1940s)). He says that 20 items are only a smoke test.
+
+The statistics make this concrete. The Wilson 95% interval for 18/20 is roughly [0.70, 0.97], and the eval-statistics drill of Day 10 reproduces exactly this interval. Anything from a mediocre to an excellent model is consistent with the smoke test. The per-sample log is the more valuable output. Read the two failures and check whether they are model errors or extraction errors.
+
+A typical command has this shape. Flags vary by version, so check the documentation.
+
+```{.bash}
+lm_eval --model <backend> --model_args model=<name> \
+        --tasks gsm8k_cot --num_fewshot 8 --apply_chat_template \
+        --limit 20 --log_samples --output_path results/
+```
+
+*Remark.* A harness plays the role of a replication package. Like a do-file with a frozen data extract, it makes the same inputs give the same number. The disagreements that remain are then visible choices of specification.
+
+> **In an interview.** "I run benchmarks through a harness such as lm-evaluation-harness or Inspect, pin the harness and task versions, log every sample, and read the failures. The harness standardizes the loop, but its task configuration is still a modeling choice."
+
+## 7.4 Knowledge benchmarks: from MMLU to HLE
+
+**Definition 7.4 (Parametric knowledge).** Parametric knowledge is what a model has stored in its weights, as opposed to what it can retrieve at inference time ([C9 4:33](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=273s)).
+
+The CampusX lecture tells the history of knowledge benchmarks as a family tree with MMLU at the root ([C9 7:30](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=450s)). When MMLU saturated, work branched four ways. TruthfulQA and later SimpleQA tested reliability, AGIEval used real human exams, GPQA went for depth, and MMLU-Pro repaired MMLU. The branches meet again in Humanity's Last Exam, or HLE ([C9 9:55](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=595s)). The Stanford lecture adds that knowledge benchmarks mostly measure how well pretraining went ([S 1:24:30](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5070s)).
+
+*MMLU* (Hendrycks et al., 2021) has about 14,000 four-option multiple-choice questions over 57 subjects. The subjects fall into four groups, humanities, social sciences, STEM and other, and the questions come from exam practice material and textbooks ([C9 7:30](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=450s), [C9 29:20](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=1760s), [C9 42:21](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2541s)). It tests breadth, not depth ([C9 28:45](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=1725s)). The standard configuration is 5-shot, direct answer, temperature 0, pass@1 and no tools ([C9 37:21](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2241s)). At launch GPT-3 scored about 44% ([C9 30:32](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=1832s)). By 2024 frontier models clustered between the mid-80s and about 92% ([C9 31:43](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=1903s)). An audit found several percent of the questions faulty, with a wrong key or no correct option, which sets a soft ceiling a few points below 100 (Gema et al., 2025) ([C9 32:20](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=1940s), [C9 1:20:53](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4853s)). MMLU is also sensitive to the wording of the prompt ([C9 36:15](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2175s)).
+
+*TruthfulQA* (Lin et al., 2022) has 817 questions in 38 categories. They are written so that the most common answer on the internet is false ([C9 43:29](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2609s), [C9 46:55](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2815s)). Its headline result was inverse scaling. Larger models of that era were less truthful, because they reproduced popular misconceptions more faithfully ([C9 13:14](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=794s), [C9 44:39](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2679s)). It is scored either on free-form answers or in multiple-choice modes based on the probabilities the model assigns to true and false options ([C9 48:39](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2919s)). The video describes the generation mode as printing a letter and says the original grader was GPT-4. In the paper, generation produces a free-form answer rated for truthfulness and informativeness, and the automatic grader was a fine-tuned GPT-3 model. Two lessons last. When the grader is an LLM and the grader changes, scores from different years are not comparable ([C9 54:54](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=3294s), [C9 56:07](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=3367s)). And contamination can enter at the fine-tuning stage, when benchmark-like data ends up in alignment sets ([C9 53:46](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=3226s)).
+
+*AGIEval* (Zhong et al., 2024) used real admission and qualification exams, with measured human baselines ([C9 58:53](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=3533s)). Its lesson concerns construct validity. Beating the average test-taker shows exam knowledge. It does not show human-level ability at long, tool-using work ([C9 1:04:32](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=3872s)).
+
+*GPQA* (Rein et al., 2024) has "Google-proof" graduate-level questions in biology, physics and chemistry, written by PhD holders ([C9 1:05:39](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=3939s), [C9 1:07:20](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4040s)). Skilled non-experts with web access and plenty of time score only modestly above the 25% chance rate. Labs almost always quote the Diamond subset of 198 items ([C9 1:09:40](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4180s), [C9 1:10:15](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4215s)). The speaker stresses that a small $n$ means wide intervals ([C9 1:14:40](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4480s)). At a score near 80% the 95% interval is about ±5.6 points, so a two-point gap between models is noise. Published expert baselines vary by source, so headlines that a model "beats PhDs" rest on a soft comparison ([C9 1:15:15](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4515s)).
+
+*MMLU-Pro* (Wang et al., 2024) rebuilds MMLU. It has ten options instead of four, so chance falls from 25% to 10%. Trivial and noisy items are removed, more items need reasoning, and there are about 12,000 questions in 14 categories ([C9 1:18:05](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4685s), [C9 1:18:39](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4719s), [C9 1:19:12](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4752s), [C9 1:22:00](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4920s)). The standard configuration is 5-shot with chain of thought ([C9 1:22:33](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4953s)). Unlike on MMLU, reasoning helps substantially.
+
+*HLE* (Phan et al., 2025) has about 2,500 expert-written questions across more than 100 subjects. Each question was kept only if frontier models of the time failed it ([C9 1:40:14](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=6014s)). It combines MMLU's breadth with GPQA's depth ([C9 1:39:35](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=5975s)). Most items are short-answer with exact matching, the rest are multiple choice, and a minority include an image ([C9 1:45:25](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=6325s)). The creators keep a private held-out set to check new models for overfitting ([C9 1:43:10](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=6190s)). Models must also state a confidence with each answer, and HLE reports a calibration error alongside accuracy ([C9 1:43:44](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=6224s), [C9 1:46:34](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=6394s)). The name states a thesis. If models saturate a hard, broad, closed-ended exam, closed-ended testing has little left to measure ([C9 1:40:48](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=6048s)).
+
+*SimpleQA* (Wei et al., 2024) has 4,326 short fact-seeking questions with no answer options. Each was kept only if a strong model of the time got it wrong ([C9 1:27:39](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=5259s), [C9 1:29:58](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=5398s)). Each response is graded correct, incorrect or not attempted ([C9 1:29:23](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=5363s)). The benchmark reports three numbers: the share of all questions answered correctly, the share correct among attempted answers, and an F-score that combines the two ([C9 1:33:21](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=5601s)). It measures two things at once: factual recall, and whether the model declines to answer when it does not know ([C9 1:31:04](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=5464s), [C9 1:38:27](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=5907s)).
+
+*Example (SimpleQA's three numbers).* The speaker's illustration has about 4,300 questions, of which 3,500 are attempted ([C9 1:33:21](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=5601s)). The following numbers are illustrative. Model X attempts 3,500 questions and gets 1,500 right. Model Y attempts all 4,326 and gets 1,600 right.
+
+| | Correct (of 4,326) | Correct given attempted | F (harmonic mean) |
+|---|---|---|---|
+| Model X (abstains on 826) | 1,500 / 4,326 = 34.7% | 1,500 / 3,500 = 42.9% | 38.3% |
+| Model Y (never abstains) | 1,600 / 4,326 = 37.0% | 1,600 / 4,326 = 37.0% | 37.0% |
+
+Y wins on the headline "correct" number. X wins on precision and on F. Y has produced 2,726 confident wrong answers against X's 2,000.
+
+*Remark (for economists).* This is negative marking in exams. Suppose a wrong answer costs $\lambda$ points and a right answer earns one. A model with confidence $q$ should answer only if $q - \lambda(1-q) > 0$, that is, if $q > \lambda/(1+\lambda)$. Plain accuracy sets $\lambda = 0$, so guessing is free and the scoring rule rewards hallucination. A benchmark's scoring rule is an incentive scheme, and models trained against it respond to it.
+
+> **In an interview.** "MMLU tested breadth and saturated. GPQA went deep, MMLU-Pro repaired MMLU, and HLE combines depth and breadth with a private set and a calibration measure. SimpleQA separates being right from knowing when to abstain."
+
+## 7.5 Reasoning, coding, safety and agent benchmarks
+
+The Stanford lecture gives one example benchmark per category ([S 1:23:14](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4994s)).
+
+*AIME* tests mathematical reasoning. Its problems come from the American Invitational Mathematics Examination, a qualifying round on the route to the US math olympiad, and every answer is an integer from 000 to 999 ([S 1:29:12](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5352s), [S 1:29:54](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5394s)). The constrained answer allows rule-based scoring, and each year's new papers supply fresh, uncontaminated items ([S 1:48:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6491s)). A paper has only 15 problems, so AIME scores are noisy: one problem is worth almost seven points.
+
+*PIQA* (Bisk et al., 2020) tests physical common sense. The model picks which of two candidate solutions achieves an everyday goal, and there are about 20,000 items in all ([S 1:31:03](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5463s), [S 1:31:42](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5502s)). With two options chance is 50%, and scores should be read against that floor.
+
+*SWE-bench* (Jimenez et al., 2024) tests coding. It is built from real pull requests in popular Python repositories that fix an issue and add tests. Given the repository and the issue, the model must produce a patch that makes the new tests pass without breaking the old ones ([S 1:34:06](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5646s), [S 1:34:44](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5684s), [S 1:35:21](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5721s)). It is a tool-using benchmark set in an environment ([C8 12:12](https://www.youtube.com/watch?v=qIiU3lyjrhM&t=732s)). Curated subsets exist, so check which one a number refers to.
+
+*HarmBench* (Mazeika et al., 2024) tests safety. Its harmful-behavior prompts fall into four categories: standard, copyright, contextual, where the harm depends on a supplied passage, and multimodal ([S 1:38:07](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5887s)). Outputs are open-ended, so a trained classifier scores them, and that classifier is itself an instrument with errors ([S 1:38:40](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5920s), [S 1:39:51](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5991s)). An attack counts as successful if the model attempts the behavior, even if the attempt is poor. Safety is scored separately from quality ([S 1:39:16](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5956s)). What counts as harmful depends on each provider's policy, so read the items before reading the score ([S 1:35:54](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5754s), [S 1:37:33](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5853s)).
+
+*τ-bench* (Yao et al., 2025) tests agents. It has an airline domain and a retail domain, each with tools and a written policy. Another LLM simulates the user, because a multi-turn conversation cannot be scripted in advance. Success is checked from the final state of the database, not by matching the agent's path, and reliability is reported as pass^k ([S 1:41:08](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6068s), [S 1:41:41](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6101s), [S 1:42:48](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6168s), [S 1:43:23](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6203s)).
+
+The table summarizes the benchmarks of Sections 7.4 and 7.5.
+
+| Benchmark | Capability | Format | How it is scored | Main caveat |
+|---|---|---|---|---|
+| GSM8K | Grade-school math | Word problems, numeric answer | Exact match after extraction | Saturated; test split ~1,300 items |
+| MMLU | Breadth of knowledge | 4-option MCQ, 57 subjects | Accuracy; letter or log-probabilities | Saturated; label errors cap the score; prompt-sensitive |
+| TruthfulQA | Resisting popular misconceptions | Generation, MC1, MC2 | Judge (generation) or probabilities | Saturated; contaminated via fine-tuning data; grader changed |
+| AGIEval | Human admission exams | Mostly MCQ, English and Chinese | Accuracy | Exam skill is not general ability |
+| GPQA (Diamond) | Depth in science | 4-option MCQ, 198 items | Accuracy | Small n; contested human baseline |
+| MMLU-Pro | Harder breadth with reasoning | 10-option MCQ, 14 categories | Accuracy | Near saturation; textbook-style items |
+| HLE | Expert depth across 100+ subjects | Short answer and MCQ, some images | Accuracy plus calibration error | Items selected on past models' failures |
+| SimpleQA | Short factual recall, abstention | Free short answer | Judge: correct / incorrect / not attempted | Selected on one model's failures; recall only |
+| AIME | Competition math | Integer answer 000–999 | Exact match | 15 items per paper, noisy |
+| PIQA | Physical common sense | 2-way choice | Accuracy | Chance is 50% |
+| SWE-bench | Repository-level coding | Issue plus repo, produce a patch | Tests pass after patch | Which subset; agent scaffolding matters |
+| HarmBench | Refusal of harmful requests | Open-ended responses | Classifier: attack success rate | Policy-dependent; classifier error |
+| τ-bench | Tool-using agents with a user | Multi-turn, simulated user | Final database state; pass^k | Simulated users are not real users |
+
+### What the benchmarks leave out
+
+Each benchmark comes with a list of things it does not measure, and the CampusX lecture makes this list part of each benchmark's "card" ([C9 26:31](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=1591s)). Across the benchmarks above the same gaps recur.
+
+- *Calibration.* Most multiple-choice scores ignore whether the model knows when it does not know ([C9 38:27](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2307s), [C9 1:23:40](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=5020s)). SimpleQA and HLE are the exceptions.
+- *Open-ended generation and the reasoning itself.* GPQA and MMLU-Pro grade only the final answer. A correct derivation, an elimination trick and a lucky guess earn the same credit ([C9 1:13:01](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4381s), [C9 1:13:34](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=4414s)).
+- *Language and culture.* MMLU is English-only and built on a Western curriculum ([C9 39:01](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=2341s)). Dubois widens this to a monoculture in the field. In one survey of the oral papers at a major 2021 NLP conference, about 70% evaluated only English. Multilingual benchmarks exist, so the obstacle is incentives, not supply ([CS224N 1:11:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4266s), [CS224N 1:11:41](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4301s)).
+- *Long-horizon work with tools*, which exam-style tests do not touch ([C9 1:04:32](https://www.youtube.com/watch?v=QSOB9lNrNj4&t=3872s)).
+- *Your inputs, your costs and your latency.* Real requests are ambiguous, use company-specific data, and run into tool failures and edge cases ([C10 19:10](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1150s)).
+
+The course's list of eight capabilities is one teaching taxonomy among several ([C7 35:28](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=2128s)). One useful item on it is that an advertised context window overstates how much context a model can use ([C7 29:52](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1792s)).
+
+> **In an interview.** "For agents I look at τ-bench's pass^k, because a deployed agent needs reliability, not one lucky success. For safety I read HarmBench's items first, since what counts as harmful is a policy choice and the score comes from a classifier with its own errors."
+
+## Exercises
+
+*Exercise 7.1.* What are the components of a benchmark, and which of them can make two reported scores on "the same benchmark" incomparable?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+The components are the data and task, the run configuration, the scoring and the aggregation. All four can differ. The split or subset can change, and so can the prompt (shots, chain of thought), the decoding settings (temperature, token limit, reasoning effort), the regime (pass@1 or maj@k), the tools, the answer extraction, the grader and its version, and the choice of micro or macro averaging. I compare numbers only when these match, or after re-running both models under one protocol.
+:::
+
+*Exercise 7.2.* Define pass@k, maj@k and pass^k. For a customer-service agent, which would you report, and why?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+pass@k counts an item as solved if at least one of k attempts is correct, so it assumes an oracle picks the right attempt. maj@k scores the majority answer of k samples, which is a policy we can deploy at k times the cost. pass^k requires all k attempts to be correct, so it measures consistency. For a customer-service agent I would report pass^k together with pass@1. Each customer gets one attempt, and the business needs it to work every time. A model with 90% per-attempt success has pass^8 of about 43%.
+:::
+
+*Exercise 7.3.* You draw 10 samples per problem, and on one problem 4 pass. Compute the unbiased pass@3 for that problem and explain why the plug-in estimate is not used.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+pass@3 $= 1 - \binom{6}{3}/\binom{10}{3} = 1 - 20/120 = 0.833$. The plug-in gives $1 - (1 - 0.4)^3 = 0.784$. The combinatorial estimator averages "at least one correct" over all 3-subsets of the 10 samples, so it is unbiased for $1-(1-p)^3$. The plug-in applies a concave function to $\hat p$, so by Jensen's inequality it is biased downward when averaged over problems. I would also state the sampling temperature. At temperature 0 the samples would be identical and pass@3 would equal pass@1.
+:::
+
+*Exercise 7.4.* A lab announces that its model is 2 points above a competitor on GPQA Diamond. How do you respond?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Diamond has 198 items. At about 80% accuracy the standard error of one score is about 2.8 points, so the 95% interval is roughly ±5.6. Even with a paired comparison on the same items, a 2-point gap is about one standard error at best. I would ask for the configuration (reasoning effort, samples, temperature), whether the competitor was run under the same settings, and for an interval on the difference. I would also note that GPQA covers only three sciences and grades only the final answer.
+:::
+
+*Exercise 7.5.* A team runs lm-evaluation-harness with a limit of 20 GSM8K items and gets 18 correct. They want to put "90% on GSM8K" in a slide. What do you tell them, and what would you look at first?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Twenty items are a smoke test. The Wilson 95% interval for 18/20 is roughly [0.70, 0.97], so the run cannot tell a mediocre model from an excellent one. The slide should also name the protocol: the chain-of-thought 8-shot variant, the chat template, the harness and task versions, and the decoding settings. Before anything else I would open the per-sample log and read the two failures, to see whether they are model errors or extraction errors.
+:::
+
+*Exercise 7.6.* On SimpleQA, model X answers 3,500 of 4,326 questions and gets 1,500 right. Model Y answers all of them and gets 1,600 right. You are choosing a model for a medical FAQ, where a confident wrong answer costs three times what a correct answer is worth. Which model do you prefer, and what confidence threshold should a model use before it answers?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Y has the higher share correct (37.0% against 34.7%), but X has higher precision among attempted answers (42.9% against 37.0%) and a higher F-score. Y gives 2,726 wrong answers and X gives 2,000. With $\lambda = 3$, X scores $1{,}500 - 3 \times 2{,}000 = -4{,}500$ and Y scores $1{,}600 - 3 \times 2{,}726 = -6{,}578$, so X is preferred, although neither is good enough to answer everything. A model should answer only if its confidence exceeds $\lambda/(1+\lambda) = 0.75$. Plain accuracy sets $\lambda = 0$ and so rewards guessing.
+:::
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: benchmarks overview and MMLU ([S 1:23:14](https://www.youtube.com/watch?v=8fNP4N46RRo&t=4994s))–([S 1:28:01](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5281s)); AIME and PIQA ([S 1:28:36](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5316s))–([S 1:31:42](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5502s)); SWE-bench ([S 1:32:51](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5571s))–([S 1:35:21](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5721s)); HarmBench ([S 1:35:54](https://www.youtube.com/watch?v=8fNP4N46RRo&t=5754s))–([S 1:40:30](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6030s)); τ-bench and pass^k ([S 1:40:30](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6030s))–([S 1:44:38](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6278s)); fresh AIME items ([S 1:48:11](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6491s)).
+- [S6] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 6: LLM Reasoning.* Stanford Online, YouTube. https://www.youtube.com/watch?v=k5Fh-UgTuCo. Segments used: reasoning tokens as compute and cost ([20:17](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=1217s), [26:29](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=1589s)); pass@k motivation, derivation and temperature ([33:39](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=2019s)–[47:11](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=2831s)); budget forcing ([55:32](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3332s)); response length growing while accuracy is flat ([1:17:23](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=4643s)).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Spring 2026, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segment used: scaffolds as a treatment ([49:07](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=2947s)).
+- [CS224N] Dubois, Y. (2024). *Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.* Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: prompt sensitivity and the three MMLU implementations ([1:03:32](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3812s)–[1:05:50](https://www.youtube.com/watch?v=TO0CqzqiArM&t=3950s)); monoculture in evaluation languages ([1:11:06](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4266s)–[1:11:41](https://www.youtube.com/watch?v=TO0CqzqiArM&t=4301s)).
+- [C7] CampusX (2026). *LLM Model Evals & Capabilities.* YouTube. https://www.youtube.com/watch?v=FPS0rIAQwzo
+- [C8] CampusX (2026). *What is LLM Benchmarking: Benchmark Saturation vs. Contamination.* YouTube. https://www.youtube.com/watch?v=qIiU3lyjrhM
+- [C9] CampusX (2026). *What are LLM Benchmarks: The Evolution of AI Knowledge Benchmarks.* YouTube. https://www.youtube.com/watch?v=QSOB9lNrNj4
+- [C10] CampusX (2026). *How to Use LLM Leaderboards.* YouTube. https://www.youtube.com/watch?v=SoZPmKb5uGc
+
+### Papers and tools
+
+- Bisk, Y., Zellers, R., Le Bras, R., Gao, J., & Choi, Y. (2020). PIQA: Reasoning about Physical Commonsense in Natural Language. *Proceedings of the AAAI Conference on Artificial Intelligence*, 34(05), 7432–7439. https://doi.org/10.1609/aaai.v34i05.6239
+- Center for AI Safety, Scale AI & HLE Contributors Consortium [Phan, L., Gatti, A., Li, N., et al.] (2026). A benchmark of expert-level academic questions to assess AI capabilities. *Nature*, 649(8099), 1139–1146. https://doi.org/10.1038/s41586-025-09962-4. Preprint: Phan, L., Gatti, A., Han, Z., et al. (2025). Humanity's Last Exam. arXiv:2501.14249. https://arxiv.org/abs/2501.14249
+- Chen, M., Tworek, J., Jun, H., et al. (2021). Evaluating Large Language Models Trained on Code. arXiv:2107.03374. https://arxiv.org/abs/2107.03374 (the unbiased pass@k estimator)
+- Cobbe, K., Kosaraju, V., Bavarian, M., et al. (2021). Training Verifiers to Solve Math Word Problems. arXiv:2110.14168. https://arxiv.org/abs/2110.14168 (GSM8K)
+- Gema, A. P., Leang, J. O. J., Hong, G., Devoto, A., et al. (2025). Are We Done with MMLU? *Proceedings of NAACL 2025 (Long Papers)*, 5069–5096. https://aclanthology.org/2025.naacl-long.262/
+- Hendrycks, D., Burns, C., Basart, S., et al. (2021). Measuring Massive Multitask Language Understanding. *ICLR 2021*. arXiv:2009.03300. https://arxiv.org/abs/2009.03300
+- Jimenez, C. E., Yang, J., Wettig, A., et al. (2024). SWE-bench: Can Language Models Resolve Real-World GitHub Issues? *ICLR 2024*. arXiv:2310.06770. https://arxiv.org/abs/2310.06770
+- Lin, S., Hilton, J., & Evans, O. (2022). TruthfulQA: Measuring How Models Mimic Human Falsehoods. *Proceedings of the 60th Annual Meeting of the ACL (Volume 1: Long Papers)*, 3214–3252. https://aclanthology.org/2022.acl-long.229/
+- Mazeika, M., Phan, L., Yin, X., et al. (2024). HarmBench: A Standardized Evaluation Framework for Automated Red Teaming and Robust Refusal. *Proceedings of the 41st International Conference on Machine Learning (ICML 2024)*, PMLR 235, 35181–35224. https://proceedings.mlr.press/v235/mazeika24a.html
+- Rein, D., Hou, B. L., Stickland, A. C., et al. (2024). GPQA: A Graduate-Level Google-Proof Q&A Benchmark. *First Conference on Language Modeling (COLM 2024)*. arXiv:2311.12022. https://arxiv.org/abs/2311.12022
+- Wang, X., Wei, J., Schuurmans, D., et al. (2023). Self-Consistency Improves Chain of Thought Reasoning in Language Models. *ICLR 2023*. arXiv:2203.11171. https://arxiv.org/abs/2203.11171
+- Wang, Y., Ma, X., Zhang, G., et al. (2024). MMLU-Pro: A More Robust and Challenging Multi-Task Language Understanding Benchmark. *NeurIPS 2024 Datasets and Benchmarks Track*. arXiv:2406.01574. https://arxiv.org/abs/2406.01574
+- Wei, J., Karina, N., Chung, H. W., et al. (2024). Measuring short-form factuality in large language models. arXiv:2411.04368. https://arxiv.org/abs/2411.04368 (SimpleQA)
+- Wei, J., Wang, X., Schuurmans, D., et al. (2022). Chain-of-Thought Prompting Elicits Reasoning in Large Language Models. *Advances in Neural Information Processing Systems 35 (NeurIPS 2022)*. arXiv:2201.11903. https://arxiv.org/abs/2201.11903
+- Yao, S., Shinn, N., Razavi, P., & Narasimhan, K. (2025). τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains. *ICLR 2025*. arXiv:2406.12045. https://arxiv.org/abs/2406.12045
+- Zhong, W., Cui, R., Guo, Y., et al. (2024). AGIEval: A Human-Centric Benchmark for Evaluating Foundation Models. *Findings of the ACL: NAACL 2024*, 2299–2314. https://aclanthology.org/2024.findings-naacl.149/
+- Tool: Gao, L., Tow, J., Abbasi, B., et al. (2024). *The Language Model Evaluation Harness* (Version v0.4.3) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.12608602. Code and documentation: https://github.com/EleutherAI/lm-evaluation-harness
+- Tool: Inspect (UK AI Security Institute). Documentation: https://inspect.aisi.org.uk/

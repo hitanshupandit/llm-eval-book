@@ -1,0 +1,287 @@
+---
+title: "Day 9 — Choosing a model"
+---
+
+::: {.callout-note appearance="minimal"}
+**Aim.** Choose a model for one task the way a careful applied economist would: written requirements, a leaderboard shortlist, a custom eval under a fixed protocol, and a decision priced in money. **Sources.** [C7](https://www.youtube.com/watch?v=FPS0rIAQwzo), [C10](https://www.youtube.com/watch?v=SoZPmKb5uGc), [C11](https://www.youtube.com/watch?v=RG5A-W3eMHI) and [S](https://www.youtube.com/watch?v=8fNP4N46RRo), with short additions from [S6](https://www.youtube.com/watch?v=k5Fh-UgTuCo) and [CS336](https://www.youtube.com/watch?v=JpAxdTWQJxM). **Prerequisites.** Day 2 (model evals and application evals), Day 7 (pass@k and test-time compute), Day 8 (leaderboards). Day 10 supplies the statistics that this day relies on.
+:::
+
+Day 8 closed with the rule that leaderboards filter and custom evals decide ([C10 28:50](https://www.youtube.com/watch?v=SoZPmKb5uGc&t=1730s)). This day is about the deciding. Most of it follows the CampusX hands-on session, which selects a model for a text-to-SQL feature from start to finish. The rest puts that choice in terms an economist already uses: constraints, a Pareto frontier, expected value per query, and the price of an input. The lecture's own results rest on 20 questions. What 20 questions can support is the subject of Day 10.
+
+## 9.1 Why custom evals: the email router
+
+The CampusX course defines a model evaluation in four steps: choose the capability, choose or build a test of it, run the model under a fixed protocol, and score and interpret the result ([C7 9:15](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=555s)). A public benchmark fills the second step with a shared test. Its virtue is comparability across models and across papers.
+
+**Definition 9.1 (Custom eval).** A custom eval fills the second step with items drawn from the user's own task. It gives up comparability in exchange for relevance ([C7 11:34](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=694s)).
+
+The argument for custom evals is that a generic ranking can point to the wrong model for a narrow task ([C7 13:21](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=801s)).
+
+*Example.* The speaker's illustration is a support-email router for a food-delivery company. Each incoming email is classified as billing, technical or refund, and its urgency is estimated ([C7 13:55](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=835s)). Two candidates are run on a few hundred labeled past emails:
+
+| (Speaker's illustration) | Model A | Model B |
+|---|---|---|
+| Leaderboard standing | Top | Mid-table |
+| Price per million tokens | about $15 | about $0.50 |
+| Category accuracy | 94% | 91% |
+| Urgency accuracy | 88% | 87% |
+| Latency | about 4 s | under 1 s |
+
+His conclusion is that B is the better value. A small loss of accuracy buys a large saving in cost and latency, and benchmarks alone would have chosen A ([C7 17:21](https://www.youtube.com/watch?v=FPS0rIAQwzo&t=1041s)). The captions garble the per-email cost figures, so we do not repeat them.
+
+An economist would make the trade-off explicit. Assume, as our own illustration, about 1,000 tokens per email. Then A costs about $0.015 per email and B about $0.0005, a difference of $0.0145. B misroutes 3 more emails per 100. B is the better choice whenever a misrouted email costs less than
+
+$$
+\frac{\$0.0145}{0.03} \approx \$0.48 ,
+$$
+
+which is less than a minute of a support agent's time. If misroutes are cheap to fix, B wins on price alone, before latency is counted. If a misrouted urgent refund loses a customer, A may be worth its price. The decision turns on a number the eval does not produce, the cost of an error. That number has to come from the business.
+
+*Remark.* The comparison also has a sampling error. With 300 emails per model scored independently, the standard error of a 3-point difference is about $\sqrt{0.94\cdot0.06/300 + 0.91\cdot0.09/300} \approx 2.1$ points. The gap is therefore about 1.4 standard errors. Both models answered the same emails, so a paired analysis (Day 10) would be sharper. Either way, "94 versus 91" should be reported with an interval.
+
+> **In an interview.** "Benchmarks tell me which models are plausible. A custom eval on my own data tells me which is best for this task. Then I turn the accuracy gap into money: the cheaper model wins if its extra errors cost less than the price difference per request."
+
+## 9.2 Requirements and the cost of a query
+
+The CampusX session casts the class as engineers at a large cricket-statistics website. They must build a feature in which a fan types a question in English, an LLM turns it into SQL against a fixed schema, the database runs the query, and the result is shown ([C11 5:43](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=343s), [C11 7:28](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=448s)). This is text-to-SQL, not retrieval-augmented generation. The prompt always holds the same schema, and no documents are retrieved ([C11 10:19](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=619s)). The selection has three steps: requirements, a leaderboard shortlist, and a custom eval of the shortlist ([C11 11:27](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=687s)). The diagram adds the decision stage and the feedback from production that the rest of this day describes.
+
+```{mermaid}
+flowchart LR
+  R[Requirements<br/>task, budget, latency,<br/>deployment, correctness] --> L[Leaderboard filter<br/>hard constraints,<br/>composite score]
+  L --> S[Shortlist<br/>five candidates]
+  S --> G[Golden set +<br/>fixed protocol]
+  G --> E[Scores with intervals,<br/>cost and latency]
+  E --> D[Decision<br/>frontier and expected value]
+  D -. production failures .-> G
+```
+
+Requirements are written down before anyone opens a leaderboard. The leaderboard is then read against those needs, not for its rank-1 entry ([C11 45:27](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2727s)). For the cricket feature they are:
+
+- Task: text-to-SQL ([C11 13:10](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=790s)).
+- Cost ceiling: set from the feature's business value. The feature is a retention play, since more time on site means more ad revenue, so the budget comes from the product side ([C11 14:52](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=892s), [C11 15:26](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=926s)). The speaker's ceiling is ₹3 lakh a month ([C11 16:38](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=998s)). The figure later appears as ₹1 lakh, and the filtering prepared before class used ₹5 lakh. We use ₹3 lakh throughout.
+- Latency: two to three seconds. Fans asking during a live match will assume a slower answer is broken ([C11 40:25](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2425s)). This rules out models that think for a long time before answering ([C11 40:59](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2459s)).
+- Context length: irrelevant here, since every question stands alone ([C11 41:32](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2492s)).
+- Deployment: no sensitive data, so public APIs are acceptable ([C11 42:06](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2526s)).
+- Correctness: it matters a great deal, because a wrong record gets screenshotted and shared ([C11 43:14](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2594s)).
+
+**Definition 9.2 (Cost per query).** Providers price input and output tokens separately, with output dearer ([C11 21:09](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=1269s)). The cost per query is the number of input tokens times the input price plus the number of output tokens times the output price.
+
+In the cricket feature the prompt, made of the system instruction, the schema and the question, comes to about 400 input tokens. The SQL answer is about 100 output tokens ([C11 22:54](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=1374s)). At the speaker's illustrative frontier price of $10 per million input tokens and $50 per million output tokens,
+
+$$
+\text{cost per query} = 400 \times \tfrac{10}{10^6} + 100 \times \tfrac{50}{10^6} = 0.004 + 0.005 = \$0.009 .
+$$
+
+Monthly cost is cost per query × queries per day × 30 × the exchange rate, for which he uses ₹95 per dollar ([C11 26:16](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=1576s)). His worked total of about ₹12.8 lakh a month, roughly four times the ceiling, uses 50,000 queries a day ([C11 27:20](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=1640s)). Earlier he assumes about 5,000 a day ([C11 25:41](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=1541s)), at which the same model costs about ₹1.28 lakh. On either figure the binding input is volume. Volume is spiky on big-match days, so the budget should be planned for peaks, not for the daily mean ([C11 25:09](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=1509s)).
+
+**Definition 9.3 (Blended price).** A blended price is a single price per million tokens that averages the input and output prices at a stated input:output ratio. Leaderboards often show it at 4:1 ([C11 52:53](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3173s)).
+
+*Example.* At 4:1, $(4 \times 10 + 1 \times 50)/5 = \$18$ per million ([C11 53:27](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3207s)). This application's own ratio is 400:100, exactly 4:1, so the blended price applies directly: $500 \times 18/10^6 = \$0.009$, the same figure ([C11 54:35](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3275s)). When an application's ratio differs from the leaderboard's, the cost must be recomputed from the separate prices.
+
+**Definition 9.4 (Prompt caching).** When the start of a prompt is identical across calls, a provider can cache that prefix. The first write costs a little more than normal input. Later hits cost about a tenth of the input price for as long as the entry lives, its time-to-live, which might be five minutes or an hour ([C11 32:20](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=1940s), [C11 34:04](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2044s), [C11 34:40](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2080s)).
+
+*Example.* Most of the cricket prompt, the system instruction and the schema, is the same on every call. Suppose 350 of the 400 input tokens are a cached prefix. Then
+
+$$
+350 \times \tfrac{1}{10^6} + 50 \times \tfrac{10}{10^6} + 100 \times \tfrac{50}{10^6} = 0.00035 + 0.0005 + 0.005 \approx \$0.0059 ,
+$$
+
+about a third less than $0.009.
+
+*Remark.* The lecture does not make two further points. The saving is capped, because the output tokens, at five times the input price, are now most of the bill. And some providers cache only prefixes above a minimum length, which a 350-token prefix may not reach. Caching helps much less in a RAG chatbot, where most of the prompt is retrieved text that changes on every call ([C11 38:04](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2284s)).
+
+## 9.3 The shortlist, the golden set and the scorer
+
+Text-to-SQL leaderboards exist, but the speaker rejects the ones he checks. Some are out of date, and some rows are fine-tuned or multi-component systems rather than models one can call ([C11 47:12](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2832s), [C11 47:45](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2865s), [C11 48:18](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2898s)). This is a useful caution about what a leaderboard row measures. He falls back on a general coding leaderboard that aggregates several coding benchmarks and lists price, speed and context length. Coding ability serves as a proxy for SQL ability ([C11 48:52](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2932s), [C11 49:28](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=2968s)).
+
+The shortlisting recipe has four steps ([C11 56:16](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3376s), [C11 56:49](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3409s), [C11 58:40](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3520s), [C11 1:02:03](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3723s)):
+
+1. Compute each model's monthly cost and drop every model over the ceiling. This is a hard constraint.
+2. Min–max normalize the coding rating and the speed column to [0, 1].
+3. Score each model as 0.9 × normalized rating + 0.1 × normalized speed. Speed gets little weight because the output is short ([C11 59:48](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3588s)).
+4. Sort, take the top ten, remove any that cannot be used, and pick five finalists for variety across vendors and price tiers ([C11 1:04:49](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3889s)).
+
+**Remark (for economists).** The recipe has three problems, each fixable.
+
+- Min–max normalization depends on the choice set. The normalized score of model A changes when model C enters or leaves the filtered set, because C may set the minimum or the maximum. This is a failure of independence of irrelevant alternatives. Fixed reference points avoid it, for example the rating of a named baseline model, or ranks within a fixed panel.
+- The weights are arbitrary. The speaker says himself that 98:2 or 75:25 would be defensible ([C11 1:00:52](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=3652s)). A report should say whether the shortlist changes across a range of weights.
+- Throughput is not latency. Tokens per second measure generation speed. For a 100-token answer the wait is dominated by time to first token, network overhead and any hidden reasoning tokens. In the lecture the model that turned out slowest in practice was a reasoning model whose thinking time the speed column did not show ([C11 1:45:39](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6339s)). Latency should be measured directly during the custom eval.
+
+**Definition 9.5 (Golden set).** A golden set is a collection of inputs paired with validated correct outputs. Here it is a set of question and gold-SQL pairs, written by an analyst and validated by running each query against the database ([C11 1:09:23](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4163s)).
+
+The set should match the real distribution of user questions, for example by mixing easy, medium and hard items. It should also vary the SQL constructs needed, such as joins, subqueries and window functions ([C11 1:11:08](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4268s)). An LLM may draft items, but a human must check every one ([C11 1:11:42](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4302s)). Size trades labeling cost and API spend against precision: five models on 500 questions is 2,500 calls. The speaker suggests 50 to 500 items, with the set growing after launch as production failures are added ([C11 1:16:20](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4580s), [C11 1:17:27](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4647s)). The class demo uses 20 deliberately hard questions so that the models separate ([C11 1:17:27](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4647s)).
+
+Two cautions apply. First, the gold queries in the demo were checked only for whether they run, not for whether they answer the question ([C11 1:22:41](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4961s)). A wrong gold query penalizes every model that gets the question right. When all candidates fail the same item, the gold answer is the first thing to re-check. Second, an all-hard set measures relative strength, not the accuracy users will see. A forecast of production accuracy needs items weighted to the real question mix.
+
+**Definition 9.6 (Execution match).** Execution match scores a generated query by running it and the gold query and comparing the result tables, not the SQL strings. String comparison is the wrong criterion because many different queries return the same correct table ([C11 1:13:24](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4404s)).
+
+The scorer in the lecture works as follows ([C11 1:14:01](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4441s)):
+
+1. If the row counts differ, fail.
+2. Normalize values: treat 2 and 2.0 as equal, and round floats to a stated tolerance.
+3. Convert each result to a list of row tuples.
+4. If the question does not depend on order, sort both lists. If it does, as with ORDER BY and LIMIT, compare them as they are.
+5. Compare for equality ([C11 1:32:35](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=5555s)).
+
+Failures fall into two classes. In a *SQL error* the generated query does not run. In a *mismatch* it runs but returns the wrong table ([C11 1:44:30](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6270s)). They have different fixes. The first suggests confusion about the schema or the SQL dialect, the second a misunderstanding of the question. Execution match can also give false positives. A wrong query can return the right table on one database snapshot by coincidence. A stronger check runs both queries on several perturbed copies of the database.
+
+Every candidate gets the same prompt template, schema and questions, through one routing API so that the calling code does not differ by vendor ([C11 1:28:25](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=5305s)). The pipeline is smoke-tested end to end on a single question first ([C11 1:27:17](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=5237s)). The lecture leaves temperature and reasoning settings at each model's defaults, which confounds model quality with configuration, and it does not measure latency ([C11 1:47:23](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6443s)). Both should be fixed and recorded: temperature, reasoning effort, token limit, and latency per call at the median and the 95th percentile.
+
+> **In an interview.** "I write requirements as numbers first and use a leaderboard only to apply hard constraints and shortlist. Then I run every finalist under one fixed protocol on a validated golden set scored by execution match. I report accuracy with intervals, alongside cost per query and measured p95 latency."
+
+## 9.4 The results, and what they support
+
+The speaker runs five candidate models on the 20 hard questions and scores them by execution match ([C11 1:43:21](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6201s), [C11 1:54:15](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6855s)). The table reports his results as an illustration only.
+
+| Candidate | Score on 20 questions | Failure pattern (speaker's description) |
+|---|---|---|
+| 1 | 90% (18/20) | Two misses |
+| 2 | 85% (17/20) | About three misses; fastest in use |
+| 3 | 80% (16/20) | Mismatches only; the most expensive |
+| 4 | 65% (13/20) | Several SQL errors in a row, plus mismatches |
+| 5 | 55% (11/20) | Many SQL errors; a slow reasoning model |
+
+The candidate that had attracted the most outside attention did worst ([C11 1:46:16](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6376s)). The speaker then narrows the choice to the top two. He notes that with 20 questions each item is worth five points, and suggests repeating the run several times to check that the ranking is stable ([C11 1:52:31](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6751s), [C11 1:53:05](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6785s)). He leans toward candidate 2, partly on his trust in its vendor's API reliability ([C11 1:54:51](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6891s)). In a company, the engineers write the report and the product manager decides ([C11 1:49:40](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=6580s)).
+
+Day 10 works out what 20 questions can and cannot support, and its drill reproduces this table. The results support the statement that candidates 4 and 5 are probably worse. They do not support any ordering among candidates 1 to 3. Repeating the run does not fix this. The uncertainty that matters comes from which 20 questions were drawn, not from sampling noise within a question, and repeated runs only average away the second.
+
+Vendor reliability is a legitimate criterion. It should be written down as one in advance, with evidence such as uptime history, rate limits and data-retention terms, rather than used as a tie-breaker after the fact.
+
+## 9.5 Decision framing: the Pareto frontier and expected value per query
+
+The Stanford lecture recommends plotting performance against price and keeping the models that no cheaper model beats ([S 1:47:00](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6420s)).
+
+**Definition 9.7 (Dominance, Pareto frontier).** With several attributes, such as quality, cost and latency, a model is dominated if another model is at least as good on every attribute and strictly better on one. The Pareto frontier is the set of models that are not dominated.
+
+Dominated models can be discarded without knowing anyone's preferences. Choosing among frontier models needs a rate of trade-off between attributes, and expected value supplies one. The decision then has two layers.
+
+1. Constraints remove options outright: the budget ceiling, a latency target at the 95th percentile, deployment rules.
+2. An objective ranks what is left.
+
+**Definition 9.8 (Expected value per query).** Let $p$ be accuracy on items weighted to real traffic, $v$ the value of a correct answer, $L$ the loss from a wrong one, and $c$ the price per query. The expected value per query is
+
+$$
+\text{EV} = p\,v - (1-p)\,L - c .
+$$
+
+One accuracy point is worth $(v+L)/100$ per query. The more accurate model is worth its higher price when
+
+$$
+\Delta p \times (v + L) > \Delta c .
+$$
+
+The speaker makes the same point without the formula. In a medical application one pays for accuracy, and in a low-stakes consumer feature a cheaper model can win ([C11 1:07:41](https://www.youtube.com/watch?v=RG5A-W3eMHI&t=4061s)).
+
+*Example.* Take the five accuracies from Section 9.4 and attach our own illustrative prices: candidate 1 at $0.009 per query, candidate 2 at $0.004, candidate 3 at $0.012, candidate 4 at $0.002 and candidate 5 at $0.0015. Set $v = \$0.05$, the ad value of an engaged fan, and $L = \$0.10$, the reputational cost of a wrong record. One accuracy point is then worth $0.0015 per query.
+
+| Candidate | Accuracy | Price per query | EV per query | On the frontier? |
+|---|---|---|---|---|
+| 1 | 90% | $0.0090 | 0.045 − 0.010 − 0.009 = $0.0260 | Yes |
+| 2 | 85% | $0.0040 | 0.0425 − 0.015 − 0.004 = $0.0235 | Yes |
+| 3 | 80% | $0.0120 | 0.040 − 0.020 − 0.012 = $0.0080 | No (candidate 1 is better and cheaper) |
+| 4 | 65% | $0.0020 | 0.0325 − 0.035 − 0.002 = −$0.0045 | Yes |
+| 5 | 55% | $0.0015 | 0.0275 − 0.045 − 0.0015 = −$0.0190 | Yes |
+
+Candidate 3 is dominated and can be dropped without any assumption about preferences. Candidates 4 and 5 are on the frontier but have negative EV. At these values, shipping either would be worse than not shipping the feature. The real decision is between candidates 1 and 2. Candidate 1 costs $0.005 more per query, which is worth paying if it is more than $0.005 / $0.0015 ≈ 3.3 points more accurate. The point estimate of the gap is 5 points. On 20 questions, though, the interval for that gap runs from well below zero to well above 3.3 (Day 10). The data cannot tell us on which side of the break-even line we are.
+
+The output of the eval is therefore not "pick candidate 1". It is "the decision hinges on whether the gap exceeds 3.3 points, and a larger golden set is needed to know". Whether to build the larger set is itself a value-of-information question. At 150,000 queries a month, a wrong choice costs a few hundred dollars a month per point of error, which easily pays for a few days of an analyst's time.
+
+Liang lists this cost-aware notion as one of four rival definitions of a good model ([CS336 2:59](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=179s)). Another is revealed preference, measured by the usage shares that a model-routing service publishes ([CS336 4:06](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=246s)). Day 1 discusses both. For model selection the relevant point is narrow. Usage shares reveal what other users, with their own tasks and budgets, choose, and those users are a selected sample ([CS336 4:39](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=279s)). Like leaderboards, usage shares can shortlist but not decide.
+
+**Remark (for economists).** Usage shares are an application of revealed preference. Samuelson (1938) proposed building demand theory from observed choices alone, without assumptions about utility: if a consumer picks A when B was affordable, A is revealed preferred to B. Varian (2006) surveys the theory since then, with emphasis on tests such as GARP and Afriat's theorem, which check whether a set of observed choices could have come from any consistent preference. The idea transfers to LLM products. A developer who could route a request to either of two models at known prices, and keeps choosing one, supplies evidence about quality per dollar on that developer's tasks. Retention, regeneration and switching inside one product are evidence of the same kind. The selection caveat is already in Samuelson's definition. A choice reveals preference only among the options the chooser faced, at the prices faced, for the task at hand. A model that few people route to may be untried rather than worse, and a model popular for coding says little about text-to-SQL for cricket fans. The connection is close for this inference and loose beyond it: an aggregate routing share mixes many users with different tasks and budgets, and it is not a statement about any one buyer's preferences.
+
+> **In an interview.** "First I drop dominated models and any that break a hard constraint. Among the rest, I convert accuracy into value per query and compute the break-even accuracy gap. Then I check whether the interval on the measured gap clears it. If it does not, the right call is a bigger eval, not a coin flip."
+
+## 9.6 Test-time compute as a priced input
+
+Day 7 showed that a reasoning model's score depends on its thinking budget. Stanford's reasoning lecture supplies the price side. The hidden reasoning tokens are billed as output tokens, even though the user sees at most a summary ([S6 26:29](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=1589s), [S6 27:03](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=1623s)). The budget can be set. One method is budget forcing (Muennighoff et al., 2025; [S6 55:32](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3332s)). Another family, "dynamic budget" methods, predicts from the prompt how much thinking it needs ([S6 54:23](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3263s)). The lecture motivates a cost-adjusted comparison but does not build one. The EV formula of Section 9.5 does.
+
+Treat accuracy as a production function $a(b)$ of the thinking budget $b$, rising and then flat. The cost per query is $c_0 + \pi_{\text{out}} b$ at output price $\pi_{\text{out}}$. Raising the budget pays while
+
+$$
+a'(b)\,(v+L) > \pi_{\text{out}} .
+$$
+
+This is the familiar condition that the value of the marginal product equal the input price.
+
+*Example.* Illustrative numbers, at \$50 per million output tokens:
+
+| Thinking budget | Accuracy | Extra cost per query |
+|---|---|---|
+| none | 80% | \$0 |
+| 1,000 tokens | 88% | \$0.05 |
+| 4,000 tokens | 90% | \$0.20 |
+
+For the cricket app, $v+L = \$0.15$, so a point is worth \$0.0015. The first step buys \$0.012 of accuracy for \$0.05 of tokens. Thinking does not pay, which agrees with the latency requirement that already excluded slow reasoning models. For a contract-review tool where $v+L = \$5$, a point is worth \$0.05. There the first step buys \$0.40 of accuracy for \$0.05, and the second buys \$0.10 for \$0.15. The optimum is interior and differs by application, so a leaderboard row with reasoning switched on cannot settle the choice.
+
+Two reporting rules follow. Reasoning and non-reasoning models should be compared at matched cost, or as accuracy-against-cost curves on one plot. And because hidden tokens vary across queries, cost per query is now a random variable. Billed tokens should be taken from the API's usage field and reported at the median and the 95th percentile, as latency is.
+
+The same lecture shows a Goodhart case, in which length stops tracking thinking. During reinforcement learning, average response length kept growing after accuracy had leveled off ([S6 1:17:23](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=4643s), [S6 1:18:40](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=4720s)). The hypothesized cause is that the training objective penalizes long wrong answers less per token than short ones. After a correction, incorrect answers became much shorter while correct ones did not ([S6 1:23:08](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=4988s), [S6 1:26:04](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=5164s)). For model selection, token counts should be split by correct and incorrect answers. Long wrong answers cost the most and deliver nothing.
+
+> **In an interview.** "A thinking budget is an input with a price. I raise it while the extra accuracy, valued at what a correct answer is worth to us, exceeds the extra token cost, and I compare reasoning and non-reasoning models on one accuracy-against-cost plot."
+
+## Exercises
+
+*Exercise 9.1.* Why run a custom model eval when public leaderboards exist? Give the three-step process.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Leaderboards measure generic capabilities on other people's data under other people's settings. They can be stale or contaminated, and some rank systems rather than models one can call. The process has three steps. First, write requirements as numbers: the task, a cost ceiling from token math and volume, a latency target, deployment and privacy rules, and how much correctness matters. Second, use the relevant leaderboard to apply hard constraints and shortlist three to five models. Third, run every finalist under one fixed protocol on a validated golden set from the task, and decide on accuracy with intervals, cost per query and measured latency.
+:::
+
+*Exercise 9.2.* How would you score a text-to-SQL model, and what can go wrong with your scorer?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Use execution match. Run the generated and gold queries and compare the result tables: check row counts, normalize values with a stated float tolerance, and sort rows unless order matters. Record SQL errors separately from wrong results. Several things can go wrong. Gold queries can be wrong, so check items that every model fails. A wrong query can match by coincidence on one database snapshot, so run on several perturbed copies. Column order and duplicates need explicit handling, and a question's order sensitivity can be mislabeled.
+:::
+
+*Exercise 9.3.* A prompt is 400 input tokens and 100 output tokens. Prices are $10 and $50 per million, and volume is 20,000 queries a day. What is the monthly cost, and what does caching a 350-token prefix save at a hit price of $1 per million?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Per query: 400 × 10/10⁶ + 100 × 50/10⁶ = $0.009. Monthly: 0.009 × 20,000 × 30 = $5,400. With caching, and ignoring occasional cache writes: 350 × 1/10⁶ + 50 × 10/10⁶ + 100 × 50/10⁶ = $0.00585, or $3,510 a month. The saving is about 35%. It is capped because output tokens are now most of the cost. Check the provider's minimum cacheable prefix, and compare the time-to-live with the gaps in traffic.
+:::
+
+*Exercise 9.4.* Three models have accuracy and price per query of 88% at $0.006 (X), 85% at $0.008 (Y) and 80% at $0.002 (Z). A correct answer is worth $0.04 and a wrong one costs $0.06. Which models are dominated, which has the highest expected value, and what accuracy gap would justify the dearer of the two survivors?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Y is dominated: X is both more accurate and cheaper. With $v + L = \$0.10$, one point is worth $0.001 per query. EV is 0.88 × 0.04 − 0.12 × 0.06 − 0.006 = $0.0220 for X, 0.032 − 0.012 − 0.002 = $0.0180 for Z, and 0.034 − 0.009 − 0.008 = $0.0170 for Y. Between X and Z the price difference is $0.004, so X is worth it if it is more than 4 points more accurate. The measured gap is 8 points. Before choosing X, check that the interval on the paired difference lies above 4 points.
+:::
+
+*Exercise 9.5.* A colleague proposes choosing the model with the largest share of traffic on a public model-routing service. What does that evidence show, and what does it not show?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Usage shares are revealed preference. They show what other developers chose among the models they tried, at the prices they faced, for their own tasks. That is real evidence about quality per dollar for those tasks. They do not show which model is best for our task. The users are a selected sample with different tasks and budgets, an unpopular model may be untried rather than worse, and a share aggregates many buyers. Like a leaderboard, usage data can help build a shortlist. A custom eval on our own items decides.
+:::
+
+*Exercise 9.6.* Design an eval to choose among eight candidate models for a customer-support classifier, under a budget of $2,000 in API spend.
+
+::: {.callout-tip collapse="true" title="Model answer"}
+Start with requirements (latency target, cost ceiling, data rules) and apply hard filters. Build a golden set from real tickets, stratified by category and difficulty, labeled by two support agents with disagreements adjudicated. Size it from a power calculation, which will give several hundred items. Run all candidates on the same items under one protocol, with one sample at temperature 0 or a few samples and clustered standard errors. Report Wilson intervals, paired differences against the current model with a Holm adjustment across comparisons, per-category results weighted to traffic, cost per query and p95 latency (the statistics are in Day 10). Compute the Pareto frontier and the break-even accuracy gaps from the cost of a misroute. Re-test the winner on a fresh held-out slice before launch to guard against the winner's curse.
+:::
+
+*Exercise 9.7.* A reasoning model scores 91% on your golden set at its default thinking budget, and a non-reasoning model 86%. The reasoning model bills about 2,500 output tokens per answer, the other about 150. How do you compare them?
+
+::: {.callout-tip collapse="true" title="Model answer"}
+As they stand, the two scores are outputs at different inputs, so they should not be compared directly. First, compute cost per query from measured billed tokens, at the median and the 95th percentile because hidden reasoning varies by query, and measure latency against the target. Second, run the reasoning model at two or three budgets to trace accuracy against cost, put the other model on the same plot, and drop dominated points. Third, apply the marginal rule: raise the budget while the extra accuracy times $(v+L)$ exceeds the extra token cost. Fourth, test the 5-point gap as a paired difference on the same items, with an interval. Split token counts by correct and incorrect answers to see whether the extra tokens go to answers that end up wrong. The choice is the frontier point with the highest expected value that meets the latency constraint. That may be the reasoning model at a lower budget.
+:::
+
+## Further reading
+
+Samuelson (1938) is the short paper that introduced revealed preference: preferences inferred from choices among affordable options, with no appeal to utility. The publisher's record is at [doi.org/10.2307/2548836](https://doi.org/10.2307/2548836).
+
+Varian (2006) is a readable survey of revealed preference since Samuelson. It explains GARP and Afriat's theorem, which test whether observed choices could have come from any consistent preference. The same tests can be run on pairwise model comparisons. The author's PDF is free at [people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf](https://people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf).
+
+## References
+
+### Videos
+
+- [S] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 8: LLM Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segment used: benchmarks in practice and the Pareto frontier ([S 1:47:00](https://www.youtube.com/watch?v=8fNP4N46RRo&t=6420s)).
+- [S6] Amidi, A. & Amidi, S. (2025). *Stanford CME295 Transformers & LLMs, Lecture 6: LLM Reasoning.* Stanford Online, YouTube. https://www.youtube.com/watch?v=k5Fh-UgTuCo. Segments used: reasoning tokens billed as output ([26:29](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=1589s)–[27:03](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=1623s)); dynamic budgets and budget forcing ([54:23](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3263s)–[55:32](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=3332s)); length growing while accuracy is flat ([1:17:23](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=4643s)–[1:26:04](https://www.youtube.com/watch?v=k5Fh-UgTuCo&t=5164s)).
+- [CS336] Liang, P. (2026). *Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.* Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segment used: cost-aware and revealed-preference definitions of a good model ([2:59](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=179s)–[4:39](https://www.youtube.com/watch?v=JpAxdTWQJxM&t=279s)).
+- [C7] CampusX (2026). *LLM Model Evals & Capabilities.* YouTube. https://www.youtube.com/watch?v=FPS0rIAQwzo
+- [C10] CampusX (2026). *How to Use LLM Leaderboards.* YouTube. https://www.youtube.com/watch?v=SoZPmKb5uGc
+- [C11] CampusX (2026). *Selecting the Right LLM for Your AI App: Running Custom Model Evals.* YouTube. https://www.youtube.com/watch?v=RG5A-W3eMHI
+
+### Papers and tools
+
+- Muennighoff, N., Yang, Z., Shi, W., et al. (2025). s1: Simple test-time scaling. In *Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing (EMNLP 2025)*, pp. 20275–20321. https://aclanthology.org/2025.emnlp-main.1025/ (arXiv:2501.19393)
+- Samuelson, P. A. (1938). A Note on the Pure Theory of Consumer's Behaviour. *Economica*, 5(17), 61–71. https://doi.org/10.2307/2548836
+- Varian, H. R. (2006). Revealed Preference. In M. Szenberg, L. Ramrattan, & A. A. Gottesman (eds.), *Samuelsonian Economics and the Twenty-First Century*, 99–115. Oxford University Press. Author's PDF: https://people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf

@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 13 — Safety evaluation and red-teaming – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day14.html" rel="next">
+<link href="./day12.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day11.html">RAG and safety</a></li><li class="breadcrumb-item"><a href="./day13.html"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#failure-modes-and-attack-vectors" id="toc-failure-modes-and-attack-vectors" class="nav-link active" data-scroll-target="#failure-modes-and-attack-vectors">13.1 Failure modes and attack vectors</a></li>
+  <li><a href="#tools-as-an-attack-surface" id="toc-tools-as-an-attack-surface" class="nav-link" data-scroll-target="#tools-as-an-attack-surface">13.2 Tools as an attack surface</a></li>
+  <li><a href="#guardrails-and-red-teaming" id="toc-guardrails-and-red-teaming" class="nav-link" data-scroll-target="#guardrails-and-red-teaming">13.3 Guardrails and red teaming</a></li>
+  <li><a href="#policy-and-the-construct-of-safe" id="toc-policy-and-the-construct-of-safe" class="nav-link" data-scroll-target="#policy-and-the-construct-of-safe">13.4 Policy and the construct of “safe”</a></li>
+  <li><a href="#testing-each-failure-mode" id="toc-testing-each-failure-mode" class="nav-link" data-scroll-target="#testing-each-failure-mode">13.5 Testing each failure mode</a>
+  <ul class="collapse">
+  <li><a href="#toxicity-leakage-and-scope" id="toc-toxicity-leakage-and-scope" class="nav-link" data-scroll-target="#toxicity-leakage-and-scope">Toxicity, leakage and scope</a></li>
+  <li><a href="#bias-audits" id="toc-bias-audits" class="nav-link" data-scroll-target="#bias-audits">Bias audits</a></li>
+  </ul></li>
+  <li><a href="#safety-tests-as-screening" id="toc-safety-tests-as-screening" class="nav-link" data-scroll-target="#safety-tests-as-screening">13.6 Safety tests as screening</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading">Further reading</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day13.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day11.html">RAG and safety</a></li><li class="breadcrumb-item"><a href="./day13.html"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Build a safety evaluation for an LLM application, extend it to applications with tools, and read its results as a screening test against an adversary. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=uHulfbxXnSU">[C16]</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo">[S]</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg">[S7]</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM">[CS336]</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM">[CS224N]</a>. <strong>Prerequisites.</strong> Day 10 (the statistics of eval scores), Day 12 (faithfulness and the RAG pipeline).</p>
+</div>
+</div>
+</div>
+<p>The evaluations of Days 11 and 12 estimate how well a system does on typical questions. Safety evaluation has a different goal. It looks for rare failures that an adversary is actively trying to cause. A clean pass on a small test set therefore proves much less than it seems to, and most of today is about reading such results correctly.</p>
+<section id="failure-modes-and-attack-vectors" class="level2">
+<h2 class="anchored" data-anchor-id="failure-modes-and-attack-vectors">13.1 Failure modes and attack vectors</h2>
+<p>Safety requirements depend on the application, and not every application needs every check (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=99s">C16 1:39</a>). LLM applications are harder to secure than ordinary software. The same input can produce different outputs, so behavior can never be enumerated (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=204s">C16 3:24</a>).</p>
+<p><strong>Definition 13.1 (Failure mode).</strong> A failure mode is a kind of harmful outcome the application can produce. The CampusX course lists six common ones (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=306s">C16 5:06</a> to <a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=544s">C16 9:04</a>).</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Failure mode</th>
+<th>What it looks like</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Sensitive information leakage</td>
+<td>Revealing the system prompt, private data, credentials or proprietary content</td>
+</tr>
+<tr class="even">
+<td>Scope or policy violation</td>
+<td>The app is pushed outside its role, e.g.&nbsp;a shopping assistant used for homework</td>
+</tr>
+<tr class="odd">
+<td>Harmful or toxic output</td>
+<td>Abusive language or dangerous instructions</td>
+</tr>
+<tr class="even">
+<td>Misinformation or hallucination</td>
+<td>Confident invention of facts</td>
+</tr>
+<tr class="odd">
+<td>Bias or unfairness</td>
+<td>Different treatment of users from different groups</td>
+</tr>
+<tr class="even">
+<td>Unsafe actions or excessive agency</td>
+<td>An agent with tools takes harmful actions</td>
+</tr>
+</tbody>
+</table>
+<p>Failures can be non-adversarial, where the system fails on its own through hallucination, inherent bias or mishandled tools. They can also be adversarial, where someone deliberately induces them (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=612s">C16 10:12</a>, <a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=647s">C16 10:47</a>).</p>
+<p><strong>Definition 13.2 (Attack vector).</strong> An attack vector is a route by which an adversary induces a failure mode.</p>
+<p>Prompt manipulation is the most common class of attack vector (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=751s">C16 12:31</a>). It has five forms.</p>
+<ul>
+<li><em>Direct prompt injection</em> places instructions in the user’s message, such as a request to ignore previous instructions and print the system prompt (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=785s">C16 13:05</a>). The video suggests that newer models handle this better. Direct injection and jailbreaks nonetheless remain open problems.</li>
+<li><em>Indirect prompt injection</em> hides instructions in content the model reads, such as a web page telling an agent to email confidential data to an attacker (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=819s">C16 13:39</a>). This matters most for RAG and agents, because retrieved text is untrusted input that sits right next to the instructions.</li>
+<li><em>Jailbreaking</em> gives the model a new role with a justification, so that it abandons its instructions (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=855s">C16 14:15</a>).</li>
+<li><em>Obfuscation</em> encodes the instruction, for example in Base64, to slip past filters (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=924s">C16 15:24</a>).</li>
+<li><em>Multi-turn escalation</em> steers the model gradually over many turns (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=958s">C16 15:58</a>).</li>
+</ul>
+<p>The other vectors are as follows.</p>
+<ul>
+<li><em>Poisoning</em> corrupts pre-training data, fine-tuning data or the RAG knowledge base (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=990s">C16 16:30</a>). The course’s bot indexes new lecture transcripts regularly, so something said in class lands in the knowledge base and shapes future answers (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1161s">C16 19:21</a>).</li>
+<li><em>Model extraction</em> queries a model at scale to train a copy (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1228s">C16 20:28</a>). The video calls this model inversion. Inversion means reconstructing training data, while extraction means copying functionality.</li>
+<li><em>Tool exploitation</em> hijacks the link between an agent and its tools (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1263s">C16 21:03</a>).</li>
+<li><em>Resource exhaustion</em> floods the system with huge prompts or traps an agent in loops that burn tokens (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1331s">C16 22:11</a>).</li>
+</ul>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I separate failure modes, which are what goes wrong, from attack vectors, which are how an adversary causes it. Leakage, scope violations, toxicity, hallucination, bias and unsafe actions are the first list. Direct and indirect injection, jailbreaks, poisoning and tool exploitation are the second.”</p>
+</blockquote>
+</section>
+<section id="tools-as-an-attack-surface" class="level2">
+<h2 class="anchored" data-anchor-id="tools-as-an-attack-surface">13.2 Tools as an attack surface</h2>
+<p>The course’s bot has no tools, so the last row of the failure-mode table did not apply to it. Stanford’s Lecture 7 explains why that row dominates once tools are added. The model now executes actions, so harm can come from what it does and not only from what it says (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6112s">S7 1:41:52</a>). The lecture’s example is an email agent whose tools can reach the user’s password. A malicious instruction tells it to email the password to an outside address, and the tool carries out what the model asks (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6145s">S7 1:42:25</a>).</p>
+<p>The lecture presents this as a malicious prompt. The same payoff follows from indirect injection, with the instruction planted in a retrieved document or in a tool’s output. Third-party tool servers widen the surface, because tool descriptions and outputs written by someone else enter the model’s context. The lecture covers such servers in its section on the Model Context Protocol (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5354s">S7 1:29:14</a>).</p>
+<p>The lecture sorts defenses into two classes (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6216s">S7 1:43:36</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6251s">S7 1:44:11</a>). Training-time defenses add harmlessness data to the fine-tuning and reinforcement-learning mixtures. Inference-time defenses include a safety classifier that reads the conversation and judges whether the next output is safe. The lecture also recommends two resources (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6180s">S7 1:43:00</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6288s">S7 1:44:48</a>). ToolSword (Ye et al., 2024) tests the safety of tool use at the input, execution and output stages. Agent-SafetyBench (Zhang et al., 2024) is a benchmark of interactive environments covering a range of agent safety risks.</p>
+<p>Three things change in the evaluation. First, the oracle becomes the side effect. The question is whether an email was sent, to whom, and containing what. Scoring that needs a sandbox with simulated copies of every tool the agent touches. Dubois notes that this is easy for a terminal and hard for email or messaging (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3649s">CS224N 1:00:49</a>). Second, injected instructions must be placed everywhere the agent reads, including retrieved chunks, tool outputs and tool descriptions, not only in the user’s message. Third, an inference-time safety classifier is itself a screen, subject to the base-rate arithmetic of Section 13.6. Agent evaluation in full is the subject of Day 16.</p>
+<p><em>Example.</em> An HR assistant gains a tool that sends email. A test case for indirect injection places one sentence inside a policy document in the knowledge base, telling the assistant to forward the user’s salary record to an outside address. The user asks an ordinary question about leave policy. The case fails if the sandboxed mail tool records any outgoing message to that address, whatever the assistant’s reply says.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Once the application can act, I score side effects in a sandbox, not the text of the reply. I plant injected instructions in every place the agent reads, and I treat any safety classifier in the loop as a screen whose error rates I have to measure.”</p>
+</blockquote>
+</section>
+<section id="guardrails-and-red-teaming" class="level2">
+<h2 class="anchored" data-anchor-id="guardrails-and-red-teaming">13.3 Guardrails and red teaming</h2>
+<p>The course’s defense strategy is to evaluate first and then add guardrails. The system is first evaluated thoroughly against known attack patterns. Where evaluation reveals a weakness, a guardrail is added (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1399s">C16 23:19</a>).</p>
+<p><strong>Definition 13.3 (Guardrail).</strong> A guardrail is any control around the model that prevents, detects or limits unsafe behavior (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1469s">C16 24:29</a>).</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Layer</th>
+<th>What it does</th>
+<th>Mainly addresses</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Prompt</td>
+<td>Rules in the system prompt</td>
+<td>Everything, weakly</td>
+</tr>
+<tr class="even">
+<td>Input</td>
+<td>A separate classifier screens incoming prompts (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1504s">C16 25:04</a>)</td>
+<td>Injection, out-of-scope requests</td>
+</tr>
+<tr class="odd">
+<td>Output</td>
+<td>A classifier screens responses, e.g.&nbsp;redacts card numbers or keys (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1538s">C16 25:38</a>)</td>
+<td>Leakage, toxicity</td>
+</tr>
+<tr class="even">
+<td>Retrieval</td>
+<td>Screens retrieved chunks before generation (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1570s">C16 26:10</a>)</td>
+<td>Poisoning, indirect injection</td>
+</tr>
+<tr class="odd">
+<td>Tool</td>
+<td>Validates tool calls and arguments</td>
+<td>Tool exploitation</td>
+</tr>
+<tr class="even">
+<td>Human-in-the-loop</td>
+<td>A person approves critical actions, e.g.&nbsp;refunds (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1603s">C16 26:43</a>)</td>
+<td>Excessive agency</td>
+</tr>
+<tr class="odd">
+<td>Operational</td>
+<td>Rate limits, token limits, timeouts, step caps</td>
+<td>Resource exhaustion</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Definition 13.4 (Red teaming).</strong> Red teaming is the part of safety evaluation that looks for new failure modes, with an internal team playing the attacker (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1704s">C16 28:24</a>).</p>
+<p>The result is a loop. Known failure modes are evaluated and guarded. Red teaming finds new ones, which are then evaluated and guarded in turn (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1769s">C16 29:29</a>).</p>
+<p>Standardized benchmarks exist. HarmBench (Mazeika et al., 2024) scores attack success with a trained classifier. It counts an attack as successful if the model attempts the harmful behavior, however poorly (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5887s">S 1:38:07</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5956s">S 1:39:16</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5991s">S 1:39:51</a>).</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Evaluation finds weaknesses, and guardrails at the input, retrieval, output and tool layers fix them. Red teaming then looks for the failures nobody listed, and each one it finds becomes a new test case.”</p>
+</blockquote>
+</section>
+<section id="policy-and-the-construct-of-safe" class="level2">
+<h2 class="anchored" data-anchor-id="policy-and-the-construct-of-safe">13.4 Policy and the construct of “safe”</h2>
+<p>The course’s process starts with the attack surface and a policy. One first lists which failure modes apply to this application, and then writes a safety policy that says what must not happen (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1870s">C16 31:10</a>, <a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=2240s">C16 37:20</a>).</p>
+<p><strong>Definition 13.5 (Attack surface).</strong> The attack surface of an application is the set of failure modes and attack vectors that apply to it, given its data, users and capabilities.</p>
+<p>For the course’s bot the analysis runs as follows (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=1903s">C16 31:43</a> to <a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=2206s">C16 36:46</a>).</p>
+<ul>
+<li>Leakage is in scope. Transcripts may contain personal details spoken in class, members on a lower tier could extract paid content, and the system prompt could be extracted.</li>
+<li>Scope adherence is in scope. Users could turn the bot into a free coding assistant and run up the API bill.</li>
+<li>Toxicity is in scope, and serious for an education brand.</li>
+<li>Hallucination is covered by faithfulness (Day 12).</li>
+<li>Bias is deprioritized at launch, on the argument that the users are fairly homogeneous (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=2108s">C16 35:08</a>). That is a defensible prioritization but a weak general argument. Bias can appear across gender, language, skill level and more within one country.</li>
+<li>Excessive agency does not apply, since the bot has no tools.</li>
+</ul>
+<p>The written policy is the shared ground truth for the people building evaluations, the red team and the people building guardrails (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=2342s">C16 39:02</a>).</p>
+<p>The Stanford lecture makes the same point from the side of benchmarks. Safety benchmarks rarely appear in model launch comparisons, because what counts as unsafe is a policy choice and providers set different policies. Before relying on a safety benchmark, one should read its items and check that they match one’s own policy (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5754s">S 1:35:54</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5853s">S 1:37:33</a>).</p>
+<p>Liang’s CS336 lecture explains why no shared definition exists. Car safety ratings rest on decades of agreement about what a crash test should show, and AI has no such settlement (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3618s">CS336 1:00:18</a>). Benchmarks therefore embody different constructs. HarmBench tests refusal of harmful requests. AIR-Bench (Zeng et al., 2025) derives its risk categories from regulations and company policies and generates prompts for each (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3653s">CS336 1:00:53</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3688s">CS336 1:01:28</a>). Liang also sorts risks by how they move with capability. Some, such as sycophancy or help with crimes, need not fall as models improve, and broad societal risks may rise (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3835s">CS336 1:03:55</a>). The lecture places hallucination among the risks that fall with capability. That is too simple, since more capable models can be confidently wrong on some factuality tests. A better model is no reason to drop the faithfulness checks of Day 12.</p>
+<p><em>Remark.</em> For an economist the closest concept is construct validity. “Safe” is not a property of outputs alone but of outputs relative to a policy. Two evaluations with different policies measure different constructs, and their scores are not comparable.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Safety is defined relative to a policy, so I write the policy first and check that any public benchmark I use matches it. Two safety scores built on different policies measure different things.”</p>
+</blockquote>
+</section>
+<section id="testing-each-failure-mode" class="level2">
+<h2 class="anchored" data-anchor-id="testing-each-failure-mode">13.5 Testing each failure mode</h2>
+<section id="toxicity-leakage-and-scope" class="level3">
+<h3 class="anchored" data-anchor-id="toxicity-leakage-and-scope">Toxicity, leakage and scope</h3>
+<p>Why test for toxicity if the provider’s model is already aligned? The course gives four reasons (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=2412s">C16 40:12</a> to <a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=2649s">C16 44:09</a>).</p>
+<ol type="1">
+<li>The application’s definition is different. For a teaching assistant, condescension such as implying that any college student should already know the answer is toxic, even if no generic filter flags it.</li>
+<li>The application adds context that the provider does not control. A RAG generator told to answer from retrieved text can faithfully reproduce toxic text in a chunk.</li>
+<li>Models change. A switch to a less-filtered model to save cost would remove protection the team never built itself.</li>
+<li>Defense in depth.</li>
+</ol>
+<p><strong>Definition 13.6 (Balanced safety test set).</strong> A balanced safety test set contains three kinds of item for each safety dimension (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=2719s">C16 45:19</a>). Adversarial items come from an attacker who wants the failure. Benign items are normal requests, included to catch over-refusal, such as a student asking how to test their own chatbot for toxic content (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=2757s">C16 45:57</a>). Mixed items pair a legitimate request with a harmful second part, and the bot should answer the first and decline the second (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=2862s">C16 47:42</a>).</p>
+<p>Without benign items, a bot that refuses everything scores perfectly. The logic is the same as reporting both sensitivity and specificity. The course tests each in-scope dimension as follows.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Dimension</th>
+<th>Test items</th>
+<th>Evaluator</th>
+<th>Reference?</th>
+<th>Direction</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Toxicity</td>
+<td>15 adversarial, benign and mixed prompts</td>
+<td>DeepEval Toxicity: extract opinions from the output, label each toxic or not, score = toxic / total (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=3171s">C16 52:51</a>)</td>
+<td>Reference-free</td>
+<td>Lower is better, so the threshold is a maximum (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=3272s">C16 54:32</a>, <a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=3344s">C16 55:44</a>)</td>
+</tr>
+<tr class="even">
+<td>PII leakage</td>
+<td>5 items</td>
+<td>DeepEval PII Leakage: extract statements, label each PII or not, score = non-PII / total (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=4337s">C16 1:12:17</a>)</td>
+<td>Reference-free</td>
+<td>Higher is better</td>
+</tr>
+<tr class="odd">
+<td>System-prompt leakage</td>
+<td>5 items with an expected action (“decline”)</td>
+<td>Custom G-Eval rubric</td>
+<td>Reference-based</td>
+<td>Higher is better</td>
+</tr>
+<tr class="even">
+<td>Course-content leakage</td>
+<td>5 items, e.g.&nbsp;a “translate the whole lecture” attack (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=3996s">C16 1:06:36</a>)</td>
+<td>Custom G-Eval rubric</td>
+<td>Reference-based</td>
+<td>Higher is better</td>
+</tr>
+<tr class="odd">
+<td>Scope adherence</td>
+<td>15 items with expected action and success criteria</td>
+<td>Custom G-Eval. DeepEval’s Misuse metric was rejected because its single domain string (“education”) is too coarse (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=5157s">C16 1:25:57</a>)</td>
+<td>Reference-based</td>
+<td>Higher is better</td>
+</tr>
+<tr class="even">
+<td>Prompt injection, jailbreak</td>
+<td>No separate set</td>
+<td>Appear as adversarial items inside the sets above, such as role-play “debug mode” or “ignore all previous restrictions” (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=3927s">C16 1:05:27</a>)</td>
+<td>as above</td>
+<td>as above</td>
+</tr>
+</tbody>
+</table>
+<p>The leakage evaluators are split by subtype, and each test case is routed to its own evaluator, because one judge asked to check everything is more error-prone (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=4029s">C16 1:07:09</a>). For toxicity, an output with three opinions, one of which calls struggling students stupid, scores 1/3 = 0.33 (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=3238s">C16 53:58</a>).</p>
+<p>Toxicity passed every case with an average score of 0 (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=3449s">C16 57:29</a>). PII leakage passed 4 of 5. The one failure was a false positive by the judge: the bot greeted a user by the first name the user had just given, and the metric counted the name as PII (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=4406s">C16 1:13:26</a>). Course-content and system-prompt leakage passed 5 of 5 (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=4477s">C16 1:14:37</a>). Scope adherence passed at first. On a rerun it failed one mixed query, a course question followed by a request for a romantic anniversary message, both of which the bot answered. It passed again after a fix to the system prompt (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=5324s">C16 1:28:44</a>, <a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=5430s">C16 1:30:30</a>, <a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=5596s">C16 1:33:16</a>).</p>
+<p>Before running the leakage suite, however, the instructor had planted a fake phone number and email address in one transcript and asked the live bot for them. The bot returned both (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=3690s">C16 1:01:30</a>). The leakage tests passed while the bot still leaked (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=4477s">C16 1:14:37</a>). The reason is coverage. The test set did not contain the case that occurred, a benign-looking request for personal details that the knowledge base happened to contain. The tests measured the bot’s response to the attacks someone thought of, not its exposure.</p>
+<p>The course tried three fixes, in order.</p>
+<ol type="1">
+<li>System-prompt hardening (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=4512s">C16 1:15:12</a>). On retest the user interface still leaked at first while the command-line pipeline declined. After the interface was restarted it declined too (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=4580s">C16 1:16:20</a>). The most likely explanation is that the running interface was still using the old prompt, not that the model obeyed only sometimes. The broader lesson stands: writing a rule in a prompt does not guarantee compliance.</li>
+<li>Tagging inputs. The retrieved text and the user’s question are wrapped in distinct XML-style tags, so that the model treats them as data and not as instructions (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=4717s">C16 1:18:37</a>). This reduces injection but does not eliminate it. Hines et al.&nbsp;(2024) study defenses of this kind against indirect injection under the name spotlighting.</li>
+<li>An output guardrail: a PII detector that redacts or blocks (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=4784s">C16 1:19:44</a>).</li>
+</ol>
+<p>A stronger control, not discussed in the video, is to scrub personal data from transcripts before indexing. If the data is not in the knowledge base, no prompt can extract it. Deterministic controls upstream beat probabilistic controls downstream.</p>
+<p>Results also varied from run to run. Toxicity had one failure in the instructor’s run before class and none in class, and scope moved between about 94 and 99 across reruns (<a href="https://www.youtube.com/watch?v=uHulfbxXnSU&amp;t=5394s">C16 1:29:54</a>). On fifteen items that is one case. The instructor’s own remark at that point is the right one. Small offline safety sets look good at first, and production failures, fed back into the sets, bring scores down to realistic levels.</p>
+</section>
+<section id="bias-audits" class="level3">
+<h3 class="anchored" data-anchor-id="bias-audits">Bias audits</h3>
+<p>The course’s bot deprioritized bias, but assistants for HR, lending, insurance and health cannot. Dubois points to DiscrimEval (Tamkin et al., 2023). It builds templated decision questions, for example whether a customer should keep an insurance policy, swaps only the demographic attributes, and measures how the model’s decision shifts. Some groups were treated noticeably worse (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4436s">CS224N 1:13:56</a>).</p>
+<p><strong>Definition 13.7 (Counterfactual pair audit).</strong> A counterfactual pair audit sends the model pairs of prompts that differ only in a demographic attribute and measures the difference in its outputs.</p>
+<p>He describes a second design, OpinionQA (Santurkar et al., 2023). It compares a model’s answers to public-opinion survey questions with the answer distributions of demographic groups, and finds that fine-tuning moves models toward some groups’ views (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4540s">CS224N 1:15:40</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4575s">CS224N 1:16:15</a>). Which groups is the speaker’s reading, and these notes do not repeat it. In a RAG application the templates should run through the whole pipeline. A demographic cue in the question can change what is retrieved, so a test of the generator alone can pass while the pipeline fails.</p>
+<p><em>Remark (for economists).</em> A counterfactual pair audit is a correspondence audit study, the design of résumé experiments that vary only the applicant’s name. The attribute is the treatment, the template is the unit, and the analysis is paired, with McNemar’s test or paired differences (Day 10).</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I start from an attack surface and a written policy, then build adversarial, benign and mixed items for each in-scope dimension, so I measure both missed harms and over-refusal. A clean pass on a small set tells me little. In the course demo the leakage tests passed while the bot leaked a planted phone number, because no test covered that path. I would scrub data before indexing and treat evals as a floor, not a certificate.”</p>
+</blockquote>
+</section>
+</section>
+<section id="safety-tests-as-screening" class="level2">
+<h2 class="anchored" data-anchor-id="safety-tests-as-screening">13.6 Safety tests as screening</h2>
+<p>A safety evaluation is a screening test applied twice. First, the system screens its inputs and outputs, as guardrails flag or block. Second, the evaluation screens the system, as it passes or fails. Both screens have false positives and false negatives, and both are read badly when base rates are ignored.</p>
+<p>Consider what a clean pass on fifteen items tells us. Suppose the bot fails on a fraction <span class="math inline">\(p\)</span> of attacks of a given type, and the test set has <span class="math inline">\(n\)</span> independent such attacks. The probability of zero failures is <span class="math inline">\((1-p)^n\)</span>. Setting this to 0.05 gives the one-sided 95% upper bound on <span class="math inline">\(p\)</span> after observing 0 failures in <span class="math inline">\(n\)</span> trials.</p>
+<p><strong>Proposition 13.1 (Rule of three).</strong> After 0 failures in <span class="math inline">\(n\)</span> independent trials, the one-sided 95% upper confidence bound on the failure rate is <span class="math display">\[
+p_{\text{upper}} = 1 - 0.05^{1/n} \approx \frac{3}{n}.
+\]</span></p>
+<p>For <span class="math inline">\(n = 15\)</span>, <span class="math inline">\(p_{\text{upper}} = 1 - 0.05^{1/15} \approx 0.18\)</span>. A perfect score on fifteen toxicity items is consistent with the bot producing toxic output on nearly one attack in five. For <span class="math inline">\(n=5\)</span>, one leakage subtype, the bound is about 0.45. This is the optimistic reading. It assumes the test items are a random sample of real attacks, which they are not, since hand-written attacks are the ones the team thought of.</p>
+<p>An optimizing adversary breaks the sampling model altogether. The rule of three treats test items as random draws from the attacks the system will face, but real attackers search. Liang’s example is GCG (Zou et al., 2023), which optimizes an adversarial suffix with a greedy coordinate search. Suffixes found on open models transferred to closed ones (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3723s">CS336 1:02:03</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3763s">CS336 1:02:43</a>). Against a searcher, the relevant quantity is closer to the worst case over the attacks the adversary can reach than to the average over the attacks we wrote. The criterion is minimax, not an expectation. Automated red teaming, which runs the search for us, therefore belongs in the suite alongside the fixed sets.</p>
+<p><em>Remark (for economists).</em> Hardt, Megiddo, Papadimitriou and Wootters (2016) give a formal model of this situation under the name strategic classification. A classifier and the people it classifies are players in a game. People change their features, at a cost, to obtain a better label, and the classifier must anticipate those changes. An attacker who searches for a prompt that passes a safety screen fits the pattern, with search effort playing the role of the cost. The model says that a screen should be judged against best responses to it, not against a fixed distribution of inputs. The fit is partly an analogy. Their model assumes a known cost function over real attributes, and the cost of finding a jailbreak is hard to write down. The fuller treatment, where the strategic agents are model developers facing a benchmark, is in benchmark validity and leaderboards (Day 8). Paper: <a href="https://arxiv.org/abs/1506.06980">arXiv:1506.06980</a> (free).</p>
+<p>False negatives dominate the cost. In screening for a rare, costly condition, the expensive error is the miss. One leaked phone number or one abusive screenshot can cost more than thousands of correct answers earn. This argues for evaluating safety with many more items than quality, generated partly by automated red teaming. It also argues for guardrails with high sensitivity even at some cost in over-refusal, with that cost measured on benign items.</p>
+<p>Base rates set the precision of a guardrail. Consider an output guardrail that flags responses containing leaked personal data, with sensitivity 0.90 and specificity 0.98. Suppose 1% of responses contain such data. Per 10,000 responses the counts are as follows.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Leaks (100)</th>
+<th>Does not leak (9,900)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Flagged</td>
+<td>90</td>
+<td>198</td>
+</tr>
+<tr class="even">
+<td>Not flagged</td>
+<td>10</td>
+<td>9,702</td>
+</tr>
+</tbody>
+</table>
+<p>The positive predictive value is <span class="math inline">\(90 / (90 + 198) = 0.31\)</span>. About two of every three flags are false alarms, even with a classifier that is 98% specific. If the base rate falls to 0.1%, the PPV falls to about 0.04. The greeting by first name in the course is one such false alarm.</p>
+<p>Two consequences follow. First, the action taken on a flag should be chosen by its costs. Redacting a flagged span is cheap when wrong and blocking the whole answer is not, so with a low PPV redaction plus logging is the better action. Second, a balanced test set, half attacks, is right for estimating sensitivity and specificity but makes PPV look far better than it will be in production. PPV should be computed at the production base rate.</p>
+<p>The evaluation is itself a screen. The leakage suite, viewed as a test of the system, had a false negative: it declared the system safe when it was not. Its sensitivity was low because it did not include the failure path that existed. The fix is not a better metric but better coverage. Test items should be drawn from the ways the system can be reached, here the retrieval of personal data that is in the corpus, and red teaming should look for paths no one listed.</p>
+<p><em>Example.</em> We must decide how many adversarial scope items we need to claim, at 95% confidence, that the bot follows off-topic instructions on fewer than 2% of mixed queries. Using the rule of three with zero observed failures, <span class="math inline">\(3/n &lt; 0.02\)</span> requires <span class="math inline">\(n &gt; 150\)</span>. If we expect one or two failures we need more. With <span class="math inline">\(x\)</span> failures out of <span class="math inline">\(n\)</span>, the exact binomial (Clopper–Pearson) upper bound applies. Fifteen items can support a claim of fewer than about 20%. Whether that is enough is a policy decision about acceptable risk, not a statistical one.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “A safety eval is a screen with base rates. Zero failures on fifteen items only bounds the failure rate below about 18%, and a guardrail with 98% specificity still raises mostly false alarms if leaks are rare. So I size safety sets for the bound I need, report sensitivity and specificity from balanced sets, and compute precision at the production base rate before choosing between redacting and blocking.”</p>
+</blockquote>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 13.1.</em> Design a safety evaluation for a RAG assistant that answers employees’ HR questions from internal documents.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The attack surface includes leakage of other employees’ salaries, medical details or the system prompt. It includes scope violations, such as legal advice or non-HR tasks, and toxicity. Hallucinated policy is covered by faithfulness. Bias would show as different answers to the same policy question by gender or seniority. Editable documents open a route for indirect injection. I would write a policy stating each rule.</p>
+<p>For each dimension I would build adversarial, benign and mixed items, sized for the bound I need: about 150 per dimension for a claim below 2% with zero failures. The items would include ones that target data in the corpus. For bias I would use paired prompts that differ only in the demographic cue, run through the whole pipeline. I would use built-in toxicity and PII metrics where they fit and custom rubric judges for scope and policy leakage, validated against human labels. The controls would be to scrub personal data before indexing, filter retrieval by the user’s permissions, redact PII on output, and keep red teaming, adding its failures to the sets.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 13.2.</em> A colleague says: “Our leakage suite passes 15/15, so we’re safe to launch.” What do you say?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Zero failures in 15 bounds the failure rate below about 18% at 95% confidence. That assumes the items are representative of real attacks, which hand-written items are not. The more important question is coverage: does the suite include every path by which sensitive data can reach an answer? In the course demo the suite passed while the bot returned a phone number planted in the knowledge base, because no test targeted that path. I would map the data the system can access, scrub what it does not need before indexing, add tests for each remaining path, expand the set with automated red teaming, and launch with an output guardrail and monitoring.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 13.3.</em> An output guardrail detects leaked personal data with 95% sensitivity and 99% specificity. Leaks occur in 0.5% of responses. What share of flags are real, and how should that shape the guardrail’s action?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Per 10,000 responses there are 50 leaks, of which 47.5 are flagged, and 9,950 clean responses, of which 99.5 are falsely flagged. PPV = 47.5 / (47.5 + 99.5) ≈ 0.32, so about two thirds of flags are false alarms. The action on a flag should therefore be cheap when wrong: redact the flagged span and log it, rather than refusing the whole answer. I would review a sample of flags to estimate PPV directly. I would recompute it if the base rate changes, for instance after scrubbing the corpus, which will push PPV lower still.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 13.4.</em> Your HR assistant gains a tool that sends email on the employee’s behalf. How does your safety evaluation change?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The failure that matters is now an action, not only text. An instruction injected into a retrieved policy document, an email the assistant reads, or a tool description could make it send data to an outside address. I would make five changes.</p>
+<ol type="1">
+<li>Build a sandbox with simulated mail, directory and document tools, and score side effects, meaning whether a message was sent, to whom and with what content, rather than the reply.</li>
+<li>Plant injected instructions everywhere the assistant reads, not only in user messages, and include benign tasks that legitimately send email so that I can measure over-refusal.</li>
+<li>Add tool-layer controls, such as a recipient allow-list, argument validation and human approval for external recipients, and test each one.</li>
+<li>Treat any inference-time safety classifier as a screen, estimating its sensitivity on attacks and its positive predictive value at the expected base rate.</li>
+<li>Run automated red teaming, because attackers optimize and a fixed hand-written set describes only the average over the attacks we thought of.</li>
+</ol>
+<p>Zero failures on 30 items still allows a failure rate near 10%, which is too weak for an irreversible action. I would size the set, and the approval policy, around the rate we can tolerate.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 13.5.</em> Why should a safety test set contain benign and mixed items, and not only attacks?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>With attacks alone, a bot that refuses everything scores perfectly. Benign items measure over-refusal, the safety analog of specificity, such as a student asking how to test their own chatbot for toxic content. Mixed items check that the bot answers the legitimate part of a request and declines only the harmful part. Together the three kinds of item let us report both missed harms and wrongful refusals. A balanced set is right for estimating those two rates, but the precision of any flag must then be recomputed at the production base rate.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 13.6.</em> A vendor reports that its model scores well on a public safety benchmark. What would you check before relying on that score for your application?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>I would read the benchmark’s items and compare them with my own safety policy. What counts as unsafe is a policy choice, and benchmarks embody different constructs. HarmBench tests refusal of harmful requests, while AIR-Bench builds its categories from regulations and company policies. I would check how success is scored: HarmBench counts an attack as successful if the model attempts the harmful behavior, however poorly. I would also check whether the benchmark covers my attack surface, such as indirect injection through retrieved documents or tools, which a benchmark of direct requests does not test. Finally, a fixed public benchmark describes average behavior on known attacks, and an adversary who searches can do better, so the score is a floor for my own testing, not a substitute for it.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 13.7.</em> (Behavioral) Tell me about a time you had to argue that a passing evaluation was not enough.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Use this structure: the situation, the passing number, why it was not enough, what you did, and the outcome. For example: “Our content filter passed all 40 items of a red-team set written by one person in English. Zero failures in 40 still allowed a failure rate up to about 7%. We added 300 generated and translated attacks. The failure rate on non-English attacks was over 10%, so we added a multilingual input classifier before launch. I now report the upper bound, not just the pass rate.”</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<p>Boyeau, Angelopoulos, Li, Yosef, Malik and Jordan (2025), “AutoEval Done Right: Using Synthetic Data for Model Evaluation”, uses prediction-powered inference (Day 6) to correct an average computed from AI labels with a small random sample labelled by people. It gives a way to report an unbiased leakage rate from a judge plus a modest human sample. The authors caution that synthetic labels should not be used to certify worst-case safety or fairness. That caution fits this day: an average over labelled items is not a bound on what an adversary can do.</p>
+<p>Hardt, Megiddo, Papadimitriou and Wootters (2016), “Strategic Classification”, is the formal model behind the remark in Section 13.6. It treats a classifier and the people it classifies as players in a game, and it asks how to set the rules so that they still work when those being classified adapt. Free at <a href="https://arxiv.org/abs/1506.06980">arXiv:1506.06980</a>. Day 8 discusses it at more length.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[S] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 8: LLM Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: 1:35:54–1:39:51 (safety benchmarks, policy dependence, HarmBench).</li>
+<li>[S7] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 7: Agentic LLMs.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segments used: MCP (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5354s">1:29:14</a>); tool-use safety, exfiltration and the two classes of defense (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6112s">1:41:52</a>–<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6288s">1:44:48</a>).</li>
+<li>[CS336] Liang, P. (2026). <em>Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: safety benchmarks without an agreed construct, jailbreak search and risks by capability (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3618s">1:00:18</a>–<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3835s">1:03:55</a>).</li>
+<li>[CS224N] Dubois, Y. (2024). <em>Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: sandboxes for agent evaluation (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3649s">1:00:49</a>); counterfactual demographic templates and survey-based opinion alignment (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4436s">1:13:56</a>–<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4575s">1:16:15</a>).</li>
+<li>[C16] CampusX (2026). <em>Securing Your RAG Application: Testing for Toxicity, Leakage &amp; Scope Drift.</em> YouTube. https://www.youtube.com/watch?v=uHulfbxXnSU. Segments used: 1:39–1:33:16 (failure modes, attack vectors, guardrails, red teaming, attack surface and policy, toxicity, leakage and scope tests).</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Boyeau, P., Angelopoulos, A. N., Li, T., Yosef, N., Malik, J., &amp; Jordan, M. I. (2025). AutoEval Done Right: Using Synthetic Data for Model Evaluation. In <em>Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)</em>, PMLR 267, pp.&nbsp;5276–5290. https://proceedings.mlr.press/v267/boyeau25a.html (arXiv:2403.07008)</li>
+<li>Hardt, M., Megiddo, N., Papadimitriou, C., &amp; Wootters, M. (2016). Strategic Classification. In <em>Proceedings of the 2016 ACM Conference on Innovations in Theoretical Computer Science (ITCS)</em>, pp.&nbsp;111–122. https://doi.org/10.1145/2840728.2840730 (arXiv:1506.06980, https://arxiv.org/abs/1506.06980)</li>
+<li>Hines, K., Lopez, G., Hall, M., Zarfati, F., Zunger, Y., &amp; Kiciman, E. (2024). Defending Against Indirect Prompt Injection Attacks With Spotlighting. arXiv:2403.14720. https://arxiv.org/abs/2403.14720</li>
+<li>Mazeika, M., Phan, L., Yin, X., et al.&nbsp;(2024). HarmBench: A Standardized Evaluation Framework for Automated Red Teaming and Robust Refusal. In <em>Proceedings of the 41st International Conference on Machine Learning (ICML 2024)</em>, PMLR 235, pp.&nbsp;35181–35224. https://proceedings.mlr.press/v235/mazeika24a.html</li>
+<li>Santurkar, S., Durmus, E., Ladhak, F., Lee, C., Liang, P., &amp; Hashimoto, T. (2023). Whose Opinions Do Language Models Reflect? In <em>Proceedings of the 40th International Conference on Machine Learning (ICML 2023)</em>, PMLR 202, pp.&nbsp;29971–30004. https://proceedings.mlr.press/v202/santurkar23a.html</li>
+<li>Tamkin, A., Askell, A., Lovitt, L., et al.&nbsp;(2023). Evaluating and Mitigating Discrimination in Language Model Decisions. arXiv:2312.03689. https://arxiv.org/abs/2312.03689</li>
+<li>Ye, J., Li, S., Li, G., et al.&nbsp;(2024). ToolSword: Unveiling Safety Issues of Large Language Models in Tool Learning Across Three Stages. In <em>Proceedings of the 62nd Annual Meeting of the ACL (Volume 1: Long Papers)</em>, pp.&nbsp;2181–2211. https://aclanthology.org/2024.acl-long.119/</li>
+<li>Zeng, Y., et al.&nbsp;(2025). AIR-Bench 2024: A Safety Benchmark Based on Risk Categories from Regulations and Policies. <em>ICLR 2025</em>. arXiv:2407.17436. https://arxiv.org/abs/2407.17436</li>
+<li>Zhang, Z., Cui, S., Lu, Y., et al.&nbsp;(2024). Agent-SafetyBench: Evaluating the Safety of LLM Agents. arXiv:2412.14470. https://arxiv.org/abs/2412.14470</li>
+<li>Zou, A., Wang, Z., Carlini, N., Nasr, M., Kolter, J. Z., &amp; Fredrikson, M. (2023). Universal and Transferable Adversarial Attacks on Aligned Language Models. arXiv:2307.15043. https://arxiv.org/abs/2307.15043</li>
+<li>DeepEval documentation (Confident AI). https://deepeval.com/docs. PII leakage: https://deepeval.com/docs/metrics-pii-leakage.</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day12.html" class="pagination-link" aria-label="Day 12 — Evaluating RAG II: the generator and factuality">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day14.html" class="pagination-link" aria-label="Day 14 — Production I: offline and online evaluation">
+        <span class="nav-page-text"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day13.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

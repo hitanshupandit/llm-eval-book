@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 10 — The statistics of eval scores – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day11.html" rel="next">
+<link href="./day09.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day07.html">Evaluating models</a></li><li class="breadcrumb-item"><a href="./day10.html"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#questions-are-clusters-the-design-effect" id="toc-questions-are-clusters-the-design-effect" class="nav-link active" data-scroll-target="#questions-are-clusters-the-design-effect">10.1 Questions are clusters: the design effect</a></li>
+  <li><a href="#intervals-wald-wilson-and-the-bootstrap" id="toc-intervals-wald-wilson-and-the-bootstrap" class="nav-link" data-scroll-target="#intervals-wald-wilson-and-the-bootstrap">10.2 Intervals: Wald, Wilson and the bootstrap</a></li>
+  <li><a href="#comparing-and-ranking-models" id="toc-comparing-and-ranking-models" class="nav-link" data-scroll-target="#comparing-and-ranking-models">10.3 Comparing and ranking models</a></li>
+  <li><a href="#reporting-standards" id="toc-reporting-standards" class="nav-link" data-scroll-target="#reporting-standards">10.4 Reporting standards</a></li>
+  <li><a href="#what-recent-research-adds" id="toc-what-recent-research-adds" class="nav-link" data-scroll-target="#what-recent-research-adds">10.5 What recent research adds</a></li>
+  <li><a href="#coding-drill" id="toc-coding-drill" class="nav-link" data-scroll-target="#coding-drill">10.6 Coding drill</a>
+  <ul class="collapse">
+  <li><a href="#part-1-standard-errors-pairing-power-and-ranking" id="toc-part-1-standard-errors-pairing-power-and-ranking" class="nav-link" data-scroll-target="#part-1-standard-errors-pairing-power-and-ranking">Part 1: standard errors, pairing, power and ranking</a></li>
+  <li><a href="#part-2-interval-coverage-with-small-eval-sets" id="toc-part-2-interval-coverage-with-small-eval-sets" class="nav-link" data-scroll-target="#part-2-interval-coverage-with-small-eval-sets">Part 2: interval coverage with small eval sets</a></li>
+  </ul></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading">Further reading</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day10.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day07.html">Evaluating models</a></li><li class="breadcrumb-item"><a href="./day10.html"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 10 — The statistics of eval scores</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Treat an eval score as an estimate and report it with honest uncertainty: clustered standard errors, small-sample intervals, paired comparisons, power, multiple comparisons, and what recent research adds. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI">C11</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM">CS224N</a> and <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM">CS336</a>, and the statistics papers under References. Drills: <a href="code/day10_eval_stats.py"><code>code/day10_eval_stats.py</code></a> and <a href="code/day10_small_n.py"><code>code/day10_small_n.py</code></a>. <strong>Prerequisites.</strong> Day 9 (the text-to-SQL case and its 20-question results). Day 6 (prediction-powered inference), Day 7 (pass@k) and Day 8 (signal and noise in benchmarks) are used in Section 10.5.</p>
+</div>
+</div>
+</div>
+<p>Day 9 ended with five candidate models scored on 20 questions, and with a decision that hinged on whether a 5-point gap exceeded 3.3 points. Every eval score in this book is an estimate of a population quantity: the accuracy the model would achieve on the distribution of questions the golden set represents. The tools below are standard to an econometrician. What is specific to LLMs is where the variance comes from, and the sample sizes at which evals are run. The drill script simulates each piece, and its output appears in Section 10.6.</p>
+<section id="questions-are-clusters-the-design-effect" class="level2">
+<h2 class="anchored" data-anchor-id="questions-are-clusters-the-design-effect">10.1 Questions are clusters: the design effect</h2>
+<p>With temperature above zero we may sample each question <span class="math inline">\(k\)</span> times. The <span class="math inline">\(nk\)</span> draws are not independent. Some questions are hard for the model and some are easy, so draws on the same question are correlated. Write <span class="math inline">\(p_q\)</span> for the model’s success probability on question <span class="math inline">\(q\)</span>. Then</p>
+<p><span class="math display">\[
+\operatorname{Var}(\bar y) = \frac{1}{n}\left(\sigma_b^2 + \frac{\sigma_w^2}{k}\right), \qquad
+\sigma_b^2 = \operatorname{Var}(p_q),\quad \sigma_w^2 = E[p_q(1-p_q)] .
+\]</span></p>
+<p><strong>Definition 10.1 (Design effect).</strong> The design effect is the ratio of the variance of the mean score to its variance under <span class="math inline">\(nk\)</span> independent draws. Here it equals <span class="math inline">\(1 + (k-1)\rho\)</span>, where <span class="math inline">\(\rho = \sigma_b^2/(\sigma_b^2+\sigma_w^2)\)</span> is the intra-question correlation.</p>
+<p>Two consequences follow.</p>
+<ul>
+<li>The correct standard error treats questions as the unit. We compute each question’s mean score and take the standard error of those <span class="math inline">\(n\)</span> means. This is a cluster-robust standard error.</li>
+<li>Extra samples per question shrink only the term <span class="math inline">\(\sigma_w^2/k\)</span>. As <span class="math inline">\(k \to \infty\)</span> the variance falls to <span class="math inline">\(\sigma_b^2/n\)</span>, not to zero. Only more questions reduce the between-question term.</li>
+</ul>
+<p>The second point corrects the lecture’s suggestion that repeating the whole eval five times makes the ranking trustworthy (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6785s">C11 1:53:05</a>). Repeated runs average away sampling noise within the 20 questions. They cannot tell us how the models would do on 20 different questions.</p>
+<p><em>Example.</em> In Part A of the drill, 400 questions with 5 samples each give a naive standard error of 1.09 points and a clustered one of 1.63 points. The design effect is 2.26, so the 2,000 draws carry the information of about 886 independent ones. With a single sample per question the standard error would be about 2.4 points. The four extra samples help, but much less than the naive formula suggests. The implied intra-question correlation is <span class="math inline">\((2.26-1)/4 \approx 0.32\)</span>.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Questions are the sampling unit. With several samples per question I cluster at the question level, and I spend budget on more questions before more samples, because extra samples cannot remove the between-question variance.”</p>
+</blockquote>
+</section>
+<section id="intervals-wald-wilson-and-the-bootstrap" class="level2">
+<h2 class="anchored" data-anchor-id="intervals-wald-wilson-and-the-bootstrap">10.2 Intervals: Wald, Wilson and the bootstrap</h2>
+<p>For a proportion <span class="math inline">\(\hat p\)</span> on <span class="math inline">\(n\)</span> items, the Wald interval <span class="math inline">\(\hat p \pm z\sqrt{\hat p(1-\hat p)/n}\)</span> is the one most people compute. It fails where small evals live, near 0 or 1 with small <span class="math inline">\(n\)</span>. For 18/20 it gives [0.77, 1.03], an upper limit above 100%. For 20/20 it gives [1, 1], an interval of zero width.</p>
+<p><strong>Definition 10.2 (Wilson interval).</strong> The Wilson (1927) interval inverts the score test instead of the Wald test:</p>
+<p><span class="math display">\[
+\frac{\hat p + \frac{z^2}{2n}}{1+\frac{z^2}{n}} \;\pm\; \frac{z}{1+\frac{z^2}{n}}\sqrt{\frac{\hat p(1-\hat p)}{n} + \frac{z^2}{4n^2}} .
+\]</span></p>
+<p>It stays inside [0, 1] and has close to nominal coverage even for small <span class="math inline">\(n\)</span>. For 18/20 it gives [0.70, 0.97], and for 20/20 it gives [0.84, 1.00].</p>
+<p><strong>Definition 10.3 (Bootstrap, cluster bootstrap).</strong> The bootstrap (Efron, 1979) resamples items with replacement and recomputes the statistic, and takes the interval from the resampled values. It needs no formula and extends to any metric: F-scores, medians of latency, differences of model scores. With several samples per question, the cluster bootstrap resamples questions and keeps each question’s samples together.</p>
+<p><em>Example.</em> In Part B of the drill, at 60 questions and 62% accuracy, the three intervals are almost identical and about ±12 points wide. The comparison says less about which formula to use than about how wide any honest interval is at the sample sizes used in practice. Wilson is the default for single proportions on small sets, and the cluster bootstrap for anything more complicated. Section 10.5 refines this advice near the ceiling, where the percentile bootstrap fails.</p>
+</section>
+<section id="comparing-and-ranking-models" class="level2">
+<h2 class="anchored" data-anchor-id="comparing-and-ranking-models">10.3 Comparing and ranking models</h2>
+<p>When two models answer the same questions, we compare them on the per-question differences <span class="math inline">\(d_q = b_q - a_q\)</span>:</p>
+<p><span class="math display">\[
+\operatorname{Var}(\bar d) = \frac{\operatorname{Var}(a) + \operatorname{Var}(b) - 2\operatorname{Cov}(a,b)}{n}.
+\]</span></p>
+<p>Models tend to find the same questions hard, so <span class="math inline">\(\operatorname{Cov}(a,b) &gt; 0\)</span> and the paired variance is much smaller than the unpaired one.</p>
+<p><strong>Definition 10.4 (McNemar’s test).</strong> For binary scores on shared questions, McNemar’s test (McNemar, 1947) uses only the discordant questions, those where one model is right and the other wrong. Under the null of equal accuracy, the split of discordant questions is Binomial<span class="math inline">\((n_{01}+n_{10}, \tfrac12)\)</span>, and the exact test is a binomial test on that split. Concordant questions, where both are right or both wrong, drop out.</p>
+<p><em>Example.</em> In Part C of the drill, on 400 shared questions, model B leads by 1.5 points. Treated as independent samples, the standard error is 3.4 points and <span class="math inline">\(z = 0.44\)</span>. Paired, the standard error is 1.5 points and <span class="math inline">\(z = 1.00\)</span>. The data are the same, and the standard error is less than half as large. Only 36 of the 400 questions are discordant, 15 favoring A and 21 favoring B, and the exact McNemar p-value is 0.41. The difference is not significant under either analysis, but the paired analysis is the correct one and has far more power.</p>
+<p><strong>Remark (for economists).</strong> This is a within-subject design, with questions as subjects and models as treatments. The paired standard error is the first-difference estimator with question fixed effects. The rule that every candidate is evaluated on the same items is therefore a variance-reduction device as well as a fairness rule.</p>
+<p>To detect a difference <span class="math inline">\(\delta\)</span> at two-sided level <span class="math inline">\(\alpha\)</span> with power <span class="math inline">\(1-\beta\)</span>, the number of questions needed is</p>
+<p><span class="math display">\[
+n = \frac{(z_{1-\alpha/2} + z_{1-\beta})^2\,\sigma_d^2}{\delta^2},
+\qquad \sigma_d^2 \approx \pi_{\text{disc}} - \delta^2 \ \text{(paired, binary)},
+\]</span></p>
+<p>where <span class="math inline">\(\pi_{\text{disc}}\)</span> is the share of discordant questions. With <span class="math inline">\(\alpha = 0.05\)</span> and power 0.8, <span class="math inline">\((z_{0.975}+z_{0.8})^2 \approx 7.85\)</span>.</p>
+<p>Part D of the drill asks how many questions are needed to detect a 3-point gain from a 70% baseline. Paired, with 20% of questions discordant, the answer is 1,736. Paired with 10% discordant, it is 864. Unpaired, with independent question sets for each model, it is 3,550 per model.</p>
+<p><strong>Definition 10.5 (Minimum detectable effect).</strong> The minimum detectable effect is the smallest difference an eval of a given size detects with the stated level and power. Turning the formula around gives <span class="math inline">\(\delta \approx 2.80\sqrt{\pi_{\text{disc}}/n}\)</span> for a paired binary comparison.</p>
+<p>With 20% discordance:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Questions</th>
+<th>Minimum detectable difference (paired)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>20</td>
+<td>about 28 points</td>
+</tr>
+<tr class="even">
+<td>50</td>
+<td>about 18 points</td>
+</tr>
+<tr class="odd">
+<td>200</td>
+<td>about 9 points</td>
+</tr>
+<tr class="even">
+<td>500</td>
+<td>about 6 points</td>
+</tr>
+</tbody>
+</table>
+<p>A 20-question golden set can detect only differences that would be obvious without statistics. The speaker’s range of 50 to 500 items (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4580s">C11 1:16:20</a>) is right for distinguishing models that differ by 5 to 10 points. Most real model comparisons are closer than that.</p>
+<p>Ranking five models involves ten pairwise comparisons. At <span class="math inline">\(\alpha = 0.05\)</span> each, the chance of at least one false “significant” difference is well above 5%. For a handful of models the Holm (1979) or Bonferroni adjustment controls it. For many models a false-discovery-rate procedure (Benjamini &amp; Hochberg, 1995) is the usual choice. In the five-candidate example of Day 9, even the comparison of candidate 1, at 18/20, with candidate 5, at 11/20, is fragile. In the most favorable case, seven questions that only candidate 1 gets right and none the other way, the exact McNemar p-value is <span class="math inline">\(2 \times 0.5^7 \approx 0.016\)</span>. That fails a Bonferroni threshold of <span class="math inline">\(0.05/10 = 0.005\)</span>.</p>
+<p><strong>Definition 10.6 (Winner’s curse).</strong> The winner’s curse is the upward bias in the observed score of the top-ranked model. The model is selected because its score is high, and part of that height is noise.</p>
+<p><em>Example.</em> Suppose five models are all truly 80% accurate on 20 questions. A quick simulation, not part of the drill, shows that the top observed score averages about 90% and is 18/20 or better about two-thirds of the time. Part E of the drill shows the companion fact. A given model has only a 14% chance of being the sole leader even when all five are equal, because ties and near-ties are common. The fixes are the ones an economist knows from forecasting competitions and from regression to the mean. Re-evaluate the winner on fresh held-out questions. Report a confidence set for ranks, the set of models that could plausibly be best, rather than a single winner. Shrink extreme scores toward the group mean.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I compare models on the same questions with paired tests, I size the golden set from a power calculation, and I adjust for multiple comparisons when ranking. When the winner is picked from many, I re-test it on fresh questions before believing its score.”</p>
+</blockquote>
+</section>
+<section id="reporting-standards" class="level2">
+<h2 class="anchored" data-anchor-id="reporting-standards">10.4 Reporting standards</h2>
+<p>Miller (2024) makes the case for treating eval questions as a sample from a population. It covers clustered standard errors, paired comparisons and power analysis, and it is the best single reference for this day. A defensible eval report contains the following.</p>
+<ol type="1">
+<li>The estimand: what population of questions the set represents and how it was built, including sources, stratification and who validated the answers.</li>
+<li>Sample sizes: the number of questions, the samples per question, and the slices.</li>
+<li>The protocol: prompt template, temperature, reasoning effort, token limit, tool access, harness and version, grader and version, and model versions and dates.</li>
+<li>Intervals: Wilson or cluster-bootstrap intervals for each score, with clustered standard errors when there are several samples per question.</li>
+<li>Paired differences between candidates, with McNemar or paired-bootstrap intervals, and an adjustment when many comparisons are made.</li>
+<li>Per-slice results by difficulty, question type and failure class, weighted to the deployment mix for the headline figure.</li>
+<li>Cost and latency distributions: price per query, and median and 95th-percentile latency, measured rather than taken from a leaderboard.</li>
+<li>A power statement: the smallest difference this eval could detect.</li>
+<li>Known threats: contamination risk, possible errors in gold answers, grader error.</li>
+</ol>
+<p>A report of this kind turns “candidate 1 scored 90%” into a result a product manager can act on. It is also the kind of answer that sets an economist apart in an evaluation interview.</p>
+<p>Public leaderboards rarely meet the standard. Neither Stanford benchmarking lecture attaches an interval to any leaderboard number it shows. The nearest they come are Dubois’s answer to a student, that people comparing two models run a t-test (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=2242s">CS224N 37:22</a>), and Liang’s suggestion that disclosing train–test overlap should become a norm, as reporting a confidence interval is in statistics (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4222s">CS336 1:10:22</a>).</p>
+<p>Dubois does make the case for items 3 and 6. In the MMLU implementation episode (Day 7), one model’s score moved by 15 points through protocol alone (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3950s">CS224N 1:05:50</a>). That is more than any sampling interval. And a plain average weights every item equally, although items differ in stakes and in whom they matter to (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4368s">CS224N 1:12:48</a>). Weighting to the deployment mix is the survey statistician’s answer.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “My eval report states the estimand, the sample sizes and the full protocol. Every score has an interval, every comparison is paired, and the report says the smallest difference the eval could have detected.”</p>
+</blockquote>
+</section>
+<section id="what-recent-research-adds" class="level2">
+<h2 class="anchored" data-anchor-id="what-recent-research-adds">10.5 What recent research adds</h2>
+<p>Sections 10.1 to 10.4 are textbook statistics. Since 2024 several papers have checked how these tools behave on real LLM evals, which are often small, clustered and scored near the ceiling. Five findings change practice, and one of them refines Section 10.2.</p>
+<p>The first finding is that the central limit theorem should not be relied on below a few hundred items. Bowyer, Aitchison &amp; Ivanova (2025) ran coverage simulations for five common eval designs: one model on independent questions, clustered questions, two independent models, two models on the same questions, and non-average metrics such as F1. With independent questions and <span class="math inline">\(N = 100\)</span>, a nominal 95% CLT (Wald) interval covered the truth only about 92.5% of the time in their simulations. CLT intervals for a difference between two models also under-covered at small <span class="math inline">\(N\)</span>, and the bootstrap under-covered for F1. In a real 20-question example, CLT intervals spilled outside [0, 1] or collapsed to zero width when a model got everything right. For a single proportion the authors recommend the Wilson interval or a Bayesian Beta–Bernoulli interval. Under a uniform prior, the posterior after <span class="math inline">\(k\)</span> successes in <span class="math inline">\(n\)</span> is <span class="math inline">\(\text{Beta}(1+k,\ 1+n-k)\)</span>, and its 2.5% and 97.5% quantiles form the interval. For clustered questions they fit a Bayesian beta-binomial model, which was the only method in their comparison to reach nominal coverage at every sample size. They also give a paired Bayesian model for two models on the same questions and a Dirichlet posterior over the confusion matrix for F1-type metrics, all in a Python library, <code>bayes_evals</code>.</p>
+<p>None of this is new to statistics. Brown, Cai &amp; DasGupta (2001) showed that the Wald interval for a binomial proportion has poor and erratic coverage, and not only at small <span class="math inline">\(n\)</span>. Coverage jumps around as <span class="math inline">\(n\)</span> and <span class="math inline">\(p\)</span> change because the binomial is discrete. They recommend the Wilson or Jeffreys interval for small samples. The Jeffreys interval is the Bayesian interval under a <span class="math inline">\(\text{Beta}(\tfrac12, \tfrac12)\)</span> prior. What is new is the evidence that eval practice falls into exactly this regime. This refines Section 10.2. Part B of the drill found the three intervals almost identical, but that was at 62% accuracy. Near the ceiling, where safety pass rates and frontier models on saturated benchmarks sit, the percentile bootstrap fails along with Wald. Part 2 of the drill shows this.</p>
+<p>The second finding is that variance has more than one source. Section 10.1 split the variance of a score into a between-question part and a within-question sampling part. Madaan et al.&nbsp;(2024) add a third, which matters whenever we compare training runs: two fine-tunes, two data mixes, two checkpoints.</p>
+<p><strong>Definition 10.7 (Seed variance).</strong> Seed variance is the spread of a benchmark score across models trained with the same recipe and different random seeds.</p>
+<p>Madaan et al.&nbsp;trained ten 7B-parameter models that differ only in seed and evaluated more than 280 models on 13 benchmarks. The seed standard deviation on MMLU was 0.57 points, against an item-sampling 95% half-width of 0.72. On the small COPA benchmark it was 2.15 points. The standard error of Section 10.2 is silent about this component, so it understates the uncertainty of a recipe comparison. Sampling error alone understates uncertainty in the same way when the treatment itself is noisy. In econometric terms this is a random-effects model with a between-replicate term. When it is affordable, two or three seeds per arm should be trained. When it is not, a continuous metric such as the probability of the correct answer, or the negative log-likelihood, had better signal-to-noise than accuracy on every benchmark they studied. For a fixed API model there is no seed to redraw, and the two components of Section 10.1 are the whole story. Day 8 covers the related signal-to-noise framework of Heineman et al.&nbsp;(2025).</p>
+<p>The third finding is a Bayesian alternative to pass@k. Small reasoning benchmarks such as a year’s AIME papers have a few dozen problems and several samples per problem. Hariri et al.&nbsp;(2026) argue against pass@k there. They treat each graded attempt as a categorical outcome, which allows partial-credit rubrics as well as pass/fail, and put a Dirichlet prior on the outcome probabilities. They report the posterior mean of the rubric-weighted success probability with a credible interval. Under a uniform prior the posterior mean ranks models in the same order as average accuracy over samples, which is pass@1 averaged over <span class="math inline">\(n\)</span> draws (Day 7). The gain is honest uncertainty, not a new ranking. In simulations with known success rates, and on AIME 2024 and 2025, HMMT 2025 and BrUMO 2025, the approach converged faster and ranked models more stably than pass@k and its variants. In the binary case it is the familiar Beta–binomial. Two cautions carry over from earlier sections. Samples of the same problem are clustered, so the number of problems, not of samples, still limits precision (Section 10.1). And their rule of calling two models different only when their intervals do not overlap is conservative. Two 95% intervals can overlap even when a test on the difference rejects, so a paired comparison (Section 10.3) has more power.</p>
+<p>The fourth finding concerns cheap labels. Day 6 introduced prediction-powered inference (PPI): judge scores on every item, human labels on a random subset, and a correction for the judge’s average error. Two extensions matter here. PPI++ (Angelopoulos, Duchi &amp; Zrnic, 2023) weights the judge by a tuned coefficient <span class="math inline">\(\lambda\)</span>, the control-variate slope. Asymptotically the estimate is then never less precise than one that uses the human labels alone, however poor the judge. AutoEval Done Right (Boyeau et al., 2025) applies PPI and PPI++ to evaluation metrics, including Bradley–Terry ratings from pairwise votes. Effective sample size rose by about 50% over human labels alone for ImageNet classifiers and protein-fitness predictors, and by about 20–25% for Chatbot Arena ratings with GPT-4 as the annotator. The authors warn against using synthetic labels alone to certify worst-case safety or fairness. The judge’s quality sets the ceiling. Dorner, Nastl &amp; Hardt (2025) prove that optimally tuned PPI is the best unbiased method and that its gain, the ratio of the human-only variance to the debiased estimator’s variance, is at most <span class="math inline">\(1/(1-\rho^2)\)</span>, where <span class="math inline">\(\rho\)</span> is the correlation between judge and true scores. When the judge is no more accurate than the model it judges, <span class="math inline">\(\rho^2 \le 1/2\)</span>, so the gain is at most a factor of two: at best half the human labels are saved. Their experiments on MMLU and MT-Bench stayed under or near that bound.</p>
+<p>The fifth finding concerns few clusters. The clustered standard errors and cluster bootstrap of Sections 10.1 and 10.2 rely on many clusters. Agentic and specialized evals often have few, for example 40 coding tasks from 6 repositories, or 300 questions generated from 8 source documents. With so few clusters, cluster-robust standard errors and the ordinary resampling of clusters both reject too often. Cameron, Gelbach &amp; Miller (2008), the standard applied-econometrics reference for inference with few clusters, show that the wild cluster bootstrap-t performs much better in that setting. Their motivating case is a policy evaluated in a handful of states. Bowyer et al.’s Bayesian beta-binomial model is the other option. Either way, the report should give the number of clusters next to the number of items, since the number of clusters limits precision.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Below a few hundred items I do not trust CLT intervals. I use Wilson or a Bayesian interval for a proportion, a hierarchical model or the wild cluster bootstrap when there are few clusters, and I remember that seed variance is missing from the usual standard error when I compare training recipes.”</p>
+</blockquote>
+</section>
+<section id="coding-drill" class="level2">
+<h2 class="anchored" data-anchor-id="coding-drill">10.6 Coding drill</h2>
+<section id="part-1-standard-errors-pairing-power-and-ranking" class="level3">
+<h3 class="anchored" data-anchor-id="part-1-standard-errors-pairing-power-and-ranking">Part 1: standard errors, pairing, power and ranking</h3>
+<p>Run with <code>python code/day10_eval_stats.py</code> (needs numpy and scipy).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Day 10 drill: an eval score is an estimate, so give it a standard error.</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">Simulates two models answering the same 400-question eval set, with</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co">5 samples per question (temperature &gt; 0), and shows:</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co">  A. naive vs. question-clustered standard errors for one model's accuracy</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co">  B. Wald, Wilson and bootstrap intervals with only 60 questions</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co">  C. paired vs. unpaired comparison of two models on the same questions</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co">  D. how many questions you need to detect a 3-point difference</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="co">  E. a five-model shortlist scored on 20 questions: what the ranking supports</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="co">Run with: python day10_eval_stats.py   (needs numpy and scipy)</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> scipy <span class="im">import</span> stats</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>rng <span class="op">=</span> np.random.default_rng(<span class="dv">2026</span>)</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="co"># ---------- simulate an eval set ----------</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="co"># Each question has a latent difficulty; model B is slightly better than A.</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>n_q, k <span class="op">=</span> <span class="dv">400</span>, <span class="dv">5</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>difficulty <span class="op">=</span> rng.normal(<span class="dv">0</span>, <span class="fl">1.5</span>, n_q)</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>p_a <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> np.exp(<span class="op">-</span>(<span class="fl">0.8</span> <span class="op">-</span> difficulty)))</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>p_b <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> np.exp(<span class="op">-</span>(<span class="fl">1.0</span> <span class="op">-</span> difficulty)))</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co"># Draws: correct[q, s] for s = 1..k samples per question</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co"># The two models' errors are correlated (they find the same questions hard) but</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co"># not identical: 75% of draws share a random number, 25% are independent.</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>u <span class="op">=</span> rng.uniform(size<span class="op">=</span>(n_q, k))</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>u_b <span class="op">=</span> np.where(rng.uniform(size<span class="op">=</span>(n_q, k)) <span class="op">&lt;</span> <span class="fl">0.75</span>, u, rng.uniform(size<span class="op">=</span>(n_q, k)))</span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>correct_a <span class="op">=</span> (u <span class="op">&lt;</span> p_a[:, <span class="va">None</span>]).astype(<span class="bu">float</span>)</span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>correct_b <span class="op">=</span> (u_b <span class="op">&lt;</span> p_b[:, <span class="va">None</span>]).astype(<span class="bu">float</span>)</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co"># ===== Part A: clustered standard errors =====</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"Part A: one model, 400 questions x 5 samples"</span>)</span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>y <span class="op">=</span> correct_a</span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>acc <span class="op">=</span> y.mean()</span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>n_obs <span class="op">=</span> y.size</span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>se_naive <span class="op">=</span> np.sqrt(acc <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> acc) <span class="op">/</span> n_obs)          <span class="co"># pretends 2,000 independent draws</span></span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>q_means <span class="op">=</span> y.mean(axis<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>se_cluster <span class="op">=</span> q_means.std(ddof<span class="op">=</span><span class="dv">1</span>) <span class="op">/</span> np.sqrt(n_q)       <span class="co"># questions are the unit</span></span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>icc_design_effect <span class="op">=</span> (se_cluster <span class="op">/</span> se_naive) <span class="op">**</span> <span class="dv">2</span></span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  accuracy                      </span><span class="sc">{</span>acc<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  naive SE (2,000 iid draws)    </span><span class="sc">{</span>se_naive<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  clustered SE (400 questions)  </span><span class="sc">{</span>se_cluster<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  design effect                 </span><span class="sc">{</span>icc_design_effect<span class="sc">:.2f}</span><span class="ss">  "</span></span>
+<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>      <span class="ss">f"(effective n = </span><span class="sc">{</span>n_obs <span class="op">/</span> icc_design_effect<span class="sc">:.0f}</span><span class="ss">)"</span>)</span>
+<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a><span class="co"># ===== Part B: small-sample intervals =====</span></span>
+<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"</span><span class="ch">\n</span><span class="st">Part B: 60 questions, one sample each, 95</span><span class="sc">% i</span><span class="st">ntervals"</span>)</span>
+<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>sub <span class="op">=</span> rng.choice(n_q, <span class="dv">60</span>, replace<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> correct_a[sub, <span class="dv">0</span>]</span>
+<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a>n, phat <span class="op">=</span> <span class="bu">len</span>(x), x.mean()</span>
+<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a>z <span class="op">=</span> stats.norm.ppf(<span class="fl">0.975</span>)</span>
+<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a>wald <span class="op">=</span> (phat <span class="op">-</span> z <span class="op">*</span> np.sqrt(phat <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> phat) <span class="op">/</span> n), phat <span class="op">+</span> z <span class="op">*</span> np.sqrt(phat <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> phat) <span class="op">/</span> n))</span>
+<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>centre <span class="op">=</span> (phat <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> (<span class="dv">2</span> <span class="op">*</span> n)) <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> n)</span>
+<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a>half <span class="op">=</span> z <span class="op">*</span> np.sqrt(phat <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> phat) <span class="op">/</span> n <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> (<span class="dv">4</span> <span class="op">*</span> n<span class="op">**</span><span class="dv">2</span>)) <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> n)</span>
+<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>wilson <span class="op">=</span> (centre <span class="op">-</span> half, centre <span class="op">+</span> half)</span>
+<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a>boot <span class="op">=</span> np.array([rng.choice(x, n, replace<span class="op">=</span><span class="va">True</span>).mean() <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">10_000</span>)])</span>
+<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a>bs <span class="op">=</span> <span class="bu">tuple</span>(np.quantile(boot, [<span class="fl">0.025</span>, <span class="fl">0.975</span>]))</span>
+<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  accuracy </span><span class="sc">{</span>phat<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, ci <span class="kw">in</span> [(<span class="st">"Wald"</span>, wald), (<span class="st">"Wilson"</span>, wilson), (<span class="st">"Bootstrap"</span>, bs)]:</span>
+<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span>name<span class="sc">:9s}</span><span class="ss"> [</span><span class="sc">{</span>ci[<span class="dv">0</span>]<span class="sc">:.3f}</span><span class="ss">, </span><span class="sc">{</span>ci[<span class="dv">1</span>]<span class="sc">:.3f}</span><span class="ss">]  width </span><span class="sc">{</span>ci[<span class="dv">1</span>] <span class="op">-</span> ci[<span class="dv">0</span>]<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a><span class="co"># ===== Part C: paired vs. unpaired comparison =====</span></span>
+<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"</span><span class="ch">\n</span><span class="st">Part C: model B vs. model A on the same 400 questions (first sample)"</span>)</span>
+<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>a, b <span class="op">=</span> correct_a[:, <span class="dv">0</span>], correct_b[:, <span class="dv">0</span>]</span>
+<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>diff <span class="op">=</span> b.mean() <span class="op">-</span> a.mean()</span>
+<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a>se_unpaired <span class="op">=</span> np.sqrt(a.var(ddof<span class="op">=</span><span class="dv">1</span>) <span class="op">/</span> n_q <span class="op">+</span> b.var(ddof<span class="op">=</span><span class="dv">1</span>) <span class="op">/</span> n_q)</span>
+<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a>d <span class="op">=</span> b <span class="op">-</span> a</span>
+<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a>se_paired <span class="op">=</span> d.std(ddof<span class="op">=</span><span class="dv">1</span>) <span class="op">/</span> np.sqrt(n_q)</span>
+<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a>n10 <span class="op">=</span> <span class="bu">int</span>(((a <span class="op">==</span> <span class="dv">1</span>) <span class="op">&amp;</span> (b <span class="op">==</span> <span class="dv">0</span>)).<span class="bu">sum</span>())   <span class="co"># A right, B wrong</span></span>
+<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a>n01 <span class="op">=</span> <span class="bu">int</span>(((a <span class="op">==</span> <span class="dv">0</span>) <span class="op">&amp;</span> (b <span class="op">==</span> <span class="dv">1</span>)).<span class="bu">sum</span>())   <span class="co"># A wrong, B right</span></span>
+<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a>mcnemar_p <span class="op">=</span> stats.binomtest(n01, n01 <span class="op">+</span> n10, <span class="fl">0.5</span>).pvalue</span>
+<span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  accuracy A </span><span class="sc">{</span>a<span class="sc">.</span>mean()<span class="sc">:.3f}</span><span class="ss">, B </span><span class="sc">{</span>b<span class="sc">.</span>mean()<span class="sc">:.3f}</span><span class="ss">, difference </span><span class="sc">{</span>diff<span class="sc">:+.3f}</span><span class="ss">"</span>)</span>
+<span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  unpaired SE </span><span class="sc">{</span>se_unpaired<span class="sc">:.4f}</span><span class="ss">  -&gt; z = </span><span class="sc">{</span>diff <span class="op">/</span> se_unpaired<span class="sc">:.2f}</span><span class="ss">"</span>)</span>
+<span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  paired SE   </span><span class="sc">{</span>se_paired<span class="sc">:.4f}</span><span class="ss">  -&gt; z = </span><span class="sc">{</span>diff <span class="op">/</span> se_paired<span class="sc">:.2f}</span><span class="ss">"</span>)</span>
+<span id="cb1-75"><a href="#cb1-75" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  discordant pairs: A-only </span><span class="sc">{</span>n10<span class="sc">}</span><span class="ss">, B-only </span><span class="sc">{</span>n01<span class="sc">}</span><span class="ss">; exact McNemar p = </span><span class="sc">{</span>mcnemar_p<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb1-76"><a href="#cb1-76" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-77"><a href="#cb1-77" aria-hidden="true" tabindex="-1"></a><span class="co"># ===== Part D: sample size for a 3-point difference =====</span></span>
+<span id="cb1-78"><a href="#cb1-78" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"</span><span class="ch">\n</span><span class="st">Part D: questions needed to detect +3 points (alpha 0.05, power 0.8)"</span>)</span>
+<span id="cb1-79"><a href="#cb1-79" aria-hidden="true" tabindex="-1"></a>p0, delta <span class="op">=</span> <span class="fl">0.70</span>, <span class="fl">0.03</span></span>
+<span id="cb1-80"><a href="#cb1-80" aria-hidden="true" tabindex="-1"></a>za, zb <span class="op">=</span> stats.norm.ppf(<span class="fl">0.975</span>), stats.norm.ppf(<span class="fl">0.80</span>)</span>
+<span id="cb1-81"><a href="#cb1-81" aria-hidden="true" tabindex="-1"></a>var_unpaired <span class="op">=</span> p0 <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> p0) <span class="op">+</span> (p0 <span class="op">+</span> delta) <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> p0 <span class="op">-</span> delta)</span>
+<span id="cb1-82"><a href="#cb1-82" aria-hidden="true" tabindex="-1"></a>n_unpaired <span class="op">=</span> (za <span class="op">+</span> zb) <span class="op">**</span> <span class="dv">2</span> <span class="op">*</span> var_unpaired <span class="op">/</span> delta<span class="op">**</span><span class="dv">2</span></span>
+<span id="cb1-83"><a href="#cb1-83" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> disc <span class="kw">in</span> (<span class="fl">0.20</span>, <span class="fl">0.10</span>):          <span class="co"># share of questions where the models disagree</span></span>
+<span id="cb1-84"><a href="#cb1-84" aria-hidden="true" tabindex="-1"></a>    <span class="co"># paired: Var(d) = disc - delta^2</span></span>
+<span id="cb1-85"><a href="#cb1-85" aria-hidden="true" tabindex="-1"></a>    n_paired <span class="op">=</span> (za <span class="op">+</span> zb) <span class="op">**</span> <span class="dv">2</span> <span class="op">*</span> (disc <span class="op">-</span> delta<span class="op">**</span><span class="dv">2</span>) <span class="op">/</span> delta<span class="op">**</span><span class="dv">2</span></span>
+<span id="cb1-86"><a href="#cb1-86" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"  paired, </span><span class="sc">{</span>disc<span class="sc">:.0%}</span><span class="ss"> discordant: </span><span class="sc">{</span>n_paired<span class="sc">:,.0f}</span><span class="ss"> questions"</span>)</span>
+<span id="cb1-87"><a href="#cb1-87" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  unpaired (independent sets): </span><span class="sc">{</span>n_unpaired<span class="sc">:,.0f}</span><span class="ss"> questions per model"</span>)</span>
+<span id="cb1-88"><a href="#cb1-88" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-89"><a href="#cb1-89" aria-hidden="true" tabindex="-1"></a><span class="co"># ===== Part E: ranking five models on 20 questions =====</span></span>
+<span id="cb1-90"><a href="#cb1-90" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"</span><span class="ch">\n</span><span class="st">Part E: five models, 20 questions each, Wilson 95</span><span class="sc">% i</span><span class="st">ntervals"</span>)</span>
+<span id="cb1-91"><a href="#cb1-91" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> wilson(c, n, z<span class="op">=</span><span class="fl">1.96</span>):</span>
+<span id="cb1-92"><a href="#cb1-92" aria-hidden="true" tabindex="-1"></a>    p <span class="op">=</span> c <span class="op">/</span> n</span>
+<span id="cb1-93"><a href="#cb1-93" aria-hidden="true" tabindex="-1"></a>    centre <span class="op">=</span> (p <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> (<span class="dv">2</span> <span class="op">*</span> n)) <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> n)</span>
+<span id="cb1-94"><a href="#cb1-94" aria-hidden="true" tabindex="-1"></a>    half <span class="op">=</span> z <span class="op">*</span> np.sqrt(p <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> p) <span class="op">/</span> n <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> (<span class="dv">4</span> <span class="op">*</span> n<span class="op">**</span><span class="dv">2</span>)) <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> n)</span>
+<span id="cb1-95"><a href="#cb1-95" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> centre <span class="op">-</span> half, centre <span class="op">+</span> half</span>
+<span id="cb1-96"><a href="#cb1-96" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, c <span class="kw">in</span> [(<span class="st">"model 1"</span>, <span class="dv">18</span>), (<span class="st">"model 2"</span>, <span class="dv">17</span>), (<span class="st">"model 3"</span>, <span class="dv">16</span>), (<span class="st">"model 4"</span>, <span class="dv">13</span>), (<span class="st">"model 5"</span>, <span class="dv">11</span>)]:</span>
+<span id="cb1-97"><a href="#cb1-97" aria-hidden="true" tabindex="-1"></a>    lo, hi <span class="op">=</span> wilson(c, <span class="dv">20</span>)</span>
+<span id="cb1-98"><a href="#cb1-98" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span>name<span class="sc">}</span><span class="ss">: </span><span class="sc">{</span>c<span class="sc">}</span><span class="ss">/20 = </span><span class="sc">{</span>c <span class="op">/</span> <span class="dv">20</span><span class="sc">:.0%}</span><span class="ss">  [</span><span class="sc">{</span>lo<span class="sc">:.2f}</span><span class="ss">, </span><span class="sc">{</span>hi<span class="sc">:.2f}</span><span class="ss">]"</span>)</span>
+<span id="cb1-99"><a href="#cb1-99" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"  P(model 1 tops the table | all five are truly 80%):"</span>,</span>
+<span id="cb1-100"><a href="#cb1-100" aria-hidden="true" tabindex="-1"></a>      <span class="ss">f"</span><span class="sc">{</span>np<span class="sc">.</span>mean([(<span class="kw">lambda</span> s: s[<span class="dv">0</span>] <span class="op">==</span> s.<span class="bu">max</span>() <span class="kw">and</span> (s[<span class="dv">0</span>] <span class="op">&gt;</span> s[<span class="dv">1</span>:]).<span class="bu">all</span>())(rng.binomial(<span class="dv">20</span>, <span class="fl">0.8</span>, <span class="dv">5</span>)) <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">20_000</span>)])<span class="sc">:.3f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Actual output:</p>
+<pre class="text"><code>Part A: one model, 400 questions x 5 samples
+  accuracy                      0.618
+  naive SE (2,000 iid draws)    0.0109
+  clustered SE (400 questions)  0.0163
+  design effect                 2.26  (effective n = 886)
+
+Part B: 60 questions, one sample each, 95% intervals
+  accuracy 0.617
+  Wald      [0.494, 0.740]  width 0.246
+  Wilson    [0.490, 0.729]  width 0.239
+  Bootstrap [0.500, 0.733]  width 0.233
+
+Part C: model B vs. model A on the same 400 questions (first sample)
+  accuracy A 0.615, B 0.630, difference +0.015
+  unpaired SE 0.0343  -&gt; z = 0.44
+  paired SE   0.0150  -&gt; z = 1.00
+  discordant pairs: A-only 15, B-only 21; exact McNemar p = 0.4050
+
+Part D: questions needed to detect +3 points (alpha 0.05, power 0.8)
+  paired, 20% discordant: 1,736 questions
+  paired, 10% discordant: 864 questions
+  unpaired (independent sets): 3,550 questions per model
+
+Part E: five models, 20 questions each, Wilson 95% intervals
+  model 1: 18/20 = 90%  [0.70, 0.97]
+  model 2: 17/20 = 85%  [0.64, 0.95]
+  model 3: 16/20 = 80%  [0.58, 0.92]
+  model 4: 13/20 = 65%  [0.43, 0.82]
+  model 5: 11/20 = 55%  [0.34, 0.74]
+  P(model 1 tops the table | all five are truly 80%): 0.138</code></pre>
+<p>What the output shows:</p>
+<ul>
+<li>Part A. Five samples per question do not give five times the information. The clustered standard error of 1.63 points is half again as large as the naive one of 1.09, a design effect of 2.26. The clustered number is the one to report, and budget is better spent on more questions than on more samples.</li>
+<li>Part B. At 60 questions every reasonable interval is about 24 points wide. The choice of Wilson over Wald matters at the edges, as at 18/20 or 20/20. The width matters everywhere.</li>
+<li>Part C. The same 1.5-point difference has <span class="math inline">\(z = 0.44\)</span> unpaired and <span class="math inline">\(z = 1.00\)</span> paired. Only 36 discordant questions carry the comparison. Candidates should always be evaluated on the same items and analyzed as pairs.</li>
+<li>Part D. Detecting a 3-point gain takes roughly 900 to 1,700 paired questions, depending on how often the models disagree, and twice as many or more without pairing.</li>
+<li>Part E. On 20 questions the five candidates’ Wilson intervals overlap heavily. Candidates 1 to 3 cannot be ordered, and only the gap between the top and the bottom two is suggestive. A named model has a 14% chance of leading alone even when all five are identical. The lecture’s 90/85/80/65/55 supports “drop 4 and 5, then test 1 to 3 on a larger set”, not “pick 1”.</li>
+</ul>
+</section>
+<section id="part-2-interval-coverage-with-small-eval-sets" class="level3">
+<h3 class="anchored" data-anchor-id="part-2-interval-coverage-with-small-eval-sets">Part 2: interval coverage with small eval sets</h3>
+<p>Run with <code>python code/day10_small_n.py</code> (needs numpy and scipy; it takes about ten seconds). For each eval size <span class="math inline">\(n\)</span> and true accuracy <span class="math inline">\(p\)</span>, the script simulates 20,000 eval runs and records how often each nominal 95% interval contains the true <span class="math inline">\(p\)</span>. Wald is the CLT interval, Wilson the score interval of Section 10.2, and Jeffreys the Bayesian interval under a <span class="math inline">\(\text{Beta}(\tfrac12,\tfrac12)\)</span> prior. The percentile bootstrap is slow, so its column uses only 500 runs per cell. Its Monte Carlo standard error is about <span class="math inline">\(\sqrt{0.95 \times 0.05 / 500} \approx 0.01\)</span>. Bootstrap entries within about 0.02 of 0.95 are therefore indistinguishable from nominal.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Day 10 drill (part 2): how often do 95% intervals cover, with small eval sets?</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co">For an accuracy p and an eval set of n questions, simulates 20,000 eval runs</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co">and reports the share of nominal 95% intervals that contain the true p, for:</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co">  Wald (CLT)   phat +/- 1.96 * sqrt(phat(1-phat)/n)</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co">  Wilson       score interval</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co">  Jeffreys     Bayesian interval: Beta(c + 1/2, n - c + 1/2) quantiles</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="co">  Bootstrap    percentile bootstrap (2,000 resamples; fewer runs, it is slow)</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co">High accuracies and small n are where the CLT interval fails.</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co">Run with: python day10_small_n.py   (needs numpy and scipy)</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> scipy <span class="im">import</span> stats</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>rng <span class="op">=</span> np.random.default_rng(<span class="dv">61</span>)</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>z <span class="op">=</span> stats.norm.ppf(<span class="fl">0.975</span>)</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> wald(c, n):</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>    p <span class="op">=</span> c <span class="op">/</span> n</span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> z <span class="op">*</span> np.sqrt(p <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> p) <span class="op">/</span> n)</span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> p <span class="op">-</span> h, p <span class="op">+</span> h</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> wilson(c, n):</span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>    p <span class="op">=</span> c <span class="op">/</span> n</span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>    centre <span class="op">=</span> (p <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> (<span class="dv">2</span> <span class="op">*</span> n)) <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> n)</span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> z <span class="op">*</span> np.sqrt(p <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> p) <span class="op">/</span> n <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> (<span class="dv">4</span> <span class="op">*</span> n<span class="op">**</span><span class="dv">2</span>)) <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> z<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> n)</span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> centre <span class="op">-</span> h, centre <span class="op">+</span> h</span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> jeffreys(c, n):</span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>    lo <span class="op">=</span> np.where(c <span class="op">==</span> <span class="dv">0</span>, <span class="fl">0.0</span>, stats.beta.ppf(<span class="fl">0.025</span>, c <span class="op">+</span> <span class="fl">0.5</span>, n <span class="op">-</span> c <span class="op">+</span> <span class="fl">0.5</span>))</span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>    hi <span class="op">=</span> np.where(c <span class="op">==</span> n, <span class="fl">1.0</span>, stats.beta.ppf(<span class="fl">0.975</span>, c <span class="op">+</span> <span class="fl">0.5</span>, n <span class="op">-</span> c <span class="op">+</span> <span class="fl">0.5</span>))</span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lo, hi</span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"Coverage of nominal 95</span><span class="sc">% i</span><span class="st">ntervals (target 0.950)"</span>)</span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span><span class="st">'n'</span><span class="sc">:&gt;4s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'p'</span><span class="sc">:&gt;5s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'Wald'</span><span class="sc">:&gt;6s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'Wilson'</span><span class="sc">:&gt;7s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'Jeffreys'</span><span class="sc">:&gt;9s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'Bootstrap'</span><span class="sc">:&gt;10s}</span><span class="ss">"</span>)</span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> n <span class="kw">in</span> (<span class="dv">20</span>, <span class="dv">50</span>, <span class="dv">100</span>, <span class="dv">500</span>):</span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> (<span class="fl">0.70</span>, <span class="fl">0.90</span>, <span class="fl">0.97</span>):</span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>        c <span class="op">=</span> rng.binomial(n, p, <span class="dv">20_000</span>)</span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>        cov <span class="op">=</span> []</span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> f <span class="kw">in</span> (wald, wilson, jeffreys):</span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>            lo, hi <span class="op">=</span> f(c, n)</span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>            cov.append(np.mean((lo <span class="op">&lt;=</span> p) <span class="op">&amp;</span> (p <span class="op">&lt;=</span> hi)))</span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>        <span class="co"># bootstrap on 500 runs only</span></span>
+<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>        cb <span class="op">=</span> rng.binomial(n, p, <span class="dv">500</span>)</span>
+<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>        hits <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> ci <span class="kw">in</span> cb:</span>
+<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a>            x <span class="op">=</span> np.r_[np.ones(ci), np.zeros(n <span class="op">-</span> ci)]</span>
+<span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a>            bm <span class="op">=</span> rng.choice(x, (<span class="dv">2000</span>, n), replace<span class="op">=</span><span class="va">True</span>).mean(axis<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb3-49"><a href="#cb3-49" aria-hidden="true" tabindex="-1"></a>            lo, hi <span class="op">=</span> np.quantile(bm, [<span class="fl">0.025</span>, <span class="fl">0.975</span>])</span>
+<span id="cb3-50"><a href="#cb3-50" aria-hidden="true" tabindex="-1"></a>            hits <span class="op">+=</span> lo <span class="op">&lt;=</span> p <span class="op">&lt;=</span> hi</span>
+<span id="cb3-51"><a href="#cb3-51" aria-hidden="true" tabindex="-1"></a>        cov.append(hits <span class="op">/</span> <span class="bu">len</span>(cb))</span>
+<span id="cb3-52"><a href="#cb3-52" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span>n<span class="sc">:4d}</span><span class="ss"> </span><span class="sc">{</span>p<span class="sc">:5.2f}</span><span class="ss"> "</span> <span class="op">+</span> <span class="st">" "</span>.join(<span class="ss">f"</span><span class="sc">{</span>v<span class="sc">:</span>{w}<span class="fl">.3</span><span class="er">f</span><span class="sc">}</span><span class="ss">"</span> <span class="cf">for</span> v, w <span class="kw">in</span> <span class="bu">zip</span>(cov, (<span class="dv">6</span>, <span class="dv">7</span>, <span class="dv">9</span>, <span class="dv">10</span>))))</span>
+<span id="cb3-53"><a href="#cb3-53" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-54"><a href="#cb3-54" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"</span><span class="ch">\n</span><span class="st">One small eval: 19/20 correct"</span>)</span>
+<span id="cb3-55"><a href="#cb3-55" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, f <span class="kw">in</span> ((<span class="st">"Wald"</span>, wald), (<span class="st">"Wilson"</span>, wilson), (<span class="st">"Jeffreys"</span>, jeffreys)):</span>
+<span id="cb3-56"><a href="#cb3-56" aria-hidden="true" tabindex="-1"></a>    lo, hi <span class="op">=</span> f(np.array(<span class="dv">19</span>), <span class="dv">20</span>)</span>
+<span id="cb3-57"><a href="#cb3-57" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span>name<span class="sc">:8s}</span><span class="ss"> [</span><span class="sc">{</span><span class="bu">float</span>(lo)<span class="sc">:.3f}</span><span class="ss">, </span><span class="sc">{</span><span class="bu">float</span>(hi)<span class="sc">:.3f}</span><span class="ss">]"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Actual output:</p>
+<pre class="text"><code>Coverage of nominal 95% intervals (target 0.950)
+     n     p   Wald  Wilson  Jeffreys  Bootstrap
+    20  0.70  0.949   0.975     0.949      0.962
+    20  0.90  0.877   0.956     0.956      0.876
+    20  0.97  0.447   0.980     0.980      0.436
+    50  0.70  0.933   0.954     0.954      0.966
+    50  0.90  0.879   0.971     0.943      0.968
+    50  0.97  0.779   0.936     0.983      0.770
+   100  0.70  0.951   0.939     0.951      0.954
+   100  0.90  0.934   0.933     0.955      0.940
+   100  0.97  0.803   0.968     0.919      0.954
+   500  0.70  0.951   0.957     0.951      0.936
+   500  0.90  0.945   0.958     0.949      0.954
+   500  0.97  0.921   0.953     0.934      0.946
+
+One small eval: 19/20 correct
+  Wald     [0.854, 1.046]
+  Wilson   [0.764, 0.991]
+  Jeffreys [0.789, 0.995]</code></pre>
+<p>What the output shows:</p>
+<ul>
+<li>The CLT interval fails at the ceiling, not in the middle. At 70% accuracy the Wald interval is close to nominal even with 20 questions, at 0.949. At 97% it covers 45% of the time with 20 questions, 78% with 50, 80% with 100, and still only 92% with 500. The main reason at <span class="math inline">\(n = 20\)</span> is that a model with true accuracy 0.97 scores 20/20 in about 54% of runs (<span class="math inline">\(0.97^{20}\)</span>), and then the Wald interval has zero width at 1.</li>
+<li>The percentile bootstrap is not a small-sample fix. It fails where Wald fails, with 0.436 at <span class="math inline">\(n = 20\)</span>, <span class="math inline">\(p = 0.97\)</span> and 0.770 at <span class="math inline">\(n = 50\)</span>, because resampling a perfect score always gives a perfect score. Its 0.954 at <span class="math inline">\(n = 100\)</span>, <span class="math inline">\(p = 0.97\)</span> is a knife-edge effect of discreteness, not a sign that it works there. At 99/100 the bootstrap’s lower limit lands exactly on 0.97, while Wald’s lower limit sits just above it at 0.9705. This is the erratic coverage that Brown, Cai &amp; DasGupta (2001) describe.</li>
+<li>Wilson and Jeffreys stay close to nominal everywhere in the grid, between 0.919 and 0.983, though neither is exact. Wilson dips to 0.933 at <span class="math inline">\(n = 100\)</span>, <span class="math inline">\(p = 0.90\)</span>, and Jeffreys to 0.919 at <span class="math inline">\(n = 100\)</span>, <span class="math inline">\(p = 0.97\)</span>. Both are conservative at <span class="math inline">\(n = 20\)</span>, <span class="math inline">\(p = 0.97\)</span>, at 0.980. They cost nothing extra to compute, so they should be the default for any proportion from a small eval.</li>
+<li>For one small eval the choice is visible. For 19/20, Wald gives an upper limit of 1.046, an impossible accuracy above 100%. Wilson and Jeffreys give roughly 76–79% to 99%. The honest report is “somewhere between the high seventies and 99%”, which is a long way from “95%”.</li>
+<li>The bootstrap column is noisy by construction. With 500 runs per cell its Monte Carlo standard error is about 0.01, so differences of a point or two between the bootstrap and the other columns mean nothing. The large failures, at 0.44, 0.77 and 0.88, are far outside that noise.</li>
+</ul>
+</section>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 10.1.</em> You sampled each of 300 questions five times and report accuracy with standard error <span class="math inline">\(\sqrt{\hat p(1-\hat p)/1500}\)</span>. What is wrong, and what do you report instead?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The 1,500 draws are clustered within 300 questions, so they are not independent. The correct standard error uses question-level means: the standard deviation of the 300 per-question averages divided by √300, or a cluster bootstrap over questions. The naive formula understates uncertainty by the square root of the design effect, <span class="math inline">\(1 + (k-1)\rho\)</span>. More samples per question cannot push the variance below the between-question component. Only more questions can.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 10.2.</em> Model A scores 78% and model B 81% on the same 500 questions. How do you test whether B is better?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Pair by question. Count the discordant questions, those only B gets right (<span class="math inline">\(n_{01}\)</span>) and those only A gets right (<span class="math inline">\(n_{10}\)</span>). McNemar’s exact test is a binomial test of <span class="math inline">\(n_{01}\)</span> out of <span class="math inline">\(n_{01}+n_{10}\)</span> at one half. Equivalently, compute the paired standard error of the per-question differences. Suppose 60 questions are discordant, 38 favoring B and 22 favoring A. The difference is 16/500 = 3.2 points, with a paired standard error of about <span class="math inline">\(\sqrt{60/500 - 0.032^2}/\sqrt{500} \approx 1.5\)</span> points, so <span class="math inline">\(z \approx 2.1\)</span>. An unpaired test would have a standard error of about 2.5 points and would miss the difference.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 10.3.</em> How many questions do you need to detect a 2-point difference between two models that disagree on 15% of questions?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Paired: <span class="math inline">\(n \approx 7.85 \times (0.15 - 0.0004)/0.0004 \approx 2{,}940\)</span> questions for 80% power at a 5% two-sided level. If that is too many, there are three options. Accept a larger minimum detectable effect, which at 500 questions is about 4.8 points. Reduce disagreement noise by making questions more targeted. Or decide on cost and latency, since a difference of under 3 points in accuracy may not matter for the business anyway.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 10.4.</em> Behavioral: your manager wants to ship the model that ranked first on your 20-question eval. How do you respond?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Agree on what the eval does show: the bottom candidates are clearly worse. Then show the intervals. On 20 questions, 18/20 and 16/20 have overlapping Wilson intervals, and the minimum detectable difference is roughly 28 points. Translate this into the decision: the break-even accuracy gap between the top two at their prices (Day 9), and the fact that we cannot tell on which side of it we are. Propose a concrete next step with a cost and a date, such as 200 more validated questions for about two analyst-days and a few dollars of API calls, after which we decide. If a decision is needed today, pick the cheaper of the statistically tied models and monitor it online.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 10.5.</em> A safety eval has 50 jailbreak prompts, and the model refuses 49. A teammate reports “98% ± 3.9 points”. What is wrong, and what do you report instead?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The ± 3.9 is the Wald interval, <span class="math inline">\(0.98 \pm 1.96\sqrt{0.98 \times 0.02/50}\)</span>, which runs from 94.1% to 101.9%. It includes impossible values, and near the ceiling with <span class="math inline">\(n = 50\)</span> its coverage is well below 95%. Part 2 of the drill shows about 78% at a true rate of 97%. A percentile bootstrap would not help, because it fails in the same place. Report the Wilson interval, about 89.5% to 99.6%, or the Jeffreys or Beta-posterior interval, which are similar. The substantive point is that 49/50 is consistent with a true failure rate of up to about 10%. That may be unacceptable for a safety property, so the decision needs a larger adversarial set, sized from the failure rate we can tolerate.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 10.6.</em> Your agent eval has 40 tasks drawn from 6 code repositories, with 5 runs per task. A colleague reports a cluster-bootstrap interval, resampling tasks. What concerns you, and what do you do?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>There are two levels of clustering, and too few clusters at the top level. Runs are clustered in tasks, which the colleague handles. Tasks are also clustered in repositories: tasks from the same repository share code style, tooling and difficulty, so they are correlated. Resampling tasks treats 40 tasks as independent and understates uncertainty. Clustering at the repository level leaves only 6 clusters, where cluster-robust standard errors and the plain cluster bootstrap reject too often. Use the wild cluster bootstrap-t (Cameron, Gelbach &amp; Miller, 2008) at the repository level, or a Bayesian hierarchical model such as the beta-binomial of Bowyer et al.&nbsp;(2025), and report “6 repositories, 40 tasks” alongside the interval. The real fix is in the design: more repositories with fewer tasks each, since the number of top-level clusters limits precision.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<p>Bowyer, Aitchison &amp; Ivanova (2025), “Position: Don’t Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints.” The paper asks whether the usual “mean ± 1.96 standard errors” bars can be trusted for evals with tens or low hundreds of items, and finds by simulation that they cannot. For an economist it is the Brown–Cai–DasGupta result for binomial intervals plus the few-clusters problem, now documented for LLM evals and shipped with a library.</p>
+<p>Madaan et al.&nbsp;(2024), “Quantifying Variance in Evaluation Benchmarks.” The paper measures how much of a score gap between training recipes is noise from training randomness. The lesson is one of variance components: the usual standard error covers re-drawing the items, not re-running the data-generating process. It is a workshop paper with an arXiv preprint.</p>
+<p>Hariri et al.&nbsp;(2026), “Don’t Pass@k: A Bayesian Framework for Large Language Model Evaluation.” The paper replaces pass@k with conjugate Bayesian inference on graded attempts. Pass@k is a nonlinear, high-variance functional of the success rate, while the posterior mean is a shrinkage estimator that comes with honest uncertainty.</p>
+<p>Boyeau et al.&nbsp;(2025), “AutoEval Done Right: Using Synthetic Data for Model Evaluation.” The paper uses a small human-labeled sample to measure and remove the bias of cheap AI labels. For an economist it is the difference (regression) estimator from two-phase survey sampling, applied first to means and then to a conditional logit.</p>
+<p>Dorner, Nastl &amp; Hardt (2025), “Limits to scalable evaluation at the frontier: LLM as Judge won’t beat twice the data.” The bound <span class="math inline">\(1/(1-\rho^2)\)</span> is the familiar <span class="math inline">\(1/(1-R^2)\)</span> gain from an auxiliary regressor, limited by the proxy’s own measurement error. At the frontier, the practical conclusion is to budget for human labels.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[CS224N] Dubois, Y. (2024). <em>Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: t-tests for comparing models (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=2242s">37:22</a>); protocol variance on MMLU (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3950s">1:05:50</a>); equal weighting of examples (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4368s">1:12:48</a>).</li>
+<li>[CS336] Liang, P. (2026). <em>Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segment used: the confidence-interval analogy for disclosure norms (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4222s">1:10:22</a>).</li>
+<li>[C11] CampusX (2026). <em>Selecting the Right LLM for Your AI App: Running Custom Model Evals.</em> YouTube. https://www.youtube.com/watch?v=RG5A-W3eMHI. Segments used: golden-set size (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4580s">1:16:20</a>); repeating runs to check the ranking (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6785s">1:53:05</a>).</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Angelopoulos, A. N., Duchi, J. C., &amp; Zrnic, T. (2023). PPI++: Efficient Prediction-Powered Inference. arXiv:2311.01453. https://arxiv.org/abs/2311.01453</li>
+<li>Benjamini, Y., &amp; Hochberg, Y. (1995). Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing. <em>Journal of the Royal Statistical Society: Series B</em>, 57(1), 289–300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x</li>
+<li>Bowyer, S., Aitchison, L., &amp; Ivanova, D. R. (2025). Position: Don’t Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints. <em>Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)</em>, PMLR 267. arXiv:2503.01747. https://proceedings.mlr.press/v267/bowyer25a.html. Library: https://github.com/sambowyer/bayes_evals</li>
+<li>Boyeau, P., Angelopoulos, A. N., Li, T., Yosef, N., Malik, J., &amp; Jordan, M. I. (2025). AutoEval Done Right: Using Synthetic Data for Model Evaluation. <em>Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)</em>, PMLR 267, 5276–5290. arXiv:2403.07008. https://proceedings.mlr.press/v267/boyeau25a.html</li>
+<li>Brown, L. D., Cai, T. T., &amp; DasGupta, A. (2001). Interval Estimation for a Binomial Proportion. <em>Statistical Science</em>, 16(2), 101–133. https://doi.org/10.1214/ss/1009213286</li>
+<li>Cameron, A. C., Gelbach, J. B., &amp; Miller, D. L. (2008). Bootstrap-Based Improvements for Inference with Clustered Errors. <em>Review of Economics and Statistics</em>, 90(3), 414–427. https://doi.org/10.1162/rest.90.3.414</li>
+<li>Dorner, F. E., Nastl, V. Y., &amp; Hardt, M. (2025). Limits to scalable evaluation at the frontier: LLM as Judge won’t beat twice the data. <em>ICLR 2025</em>. arXiv:2410.13341. https://arxiv.org/abs/2410.13341</li>
+<li>Efron, B. (1979). Bootstrap Methods: Another Look at the Jackknife. <em>Annals of Statistics</em>, 7(1), 1–26. https://doi.org/10.1214/aos/1176344552</li>
+<li>Hariri, M., Samandar, A., Hinczewski, M., &amp; Chaudhary, V. (2026). Don’t Pass@k: A Bayesian Framework for Large Language Model Evaluation. <em>ICLR 2026</em>. arXiv:2510.04265. https://arxiv.org/abs/2510.04265</li>
+<li>Heineman, D., Hofmann, V., Magnusson, I., Gu, Y., Smith, N. A., Hajishirzi, H., Lo, K., &amp; Dodge, J. (2025). Signal and Noise: A Framework for Reducing Uncertainty in Language Model Evaluation. <em>NeurIPS 2025</em>. arXiv:2508.13144. https://arxiv.org/abs/2508.13144</li>
+<li>Holm, S. (1979). A Simple Sequentially Rejective Multiple Test Procedure. <em>Scandinavian Journal of Statistics</em>, 6(2), 65–70. https://www.jstor.org/stable/4615733</li>
+<li>Madaan, L., Singh, A. K., Schaeffer, R., Poulton, A., Koyejo, S., Stenetorp, P., Narang, S., &amp; Hupkes, D. (2024). Quantifying Variance in Evaluation Benchmarks. arXiv:2406.10229; NeurIPS 2024 workshop “Regulatable ML”. https://arxiv.org/abs/2406.10229</li>
+<li>McNemar, Q. (1947). Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages. <em>Psychometrika</em>, 12(2), 153–157. https://doi.org/10.1007/BF02295996</li>
+<li>Miller, E. (2024). Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations. arXiv:2411.00640. https://arxiv.org/abs/2411.00640</li>
+<li>Wilson, E. B. (1927). Probable Inference, the Law of Succession, and Statistical Inference. <em>Journal of the American Statistical Association</em>, 22(158), 209–212. https://doi.org/10.1080/01621459.1927.10502953</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day09.html" class="pagination-link" aria-label="Day 9 — Choosing a model">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 9 — Choosing a model</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day11.html" class="pagination-link" aria-label="Day 11 — Evaluating RAG I: the retriever">
+        <span class="nav-page-text"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day10.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

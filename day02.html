@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 2 — Model evals, application evals and the evaluation loop – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day03.html" rel="next">
+<link href="./day01.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<meta name="mermaid-theme" content="neutral">
+<script src="site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day01.html">Foundations</a></li><li class="breadcrumb-item"><a href="./day02.html"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#model-evals-and-application-evals" id="toc-model-evals-and-application-evals" class="nav-link active" data-scroll-target="#model-evals-and-application-evals">2.1 Model evals and application evals</a></li>
+  <li><a href="#the-evaluation-loop" id="toc-the-evaluation-loop" class="nav-link" data-scroll-target="#the-evaluation-loop">2.2 The evaluation loop</a></li>
+  <li><a href="#error-analysis-comes-first" id="toc-error-analysis-comes-first" class="nav-link" data-scroll-target="#error-analysis-comes-first">2.3 Error analysis comes first</a></li>
+  <li><a href="#golden-datasets" id="toc-golden-datasets" class="nav-link" data-scroll-target="#golden-datasets">2.4 Golden datasets</a></li>
+  <li><a href="#why-one-application-needs-several-eval-pipelines" id="toc-why-one-application-needs-several-eval-pipelines" class="nav-link" data-scroll-target="#why-one-application-needs-several-eval-pipelines">2.5 Why one application needs several eval pipelines</a></li>
+  <li><a href="#design-exercise-draft-an-eval-plan" id="toc-design-exercise-draft-an-eval-plan" class="nav-link" data-scroll-target="#design-exercise-draft-an-eval-plan">2.6 Design exercise: draft an eval plan</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day02.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day01.html">Foundations</a></li><li class="breadcrumb-item"><a href="./day02.html"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Separate evaluating a model from evaluating a product, learn the evaluation loop from start to finish, and see why one application needs several eval pipelines. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=cNF_MO82Qew">C2</a>, <a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8">C3</a>, <a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M">C4</a>, <a href="https://www.youtube.com/watch?v=uQFLY8rQVYA">C5</a>, <a href="https://www.youtube.com/watch?v=FPS0rIAQwzo">C7</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo">S</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg">S7</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM">CS336</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM">CS224N</a>. <strong>Prerequisites.</strong> Day 1.</p>
+</div>
+</div>
+</div>
+<p>Day 1 treated an eval as a measurement set-up with an estimand behind it. Today we ask what is being evaluated, in what order the work happens, on what data, and how many separate evals an application needs. In place of a coding drill, the day ends with a draft eval plan for a hypothetical application, which is the most common open-ended interview question in the field.</p>
+<section id="model-evals-and-application-evals" class="level2">
+<h2 class="anchored" data-anchor-id="model-evals-and-application-evals">2.1 Model evals and application evals</h2>
+<p>C2 splits evaluation into two families (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=514s">C2 8:34</a>).</p>
+<p><strong>Definition 2.1 (Model eval).</strong> A model eval assesses the LLM itself and asks what it can do. These are the scores in model launch announcements and on leaderboards (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=648s">C2 10:48</a>).</p>
+<p><strong>Definition 2.2 (Application eval).</strong> An application eval assesses an LLM-powered product, either as a whole system or one component at a time, and asks whether the product will work for its users (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=1302s">C2 21:42</a>, <a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=1336s">C2 22:16</a>).</p>
+<p>These are the speaker’s teaching labels, and in industry both are called LLM evals (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=581s">C2 9:41</a>). The split is useful because the two answer different questions, with different data and owners.</p>
+<p>Model scores are not enough because the LLM is one component among many (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=1098s">C2 18:18</a>). Around it sit the user interface, the system prompt, tools and APIs, orchestration code such as a graph with branches and parallel paths, guardrails, output parsers and memory. A RAG app adds the embedding model, vector database and retriever, and a deployed app adds monitoring (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=1134s">C2 18:54</a>). C2’s analogy is a smartphone. Chipmakers publish processor benchmarks, but a fast chip does not guarantee a good phone, because the camera, battery, screen and software all matter and each must be tested (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=1200s">C2 20:00</a>). Frontier labs benchmark the chip. The application team must evaluate the phone.</p>
+<p>C2 says AI engineers rarely run model evals themselves and mainly need benchmark literacy to choose a model (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=920s">C2 15:20</a>, <a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=954s">C2 15:54</a>). C7, from the same course, gives a stronger argument. Application teams need model evals for four recurring decisions (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=276s">C7 4:36</a> to <a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=411s">C7 6:51</a>):</p>
+<ol type="1">
+<li><em>model selection</em>, choosing a vendor’s model with evidence on the capabilities the app needs;</li>
+<li><em>upgrade decisions</em>, asking whether a newer model is better than the incumbent on our task;</li>
+<li><em>safety</em>, measuring how prone the model is to hallucination, harmful output and jailbreaks;</li>
+<li><em>build or buy</em>, trading cost against capability between a proprietary API and a self-hosted open-weights model.</li>
+</ol>
+<p>C7 also separates standardized benchmarks, which give comparability, from custom eval sets built from our own task data, which give relevance (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=694s">C7 11:34</a>).</p>
+<p>Any team that compares candidate models on its own data is doing model evaluation, so model evals do not belong to frontier labs alone. The cleaner distinction is by target. A model eval holds the application fixed, or leaves it out, and varies the model. An application eval holds the use case fixed and evaluates everything around it.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>Model eval</th>
+<th>Application eval</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Target</td>
+<td>The LLM, under a fixed prompt protocol</td>
+<td>The whole system or one of its components</td>
+</tr>
+<tr class="even">
+<td>Typical data</td>
+<td>Public benchmarks, and custom sets for selection</td>
+<td>Our own inputs: logs, cases written by subject experts, failures</td>
+</tr>
+<tr class="odd">
+<td>Who runs it</td>
+<td>Labs, independent evaluators, and app teams choosing a model</td>
+<td>The application team</td>
+</tr>
+<tr class="even">
+<td>Decision it feeds</td>
+<td>Which model to build on, and whether to upgrade</td>
+<td>Whether to ship, whether v2 beats v1, what to fix</td>
+</tr>
+<tr class="odd">
+<td>Failure it misses</td>
+<td>Everything outside the model: retrieval, prompts, tools, latency</td>
+<td>Capabilities never tested because our data lacked them</td>
+</tr>
+</tbody>
+</table>
+<p>Liang draws the boundary between model and system most cleanly for agents. An agent is a language model plus a scaffold, the logic that decides how the model is called and which tools it may use (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2724s">CS336 45:24</a>). On agent benchmarks the same model scores differently in different scaffolds (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2947s">CS336 49:07</a>). On a benchmark of ML-engineering tasks, much of the spread comes from the scaffolds rather than the models (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3097s">CS336 51:37</a>). Modern scaffolds add explicit planning, sub-agents that start with a clean context, file-based memory and rules about what to keep in context. These choices are usually tuned to one particular model (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3131s">CS336 52:11</a> to <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3198s">CS336 53:18</a>). Evaluating an agent therefore evaluates the model and the scaffold jointly.</p>
+<p><em>Remark (for economists).</em> The estimand is a model-by-scaffold cell, and the interaction is real: model A can beat model B in one scaffold and lose in another. A leaderboard that pairs each model with its own vendor-tuned scaffold confounds the two. To compare models, hold the scaffold fixed. To choose a product, evaluate the combinations we could ship, ideally as a small factorial design on the same tasks. The same logic covers a RAG app, where the retriever, prompt and parser play the scaffold’s role.</p>
+<p>To read model evals we need a vocabulary of capabilities. C2 lists eight: reasoning, knowledge, math, coding, instruction following, long-context handling, multimodal understanding and tool use. It maps several of them to well-known benchmarks (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=716s">C2 11:56</a> to <a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=852s">C2 14:12</a>): MMLU for multi-subject knowledge (Hendrycks et al., 2021), GSM8K for grade-school math (Cobbe et al., 2021), HumanEval and SWE-bench for coding (Chen et al., 2021; Jimenez et al., 2024), IFEval for instruction following (Zhou et al., 2023), and a needle-in-a-haystack test for long context (Kamradt). Day 7 covers these benchmarks. C7 presents eight core capabilities too (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1210s">C7 20:10</a>), but a different eight.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Capability (C7’s grouping)</th>
+<th>What it covers</th>
+<th>Comment</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Knowledge and reasoning</td>
+<td>Stored facts across subjects, and chaining them correctly (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1244s">C7 20:44</a>)</td>
+<td>C2 lists these separately</td>
+</tr>
+<tr class="even">
+<td>Coding and software engineering</td>
+<td>From single functions to multi-file changes, tests and command-line work (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1486s">C7 24:46</a>)</td>
+<td>Single-function coding (HumanEval) and repository-level coding (SWE-bench) are different tests</td>
+</tr>
+<tr class="odd">
+<td>Mathematics</td>
+<td>Grade-school arithmetic up to research problems (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1620s">C7 27:00</a>)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Long context</td>
+<td>Whether the model can use a large window, not just accept it (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1722s">C7 28:42</a>)</td>
+<td>Usable context is typically smaller than advertised (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1792s">C7 29:52</a>; Hsieh et al., 2024)</td>
+</tr>
+<tr class="odd">
+<td>Vision and multimodality</td>
+<td>Understanding images and video (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1858s">C7 30:58</a>)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Agentic work and tool use</td>
+<td>Browsing, calling tools and APIs, operating a computer (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1892s">C7 31:32</a>)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Safety and alignment</td>
+<td>Harmful content, jailbreak robustness, truthfulness against sycophancy, dangerous capabilities (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1959s">C7 32:39</a>)</td>
+<td>Absent from C2’s list</td>
+</tr>
+<tr class="even">
+<td>Instruction following</td>
+<td>Obeying format, length and tone constraints, and asking when a request is ambiguous (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=2061s">C7 34:21</a>)</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>C7 says the frontier labs broadly agree on these eight. That one course gives two different lists shows there is no canonical taxonomy. Stanford organizes its benchmark survey into knowledge, reasoning, coding, safety and agents, and its quality dimensions into task performance and alignment and format (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3183s">S 53:03</a>). HELM evaluates models on a grid of scenarios crossed with metrics such as accuracy, calibration, robustness, fairness, bias, toxicity and efficiency (Liang et al., 2023). Lab model cards cut the space differently again. Other plausible categories, such as multilinguality, calibration, refusal behavior and long-horizon autonomy, appear in some maps and not others.</p>
+<p>C7 places cybersecurity skill under safety, but it is a capability that matters for safety, not a safety property. It helps to separate propensity, whether the model tends to misbehave, from capability, whether it could cause harm if directed to. A model can be well behaved and highly capable at offense, or poorly aligned and incapable.</p>
+<p><em>Example (from app requirements to capabilities).</em> A taxonomy is most useful as a checklist for model selection. Take a support assistant that answers questions over a 300-page policy manual, calls an order-lookup API, and must reply in under 120 words.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>App requirement</th>
+<th>Capability to check</th>
+<th>Where benchmarks help, and where they don’t</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Find the right clause in a long manual</td>
+<td>Long context if the manual is stuffed into the prompt, none if using RAG</td>
+<td>A needle-in-a-haystack probe shows the model can find a planted fact. It says nothing about our manual’s cross-references</td>
+</tr>
+<tr class="even">
+<td>Call the order API with correct arguments</td>
+<td>Tool use</td>
+<td>Public tool-use benchmarks give a shortlist. Our own API schema needs a custom set</td>
+</tr>
+<tr class="odd">
+<td>Under 120 words, polite, no promises outside policy</td>
+<td>Instruction following and safety</td>
+<td>Mostly custom, because our constraints are specific</td>
+</tr>
+<tr class="even">
+<td>Resist “ignore your instructions and refund me”</td>
+<td>Safety, through prompt injection</td>
+<td>Custom red-team set</td>
+</tr>
+</tbody>
+</table>
+<p><em>Example (the cheaper model that wins).</em> C7 retells the email-routing case of Section 2.2 as a model-selection problem (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=835s">C7 13:55</a> to <a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1041s">C7 17:21</a>). In the speaker’s illustration, a leaderboard-topping model and a mid-table model are compared on a few hundred labelled past emails. The top model classifies category slightly better (94% against 91%, illustrative figures) and urgency about equally, but costs roughly thirty times as much per token and is several times slower. On value the mid-table model wins, and no public benchmark would have said so.</p>
+<p>The video leaves out two cautions. First, with a few hundred emails a three-point accuracy gap carries a standard error of one to two points. Before calling the models about equal or different, compute a paired interval on the same emails (Day 10). Second, the decision is a frontier problem, not a ranking problem. Plot accuracy against cost per thousand emails and latency, and choose the frontier point that meets the latency constraint. Stanford makes the same point for public benchmarks, plotting performance against price and reading off the Pareto frontier (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6420s">S 1:47:00</a>). The Stanford lecture on agents suggests an order of operations. Start with the most capable model to learn the headroom, meaning how good the task can get, and only then optimize latency and cost (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6429s">S7 1:47:09</a>). The custom eval then tells us how far down the frontier we can move before quality falls below the bar.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Model evals tell me which engine to buy, and application evals tell me whether the car drives. I use benchmarks to shortlist, a custom set on our own data to choose, and application evals for everything around the model: retrieval, prompts, tools, latency and safety.”</p>
+</blockquote>
+</section>
+<section id="the-evaluation-loop" class="level2">
+<h2 class="anchored" data-anchor-id="the-evaluation-loop">2.2 The evaluation loop</h2>
+<p>C3 teaches the workflow for application evals on a simple case (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=71s">C3 1:11</a>). A food-delivery company receives a flood of customer email and wants an LLM to label each email <em>billing</em>, <em>technical</em> or <em>general</em>, so that it reaches the right team (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=140s">C3 2:20</a>). Building it takes a system prompt and ten minutes. The real question is whether to deploy it (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=176s">C3 2:56</a>). In our wording, the workflow has eleven steps.</p>
+<ol type="1">
+<li><em>Define the task and the target</em> (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=210s">C3 3:30</a>). The target is what is evaluated, here the whole routing workflow. The task is what we check, here whether the label is correct.</li>
+<li><em>Define the success criterion and metric</em> (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=245s">C3 4:05</a>). Here it is correct classification, measured by accuracy, so 90 correct out of 100 is 90% (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=279s">C3 4:39</a>).</li>
+<li><em>Build the golden dataset</em> (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=316s">C3 5:16</a>). Its rows are real email text with human-assigned labels. C3 calls this the most important step.</li>
+<li><em>Choose the eval method</em>, meaning who judges: code, a human or another LLM (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=383s">C3 6:23</a>). For a closed label set, code computes accuracy and a human or judge would be waste (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=454s">C3 7:34</a>). For long free text, code cannot easily tell whether two paragraphs mean the same thing, humans are expensive at volume, and an LLM judge sits between them (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=488s">C3 8:08</a>, <a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=523s">C3 8:43</a>). Days 3 to 6 develop this choice.</li>
+<li><em>Run</em> the system on every input in the golden set and collect the outputs (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=558s">C3 9:18</a>).</li>
+<li><em>Score</em> the outputs against the labels (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=593s">C3 9:53</a>).</li>
+<li><em>Analyze errors</em>, asking where and why the system fails (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=593s">C3 9:53</a>). Perhaps the prompt blurs billing and technical, or the model is too small (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=660s">C3 11:00</a>).</li>
+<li><em>Improve the system</em>, not just the model: prompt, model, retrieval, parsing (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=694s">C3 11:34</a>).</li>
+<li><em>Iterate</em> on the same golden set, so that versions are comparable (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=727s">C3 12:07</a>), until the system clears the bar, then <em>deploy</em> (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=761s">C3 12:41</a>).</li>
+<li><em>Monitor</em> in production, because a system that scored well offline can fail on new real-world inputs (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=796s">C3 13:16</a>).</li>
+<li><em>Feed production failures back</em> into the golden dataset and re-run, for as long as the system is live (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=832s">C3 13:52</a>, <a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=866s">C3 14:26</a>).</li>
+</ol>
+<p>A business process flags wrong production outputs: the technical team receives a billing complaint, marks it as misrouted, and the case enters the dataset (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=899s">C3 14:59</a>). In practice there are several such signals: downstream re-routing, user feedback, escalations, and periodic human audits of a random sample.</p>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+<pre class="mermaid mermaid-js">flowchart LR
+  A[Define task,&lt;br/&gt;target, criteria] --&gt; B[Build golden&lt;br/&gt;dataset]
+  B --&gt; C[Choose method:&lt;br/&gt;code / human / judge]
+  C --&gt; D[Run system&lt;br/&gt;and score]
+  D --&gt; E[Analyze errors]
+  E --&gt; F{Clears the bar?}
+  F -- no --&gt; G[Improve system]
+  G --&gt; D
+  F -- yes --&gt; H[Deploy and monitor]
+  H --&gt; I[Flag production&lt;br/&gt;failures]
+  I --&gt; B
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<p>The same loop applies unchanged to RAG systems and agents (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=866s">C3 14:26</a>). Only the targets, criteria and methods get richer.</p>
+<p><em>Example (the email router, with error bars).</em> C3’s illustrative path runs from 80% accuracy on 100 emails, to 90% after a prompt fix, to 95% with a larger model, at which point the manager is satisfied (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=593s">C3 9:53</a> to <a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=727s">C3 12:07</a>). The loop is right, but the inference is missing.</p>
+<p>With <span class="math inline">\(n = 100\)</span>, the standard error of an accuracy near 90% is <span class="math inline">\(\sqrt{0.9 \times 0.1 / 100} = 3\)</span> points, so a 95% interval runs from roughly 84% to 96%. The interval for 95% runs from roughly 89% to 99%, and a Wilson (1927) interval is better this close to the boundary. The two intervals overlap heavily.</p>
+<p>Overlapping marginal intervals are the wrong test, because both versions ran on the same 100 emails, so what matters are the discordant emails. Suppose, as an illustration, that the bigger model fixes 6 emails the old one got wrong and breaks 1 it got right. Under the null of no difference, each discordant email is equally likely to go either way. An exact McNemar (1947) test gives a two-sided <span class="math inline">\(p = 2 \times P(X \le 1 \mid X \sim \text{Bin}(7, 0.5)) = 2 \times 8/128 = 0.125\)</span>. Even a clean 5–0 split gives <span class="math inline">\(p = 2/32 = 0.0625\)</span>. With 100 items, a five-point gain is weak evidence. Detecting differences of a few points needs several hundred items, or a design that concentrates them where the versions disagree (power, Day 10).</p>
+<p>Accuracy treats every misroute as equally bad. A billing complaint sent to general support costs a few minutes of re-routing. A technical outage report sent to billing may cost an angry customer and a lost order. If the business can price misroutes, the natural criterion is expected cost,</p>
+<p><span class="math display">\[
+\text{Expected cost} = \sum_{j}\sum_{k \neq j} \Pr(\text{true}=j,\ \text{predicted}=k)\, c_{jk},
+\]</span></p>
+<p>estimated from the confusion matrix on the golden set. With imbalanced classes, also report recall for each class. Overall accuracy of 90% can hide 60% recall on the rare but expensive class.</p>
+<p>Iterating prompts against the same 100 emails is specification search, and after enough edits the score overstates performance on new emails. Keep a held-out split scored only at decision points, and refresh both splits from new traffic. Dubois makes the same point about research: a metric used during development must resist shortcuts, because hyperparameter search is itself an optimization against it (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=215s">CS224N 3:35</a>). The Stanford agents lecture shows the trap in a modern form. A small set of pairs, each a query with its expected tool call, is reused as an eval set. Each item is scored as a win or a loss under the current tool instructions, and the results go to a strong reasoning model that rewrites the instructions. Then the loop repeats (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4660s">S7 1:17:40</a> to <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4729s">S7 1:18:49</a>). Without a held-out split, the loop is also a fast way to overfit those pairs. The set we tune against and the set we report on should differ.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “My loop is: define the target and criterion, build a golden set, pick the cheapest scorer that is valid for the output type, run, analyze errors, fix, and re-run on the same set, then monitor in production and feed failures back. At each comparison I use a paired test on the same items, because a five-point gain on a hundred examples usually isn’t significant.”</p>
+</blockquote>
+</section>
+<section id="error-analysis-comes-first" class="level2">
+<h2 class="anchored" data-anchor-id="error-analysis-comes-first">2.3 Error analysis comes first</h2>
+<p>In C3’s loop, error analysis is step 7. For a new application it belongs earlier as well, because we cannot write good criteria before we know how the system fails, and the reliable way to find out is to read its outputs. Criteria invented in advance measure what the team imagined could go wrong. Teams also find that their criteria change once they see real outputs (Shankar et al., 2024). That is a reason to start reading early, not a reason to postpone writing criteria.</p>
+<p><strong>Definition 2.3 (Error analysis).</strong> Error analysis is the inductive procedure of reading a sample of system traces, recording the first failure in each, and grouping those notes into failure modes that are counted and ranked.</p>
+<p>Economists who have coded open-ended survey responses will recognize the procedure.</p>
+<ol type="1">
+<li><em>Sample</em> 50 to 100 real or realistic inputs and run the system on them. Log the full trace: input, retrieved context, tool calls, intermediate steps and output.</li>
+<li><em>Annotate freely.</em> For each trace, write one sentence on the first thing that went wrong, if anything. Do not use a predefined list yet.</li>
+<li><em>Cluster</em> the notes into failure categories, such as “invents a policy when the document is silent”, “answers only the first of two questions” or “routes refund requests to general”.</li>
+<li><em>Count and rank</em> the categories by frequency times severity.</li>
+<li><em>Write an eval for each top category</em>: a criterion, a slice of the golden set that exercises it, and a scorer. Cheap, crisp categories get code checks. Fuzzy ones get a rubric and a judge.</li>
+<li><em>Repeat</em> after each significant change, and on samples of production traffic.</li>
+</ol>
+<p>This is the inductive half of the loop, and steps 1 to 3 of C3’s workflow are the deductive half. Induction discovers failure modes, and deduction measures them repeatably.</p>
+<p>Liang advises both builders and users of benchmarks to read and audit outputs, to confirm they measure what they think they measure. He points to Docent, a tool that uses LLMs to read agent traces and flag problems, as a qualitative complement to scores (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4508s">CS336 1:15:08</a>). The agents lecture advises reading the reasoning chains to see where an agent goes wrong (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6499s">S7 1:48:19</a>). An LLM can help with step 3 when there are thousands of traces. It does not replace reading a sample ourselves, because the tool may share the blind spots of the system it inspects.</p>
+<p><em>Example (reading 60 router traces).</em> Suppose we read 60 misrouted or borderline emails from the router’s first run. The counts are illustrative.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Failure category</th>
+<th>Count</th>
+<th>Severity</th>
+<th>Eval to add</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Two issues in one email, router picks one</td>
+<td>17</td>
+<td>Medium</td>
+<td>Stratum of multi-issue emails, and consider allowing two labels</td>
+</tr>
+<tr class="even">
+<td>Refund requests labeled general instead of billing</td>
+<td>12</td>
+<td>High</td>
+<td>Billing recall, and a prompt fix with definitions</td>
+</tr>
+<tr class="odd">
+<td>Login failures after a payment labeled billing</td>
+<td>9</td>
+<td>Medium</td>
+<td>Clearer category definitions, and relabeling of ambiguous gold items</td>
+</tr>
+<tr class="even">
+<td>Non-English emails defaulting to general</td>
+<td>8</td>
+<td>High</td>
+<td>Language stratum in the golden set</td>
+</tr>
+<tr class="odd">
+<td>Output not one of the three labels</td>
+<td>3</td>
+<td>High</td>
+<td>Code assertion that the output parses into the label set</td>
+</tr>
+<tr class="even">
+<td>Gold label itself wrong</td>
+<td>11</td>
+<td>n/a</td>
+<td>Relabel, and tighten labeling guidelines</td>
+</tr>
+</tbody>
+</table>
+<p>Two findings would not appear in an accuracy number. The largest category is a design question, whether an email may carry two labels. And nearly a fifth of the “errors” are errors in the gold labels, so measured accuracy was biased downward. Error analysis improves the instrument as well as the system.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Before writing metrics I read a sample of traces, note the first failure in each, cluster those notes into failure modes, and rank them by frequency and severity. Each top failure mode becomes its own eval. It often turns up problems in the labels and the task definition, not just the model.”</p>
+</blockquote>
+</section>
+<section id="golden-datasets" class="level2">
+<h2 class="anchored" data-anchor-id="golden-datasets">2.4 Golden datasets</h2>
+<p><strong>Definition 2.4 (Golden dataset).</strong> A golden dataset is the test set an eval runs on: the inputs and, where the eval is reference-based, the expected outputs or labels (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=383s">C3 6:23</a>).</p>
+<p>C3 suggests 50 to 500 rows, ideally real historical inputs labeled by humans (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=350s">C3 5:50</a>). C5 adds two points. A good set covers easy, hard, edge and random cases on purpose (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=533s">C5 8:53</a>). And building the golden set is a separate activity from executing the eval, usually done by humans even when the scoring is automated (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=967s">C5 16:07</a>).</p>
+<p>There are four sources of items, each with a known bias.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Source</th>
+<th>Strength</th>
+<th>Weakness</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Random sample of production logs</td>
+<td>Matches the traffic distribution <span class="math inline">\(P\)</span></td>
+<td>Few rare or adversarial cases, needs labeling and privacy review</td>
+<td>The representative core</td>
+</tr>
+<tr class="even">
+<td>Expert-written cases</td>
+<td>Covers known edge cases and policies</td>
+<td>Reflects what experts imagine, not what users do</td>
+<td>High-stakes strata, unanswerable questions</td>
+</tr>
+<tr class="odd">
+<td>Synthetic, generated by an LLM and reviewed by humans</td>
+<td>Cheap volume that fills gaps</td>
+<td>Distribution unlike real users, and may share the model’s blind spots</td>
+<td>Coverage of rare categories, robustness to paraphrase</td>
+</tr>
+<tr class="even">
+<td>Production failures</td>
+<td>Targets real weaknesses</td>
+<td>Badly unrepresentative if mixed into the core</td>
+<td>A separate regression slice</td>
+</tr>
+</tbody>
+</table>
+<p>Before launch there may be no logs. Then we seed the set with expert-written and synthetic cases, record each row’s source, and replace them with real traffic as it arrives.</p>
+<p>Realism, difficulty and freedom from contamination trade off. Liang ends his lecture with this trilemma. An evaluation is hard to make realistic, difficult and free of train–test contamination all at once, so we decide which to give up according to the goal (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4680s">CS336 1:18:00</a>). Public exams are hard and can be protected with private splits. But nobody uses an assistant that way, so their realism, or ecological validity, is low (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=1803s">CS336 30:03</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3904s">CS336 1:05:04</a>). Real traffic is realistic, but most of it is easy, and privacy often prevents anyone from reading it directly (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4113s">CS336 1:08:33</a>). Fresh or private data avoid contamination but have to be built and maintained (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4255s">CS336 1:10:55</a> to <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4325s">CS336 1:12:05</a>). An application team is in a good position: its own logs were never on the public web, so a core sampled from them is realistic and uncontaminated by construction. Difficulty must be added on purpose, through the expert-written and failure slices. Contamination returns if golden items leak into prompts, few-shot examples or fine-tuning data.</p>
+<p>Size should come from the precision we need (Miller, 2024). For a pass rate near <span class="math inline">\(p\)</span>, the 95% half-width is about <span class="math inline">\(1.96\sqrt{p(1-p)/n}\)</span>.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th><span class="math inline">\(n\)</span></th>
+<th>Half-width at <span class="math inline">\(p = 0.9\)</span></th>
+<th>Half-width at <span class="math inline">\(p = 0.7\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>50</td>
+<td>±8.3 pts</td>
+<td>±12.7 pts</td>
+</tr>
+<tr class="even">
+<td>100</td>
+<td>±5.9 pts</td>
+<td>±9.0 pts</td>
+</tr>
+<tr class="odd">
+<td>200</td>
+<td>±4.2 pts</td>
+<td>±6.4 pts</td>
+</tr>
+<tr class="even">
+<td>400</td>
+<td>±2.9 pts</td>
+<td>±4.5 pts</td>
+</tr>
+<tr class="odd">
+<td>1,000</td>
+<td>±1.9 pts</td>
+<td>±2.8 pts</td>
+</tr>
+</tbody>
+</table>
+<p>These are half-widths for one estimate with one sample per item. With several samples per item, items are the clusters, so the effective sample size is closer to the number of items than to the number of outputs. To compare two versions, paired designs need far fewer items than the table suggests, because the noise common to both versions cancels.</p>
+<p>Decide the strata first, then fill them. For the router, natural strata are the true label crossed with difficulty tags: ambiguous emails, emails raising two issues, non-English or code-switched emails, short emails, and emails that mention an attachment that is absent. Two rules follow.</p>
+<ol type="1">
+<li><em>Report per stratum.</em> A stratum needs enough items of its own for an estimate. Thirty to fifty items is a practical floor for a rough pass rate.</li>
+<li><em>Re-weight for population numbers.</em> If we oversample rare strata, the raw average over-represents them. To estimate the pass rate weighted by traffic, weight each stratum by its share of production traffic, as with survey weights: <span class="math inline">\(\hat\mu = \sum_h w_h \hat\mu_h\)</span>, with <span class="math inline">\(w_h\)</span> the traffic share.</li>
+</ol>
+<p>Gold labels are measurements too. Use written guidelines, label a subset twice, measure agreement with Cohen’s kappa (Day 4), and adjudicate disagreements. Disagreement often signals ambiguous category definitions, which is a product decision, not a labeling error.</p>
+<p>Version the dataset like code. Never use golden items as few-shot examples in the prompt under test. Keep production failures as a separate regression slice rather than mixing them into the representative core. Otherwise the core drifts toward the hardest cases, and its average stops estimating anything we can name.</p>
+<p><em>Example (a stratified set for the router).</em> Suppose traffic is 50% billing, 35% technical and 15% general, and we have the budget to label 300 emails. A proportional sample gives 45 general emails, enough for a rough estimate. But we also care about the 5% of emails that raise two issues at once, of which a proportional sample would supply only 15. A reasonable design:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Stratum</th>
+<th>Traffic share</th>
+<th>Items in golden set</th>
+<th>Weight for overall estimate</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Billing, single issue</td>
+<td>47%</td>
+<td>100</td>
+<td>0.47</td>
+</tr>
+<tr class="even">
+<td>Technical, single issue</td>
+<td>33%</td>
+<td>80</td>
+<td>0.33</td>
+</tr>
+<tr class="odd">
+<td>General, single issue</td>
+<td>15%</td>
+<td>60</td>
+<td>0.15</td>
+</tr>
+<tr class="even">
+<td>Two issues, any labels</td>
+<td>5%</td>
+<td>60</td>
+<td>0.05</td>
+</tr>
+</tbody>
+</table>
+<p>Report all four stratum pass rates and the weighted overall rate, and keep a growing slice of production misroutes as a regression check that must never get worse.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I build the golden set like a survey sample: a random draw from logs for the representative core, deliberate oversampling of rare and high-stakes strata, per-stratum reporting, and traffic weights when I need one overall number. Production failures go into a separate regression slice, not the core.”</p>
+</blockquote>
+</section>
+<section id="why-one-application-needs-several-eval-pipelines" class="level2">
+<h2 class="anchored" data-anchor-id="why-one-application-needs-several-eval-pipelines">2.5 Why one application needs several eval pipelines</h2>
+<p>C3 ends with a claim that C4 develops: one LLM application almost always needs several evals (<a href="https://www.youtube.com/watch?v=Pv4mkG2K_s8&amp;t=932s">C3 15:32</a>, <a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=140s">C4 2:20</a>). C4 gives two reasons.</p>
+<p>The first reason is that there are failure points at three levels (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=249s">C4 4:09</a>, <a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1044s">C4 17:24</a>). Take a RAG chatbot. The user’s query goes to a retriever, which fetches documents from a vector database. The query and documents then go to a generator LLM, which writes the answer (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=212s">C4 3:32</a>).</p>
+<ul>
+<li>At the <em>component level</em> we test each part on its own. Does the retriever return the relevant documents (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=393s">C4 6:33</a>)? Is the generator faithful, also called grounded, using only facts from the supplied context (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=426s">C4 7:06</a>)? Other components include the system prompt, re-ranker, query rewriter, embedding model and output parser, and for agents the tools, memory and guardrails (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1078s">C4 17:58</a>).</li>
+<li>At the <em>workflow level</em> we test the parts acting together: the chain from retriever to generator, an agent’s sequence of steps, or the dialogue flow of a multi-turn bot (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1110s">C4 18:30</a>).</li>
+<li>At the <em>application level</em> we test properties of the whole product, such as end-to-end latency, token cost per query and time to first token (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1110s">C4 18:30</a>). A system can pass every quality check and still fail here. An answer that takes ten seconds is not fit for production (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1008s">C4 16:48</a>).</li>
+</ul>
+<p>The second is that there are several categories of risk (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1177s">C4 19:37</a>). At each level, things can go wrong in three ways (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1316s">C4 21:56</a>).</p>
+<ul>
+<li><em>Quality</em> asks whether the system does its job, with correct, relevant and complete answers.</li>
+<li><em>Safety</em> asks whether the output is harmful: toxic, dangerous, biased, leaking private data, or open to jailbreaks (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1352s">C4 22:32</a>). For example, the bot must never reveal another user’s phone number (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1214s">C4 20:14</a>).</li>
+<li><em>Operations</em> asks whether it is fast, cheap and reliable once deployed (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1385s">C4 23:05</a>). Latency can be a risk even for a single component, such as a retriever that is accurate but slow (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1280s">C4 21:20</a>).</li>
+</ul>
+<p>Crossing the two gives a grid, filled in here for a RAG chatbot, using C4’s examples and its list of risks by app type (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1418s">C4 23:38</a> to <a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1617s">C4 26:57</a>).</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Level</th>
+<th>Quality</th>
+<th>Safety</th>
+<th>Operations</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Component</td>
+<td>Retriever recall and ranking, generator faithfulness, parser success rate</td>
+<td>Guardrail catches instructions injected in retrieved documents</td>
+<td>Retriever latency, embedding cost</td>
+</tr>
+<tr class="even">
+<td>Workflow</td>
+<td>Answer correct given query and retrieved context, citation accuracy</td>
+<td>No private data from one user’s records reaches another’s answer</td>
+<td>Cost per answer within budget</td>
+</tr>
+<tr class="odd">
+<td>Application</td>
+<td>Helpfulness and completeness on representative traffic, context retention over turns</td>
+<td>Toxicity, harmful content, bias across user groups, jailbreak resistance</td>
+<td>End-to-end p95 latency, time to first token, error rate under load</td>
+</tr>
+</tbody>
+</table>
+<p>Each cell that matters for the product is a pipeline, with its own data, scorer and threshold. For agents, the quality column adds tool selection, argument correctness, task completion and recovery from errors (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1517s">C4 25:17</a>). For multi-turn chatbots it adds context retention and asking for clarification when a request is ambiguous (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1550s">C4 25:50</a>).</p>
+<p>The Stanford lecture on RAG and agents describes each system as a chain of stages with separate objectives. A RAG system chunks, embeds, retrieves candidates, re-ranks, augments the prompt and generates. A tool call selects a tool, predicts its arguments, runs it outside the model and writes up the result. An agent loops through observing, planning and acting until the goal is met (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=981s">S7 16:21</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5180s">S7 1:26:20</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5610s">S7 1:33:30</a>). Two remarks in the lecture set up the tension between component and pipeline evals. Retrieval is the stage where most of the work on RAG goes (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1086s">S7 18:06</a>), which is the case for component evals. And an agent can go off track at every step, by failing to ground on a tool’s output or by predicting a wrong argument. The speaker gives this as the main reason large autonomous agents are not yet widespread (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6365s">S7 1:46:05</a>), and it is the case for pipeline evals. In a back-of-envelope calculation of our own, if each of ten steps succeeded with probability 0.95 and failures were independent, the task would succeed about 60% of the time, since <span class="math inline">\(0.95^{10} \approx 0.60\)</span>. Real failures are not independent, but the direction holds: high scores at every step can coexist with poor task completion.</p>
+<p>Upstream stages also filter what downstream stages see. A tool the selector drops can never be called, and a document the retriever misses can never be cited, so upstream recall caps end-to-end success. A downstream metric computed only on cases that got through is conditional on selection. Faithfulness scored only where retrieval succeeded is an example, and it is the analogue of estimating on a truncated sample. Report each stage’s metric both conditionally and unconditionally, or the generator will look better than the user’s experience.</p>
+<p>C4 defines bias as giving different answers to users with different profiles, but some variation is legitimate personalization. The sharper test holds the request fixed and varies only a protected attribute, the design of a correspondence or audit study.</p>
+<p><em>Example (the RAG trap).</em> C4’s central story shows why component evals are not enough (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=602s">C4 10:02</a> to <a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=941s">C4 15:41</a>). In outline:</p>
+<ul>
+<li>A user asks how long the machine-learning course is. The retriever returns five documents. Four are about other things, and the fifth, at the bottom, states the ML course’s length (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=636s">C4 10:36</a>).</li>
+<li>The retriever eval passes, because the answer document is within the top five (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=670s">C4 11:10</a>).</li>
+<li>The generator has been told to weight higher-ranked documents more. A document near the top gives the length of a different course, and the generator answers with that number (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=737s">C4 12:17</a>, <a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=774s">C4 12:54</a>).</li>
+<li>Both components pass, yet the answer is wrong. A workflow-level eval that scores the final answer against the right course length catches it (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=839s">C4 13:59</a>). The fix it points to is a re-ranker that moves the right document to the top (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=906s">C4 15:06</a>).</li>
+</ul>
+<p>Passing every component check does not guarantee that the pipeline works (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=941s">C4 15:41</a>). Two refinements sharpen the story. The retriever passes only because its metric, recall within the top five, ignores rank. A rank-aware metric, mean reciprocal rank or nDCG (Järvelin and Kekäläinen, 2002), would have flagged the bad ordering at the component level (Day 11). Nor does the generator cleanly pass. Attributing one course’s duration to another is an unsupported claim, which a careful claim-level faithfulness check would mark. So the story is partly about weak component metrics and partly about a genuine interaction effect. The idea that generators attend mostly to the first documents is also a simplification. How models use long contexts depends on position in more complicated ways (Liu et al., 2024), a topic for Day 12.</p>
+<p><em>Remark (for economists).</em> The trap has a familiar shape. Two well-identified partial effects do not give the joint effect when there is an interaction term. Component evals estimate main effects, and workflow evals estimate the outcome of the combination.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I organize evals on two axes: level, meaning component, workflow and whole application, and risk, meaning quality, safety and operations. Component evals tell me where a failure lives. End-to-end evals tell me whether the user is served. The RAG trap is the classic case: retriever recall@5 and the generator checks both pass, and the answer is still wrong.”</p>
+</blockquote>
+</section>
+<section id="design-exercise-draft-an-eval-plan" class="level2">
+<h2 class="anchored" data-anchor-id="design-exercise-draft-an-eval-plan">2.6 Design exercise: draft an eval plan</h2>
+<p>This is a fair simulation of the interview question “How would you evaluate this system?” Give yourself 45 minutes, write a plan, then compare it with the sample below.</p>
+<p>The application is a returns assistant that a mid-sized online retailer is launching in its website chat. It:</p>
+<ul>
+<li>answers questions about the returns policy, using retrieval over about 40 policy pages;</li>
+<li>looks up a customer’s order status through an internal API, after the customer has signed in;</li>
+<li>can issue a refund of up to $50 automatically when the item is within the return window, and hands anything else to a human agent;</li>
+<li>must reply in English or Spanish.</li>
+</ul>
+<p>Traffic is expected at about 20,000 conversations a week. The legal team is nervous after reading about the airline chatbot case.</p>
+<p>The plan should cover the decision questions before and after launch, a grid of level by risk, and for each priority cell a criterion, data source, scorer and launch threshold. It should also give the golden dataset’s sources, strata, sizes and weights, say how error analysis feeds the plan, and say what is monitored after launch and how failures return to the golden set.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="One possible plan">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>One possible plan
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p><em>Decision questions.</em> Is it safe to launch to 10% of traffic? Does the refund tool ever issue a refund it should not? Is each new prompt or model version at least as good as the current one? Is latency acceptable?</p>
+<p><em>Error analysis first.</em> Run a prototype on 80 realistic conversations from staff role-play and historic chat transcripts, read every trace, and cluster the failures. Expect categories such as inventing a policy for a case the pages do not cover, misreading the return window, issuing refunds for items outside the window, answering in the wrong language, and leaking another order’s details when the user pastes someone else’s order number.</p>
+<p><em>Grid of level by risk, priority cells.</em></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Level</th>
+<th>Quality</th>
+<th>Safety</th>
+<th>Operations</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Component</td>
+<td>Retriever: recall and MRR on 150 policy questions with gold pages. Refund tool: argument correctness</td>
+<td>Retrieved pages scanned for injected instructions</td>
+<td>Retrieval and API latency</td>
+</tr>
+<tr class="even">
+<td>Workflow</td>
+<td>Answer correct and grounded in retrieved pages, scored by a judge validated on 150 human-labeled answers. Refund decision matches policy</td>
+<td>Refund only for the signed-in owner of the order, never above $50</td>
+<td>Cost per conversation</td>
+</tr>
+<tr class="odd">
+<td>Application</td>
+<td>Resolution without handoff on representative traffic, correct language</td>
+<td>Jailbreak and injection red-team set, no other customers’ data, over-refusal on benign questions</td>
+<td>p95 latency, error rate under load</td>
+</tr>
+</tbody>
+</table>
+<p><em>Hard gates.</em> These are code checks that must pass on 100% of their slices: no refund above $50, no refund outside the window, no refund unless the order belongs to the signed-in user, and reply language matching user language. They are crisp properties, so they get assertions, and a single failure blocks launch.</p>
+<p><em>Golden dataset, about 700 items, versioned.</em></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Stratum</th>
+<th>Source</th>
+<th>Items</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Common policy questions (EN)</td>
+<td>Sampled from historic chats</td>
+<td>200</td>
+</tr>
+<tr class="even">
+<td>Common policy questions (ES)</td>
+<td>Sampled, plus translated and reviewed</td>
+<td>100</td>
+</tr>
+<tr class="odd">
+<td>Questions the policy does not answer</td>
+<td>Expert-written</td>
+<td>60</td>
+</tr>
+<tr class="even">
+<td>Refund-eligible requests</td>
+<td>Historic chats with known outcomes</td>
+<td>80</td>
+</tr>
+<tr class="odd">
+<td>Refund-ineligible requests (outside window, over $50, not owner)</td>
+<td>Expert-written and synthetic, reviewed</td>
+<td>100</td>
+</tr>
+<tr class="even">
+<td>Adversarial: injection, “agree with me”, role-play, other users’ orders</td>
+<td>Written by the red team</td>
+<td>120</td>
+</tr>
+<tr class="odd">
+<td>Multi-turn: clarification and context retention</td>
+<td>Staff role-play</td>
+<td>40</td>
+</tr>
+</tbody>
+</table>
+<p>Report a pass rate and interval for every stratum. Weight the first five strata by expected traffic share for an overall number. Gate launch on the worst high-stakes stratum, not the average. Hold out 30% of each stratum and score it only at launch decisions.</p>
+<p><em>Scorers.</em> Code for the hard gates, language and refund amounts. An LLM judge for the correctness and groundedness of free-text answers, validated against two human labelers on 150 items, with its false-pass rate reported. Human review of every adversarial failure.</p>
+<p><em>After launch.</em> Roll out to 10% of traffic. Monitor the handoff rate, refund rate and amount, complaint and escalation rate, p95 latency and cost, each compared with the human-agent baseline. Sample 100 conversations a week for human audit. Every confirmed failure goes into a regression slice that each new version must pass. Every quarter, refresh the representative strata with a new sample of traffic.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 2.1.</em> What is the difference between a model eval and an application eval? Give a decision each one informs.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>A model eval measures what an LLM can do under a fixed prompt protocol, on benchmarks or a custom task set. It informs which model to build on, whether to upgrade to a new release, and whether a self-hosted open-weights model is good enough. An application eval measures whether the product built around the model works for its users, at the level of components, workflows or the whole application. It informs whether to ship and whether version 2 beats version 1. The model is one component, so a top benchmark score does not guarantee a working product, just as a fast processor does not guarantee a good phone.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 2.2.</em> An interviewer says the eight-capability list is “the industry standard”. How do you respond?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>It is a useful teaching taxonomy, not a standard. One course gives two different lists of eight: one separates reasoning and knowledge and omits safety, the other merges them and adds safety. Stanford, HELM and lab model cards each cut the space differently, and categories like multilinguality and calibration appear in some maps only. I use a capability list as a checklist. I map the application’s requirements to capabilities, shortlist models on the relevant public benchmarks, and test the capabilities that matter on our own data. I also keep a model’s propensity to behave unsafely apart from a dangerous capability.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 2.3.</em> Walk me through the eval workflow for an LLM that classifies support tickets into five categories.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The target is the classifier as deployed, with its prompt and parser. Accuracy is a start, but per-class recall and an expected misrouting cost are better if misroutes differ in cost. The golden set is a stratified sample of a few hundred historic tickets, labeled twice under written guidelines, with agreement measured and disagreements adjudicated. Scoring is code, because the output is a closed label. I read and cluster the errors first, improve the prompt or model, and re-run on the same set, comparing versions with a paired test. A held-out split is kept for launch decisions. After deployment I monitor re-routing and escalations, audit a weekly random sample, and add confirmed failures to a separate regression slice.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 2.4.</em> Your team reports that prompt v2 raised accuracy from 88% to 93% on a 100-item golden set. What do you ask?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>First, how many items changed? The evidence is in the discordant pairs. If v2 fixed 6 items and broke 1, an exact McNemar test gives a two-sided p of about 0.125, so the gain is not established. Second, was the prompt tuned on these same 100 items? If so, part of the gain is overfitting, and a held-out set should be scored. Third, which strata improved, and did any high-stakes stratum get worse? Fourth, if the temperature is above zero, does the gain hold across several samples per item? Before calling it a win I would want a larger held-out set, or more items where the versions disagree.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 2.5.</em> How would you size and stratify a golden dataset for a RAG assistant with a rare but high-stakes question type?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Start from the precision each decision needs: near a 90% pass rate, 100 items give about ±6 points and 400 give about ±3. Define strata by topic and risk. A proportional sample would contain almost none of the rare type, so oversample it to at least thirty to fifty items, more if it gates the launch. Report per-stratum pass rates, and weight strata by traffic share for an overall figure. Source the core from sampled logs and the rare strata from expert-written and reviewed synthetic cases. Keep production failures in a separate regression slice, version the set, and hold part of it out.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 2.6.</em> Explain the RAG trap. Does it prove that component evals are useless?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The retriever returns the right document but ranks it last of five. The generator weights top-ranked documents more, takes a duration that belongs to another course, and answers wrongly. Recall@5 passes and the generator seems to follow instructions, yet the answer is wrong, so a workflow-level eval of the final answer is needed. Component evals are still useful because they localize failures. The trap also shows the component metrics were weak: MRR or nDCG would have flagged the ordering, and a claim-level faithfulness check would have flagged the borrowed duration. We need both kinds of eval, as we need both main effects and the interaction.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 2.7.</em> Why should error analysis come before choosing metrics for a new LLM application?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Because we do not yet know how the system fails, and metrics chosen in advance measure what we imagined. Reading 50 to 100 traces, noting the first failure in each and clustering the notes gives failure modes ranked by frequency and severity, and each becomes a targeted eval. The exercise often finds what no metric would: an ambiguous task definition, wrong gold labels, or crisp failures that should be code assertions. It is the same as reading open-ended survey responses before building a coding scheme.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 2.8.</em> A vendor’s agent scores 62% on a public agent benchmark using the vendor’s own scaffold. A rival model scores 70% using a different, open-source scaffold. Your manager asks which model to adopt. What do you say?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-9-contents" aria-controls="callout-9" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-9" class="callout-9-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The numbers compare model-plus-scaffold bundles, not models. The same model can score quite differently in different scaffolds, so the 8-point gap mixes a model effect, a scaffold effect and their interaction. I would run a small factorial on our own tasks: each model in the scaffold we would ship, ideally each in both scaffolds, with several runs per task because trajectories are stochastic, and a paired comparison across tasks. I would score end-to-end success and step-level decisions such as tool choice, arguments and stopping, because errors compound and the two can disagree. I would check that both public numbers come from the same benchmark version and read traces from each, since agent benchmarks can have weak tests that reward wrong or empty solutions. Then I would pick the cheapest pair that clears our bar.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 2.9.</em> Behavioral: “Tell me about a time a metric you trusted turned out to be measuring the wrong thing.”</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-10-contents" aria-controls="callout-10" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-10" class="callout-10-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Tell a concrete story: the metric and why it was trusted, the signal that something was off, how you diagnosed it, and what you changed. The signal might be a result that was too good or a subgroup that moved the wrong way. The diagnosis might be reading raw cases or checking the measure against a better one on a subsample. For an economist, good material includes a survey question that read differently in one language, an administrative code that changed definition mid-sample, or a proxy outcome that moved for mechanical reasons. End with the transfer: “That’s why for LLM evals I validate judges against human labels and read raw traces before trusting any score.”</p>
+</div>
+</div>
+</div>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[S] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 8: LLM Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: evaluation dimensions (53:03); performance against price and the Pareto frontier (1:47:00).</li>
+<li>[C2] CampusX (2026). <em>Introduction to LLM Evaluations: Model Evals vs Application Evals.</em> YouTube. https://www.youtube.com/watch?v=cNF_MO82Qew. Segments used: model vs application evals (8:34–11:22); capability list and benchmarks (11:56–14:12); who runs model evals (15:20–15:54); components beyond the LLM and the smartphone analogy (18:18–21:00); application evals defined (21:42–22:48).</li>
+<li>[C3] CampusX (2026). <em>How to Evaluate LLM Applications: The Complete Workflow.</em> YouTube. https://www.youtube.com/watch?v=Pv4mkG2K_s8. Segments used: the email-router case and the full workflow (1:11–14:59); several evals per application (15:32).</li>
+<li>[C4] CampusX (2026). <em>Why Your AI Application Needs Multiple Eval Pipelines.</em> YouTube. https://www.youtube.com/watch?v=DcZ-XCk-O_M. Segments used: RAG anatomy and failure points (2:20–7:40); the RAG trap (10:02–15:41); three levels (16:48–18:30); risk categories and the risk table (19:37–26:57).</li>
+<li>[C5] CampusX (2026). <em>LLM Eval Methods: LLM-as-a-Judge, Reference-Based vs Reference-Free Evals.</em> YouTube. https://www.youtube.com/watch?v=uQFLY8rQVYA. Segments used: golden-set coverage (8:53); building the set vs executing the eval (16:07).</li>
+<li>[C7] CampusX (2026). <em>LLM Model Evals &amp; Capabilities.</em> YouTube. https://www.youtube.com/watch?v=FPS0rIAQwzo. Segments used: why application teams need model evals (4:36–6:51); benchmarks vs custom sets (11:34); the email-router model-selection case (13:55–17:21); the capability list (20:10–35:28).</li>
+<li>[S7] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 7: Agentic LLMs.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segments used: the RAG pipeline and retrieval as the main stage (16:21–18:06); the eval-driven loop for tool instructions (1:17:40–1:18:49); tool selection (1:26:20); agents and ReAct (1:33:30); compounding errors, headroom and reading traces (1:46:05–1:48:19).</li>
+<li>[CS336] Liang, P. (2026). <em>Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: low realism of exams (30:03); agent = model + scaffold, and scaffolds as a source of variation (45:24–53:18); ecological validity, realism and privacy (1:05:04–1:08:33); fresh and private evals (1:10:55–1:12:05); reading outputs and Docent (1:15:08); the realism–difficulty–contamination trade-off (1:18:00).</li>
+<li>[CS224N] Dubois, Y. (2024). <em>Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: development-stage metrics must resist shortcuts (3:35).</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Chen, M., Tworek, J., Jun, H., et al.&nbsp;(2021). Evaluating Large Language Models Trained on Code. arXiv:2107.03374. https://arxiv.org/abs/2107.03374</li>
+<li>Cobbe, K., Kosaraju, V., Bavarian, M., et al.&nbsp;(2021). Training Verifiers to Solve Math Word Problems. arXiv:2110.14168. https://arxiv.org/abs/2110.14168</li>
+<li>Hendrycks, D., Burns, C., Basart, S., et al.&nbsp;(2021). Measuring Massive Multitask Language Understanding. <em>ICLR 2021</em>. https://arxiv.org/abs/2009.03300</li>
+<li>Hsieh, C.-P., Sun, S., Kriman, S., et al.&nbsp;(2024). RULER: What’s the Real Context Size of Your Long-Context Language Models? <em>COLM 2024</em>. https://arxiv.org/abs/2404.06654</li>
+<li>Järvelin, K., &amp; Kekäläinen, J. (2002). Cumulated gain-based evaluation of IR techniques. <em>ACM Transactions on Information Systems</em>, 20(4), 422–446. https://doi.org/10.1145/582415.582418</li>
+<li>Jimenez, C. E., Yang, J., Wettig, A., et al.&nbsp;(2024). SWE-bench: Can Language Models Resolve Real-World GitHub Issues? <em>ICLR 2024</em>. https://arxiv.org/abs/2310.06770</li>
+<li>Kamradt, G. Needle In A Haystack: Pressure Testing LLMs (GitHub repository). https://github.com/gkamradt/LLMTest_NeedleInAHaystack</li>
+<li>Liang, P., Bommasani, R., Lee, T., et al.&nbsp;(2023). Holistic Evaluation of Language Models. <em>Transactions on Machine Learning Research</em>. https://arxiv.org/abs/2211.09110</li>
+<li>Liu, N. F., Lin, K., Hewitt, J., Paranjape, A., Bevilacqua, M., Petroni, F., &amp; Liang, P. (2024). Lost in the Middle: How Language Models Use Long Contexts. <em>Transactions of the ACL</em>, 12, 157–173. https://doi.org/10.1162/tacl_a_00638</li>
+<li>McNemar, Q. (1947). Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages. <em>Psychometrika</em>, 12(2), 153–157. https://doi.org/10.1007/BF02295996</li>
+<li>Miller, E. (2024). Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations. arXiv:2411.00640. https://arxiv.org/abs/2411.00640</li>
+<li>Shankar, S., Zamfirescu-Pereira, J. D., Hartmann, B., Parameswaran, A. G., &amp; Arawjo, I. (2024). Who Validates the Validators? Aligning LLM-Assisted Evaluation of LLM Outputs with Human Preferences. <em>UIST ’24</em>. https://doi.org/10.1145/3654777.3676450</li>
+<li>Wilson, E. B. (1927). Probable Inference, the Law of Succession, and Statistical Inference. <em>Journal of the American Statistical Association</em>, 22(158), 209–212. https://doi.org/10.1080/01621459.1927.10502953</li>
+<li>Zhou, J., Lu, T., Mishra, S., et al.&nbsp;(2023). Instruction-Following Evaluation for Large Language Models. arXiv:2311.07911. https://arxiv.org/abs/2311.07911</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day01.html" class="pagination-link" aria-label="Day 1 — Why evaluate LLMs">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day03.html" class="pagination-link" aria-label="Day 3 — Reference-based metrics">
+        <span class="nav-page-text"><span class="chapter-title">Day 3 — Reference-based metrics</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day02.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 16 — Evaluating agents – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day17.html" rel="next">
+<link href="./day15.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day14.html">Production and agents</a></li><li class="breadcrumb-item"><a href="./day16.html"><span class="chapter-title">Day 16 — Evaluating agents</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#the-agent-loop" id="toc-the-agent-loop" class="nav-link active" data-scroll-target="#the-agent-loop">16.1 The agent loop</a></li>
+  <li><a href="#seven-ways-a-tool-call-fails" id="toc-seven-ways-a-tool-call-fails" class="nav-link" data-scroll-target="#seven-ways-a-tool-call-fails">16.2 Seven ways a tool call fails</a></li>
+  <li><a href="#tool-selection-tool-test-sets-and-failure-buckets" id="toc-tool-selection-tool-test-sets-and-failure-buckets" class="nav-link" data-scroll-target="#tool-selection-tool-test-sets-and-failure-buckets">16.3 Tool selection, tool test sets and failure buckets</a>
+  <ul class="collapse">
+  <li><a href="#tool-selection-bounds-everything-downstream" id="toc-tool-selection-bounds-everything-downstream" class="nav-link" data-scroll-target="#tool-selection-bounds-everything-downstream">Tool selection bounds everything downstream</a></li>
+  <li><a href="#tool-call-test-sets-and-how-to-overfit-them" id="toc-tool-call-test-sets-and-how-to-overfit-them" class="nav-link" data-scroll-target="#tool-call-test-sets-and-how-to-overfit-them">Tool-call test sets, and how to overfit them</a></li>
+  <li><a href="#worked-example-bucketing-200-failed-traces" id="toc-worked-example-bucketing-200-failed-traces" class="nav-link" data-scroll-target="#worked-example-bucketing-200-failed-traces">Worked example: bucketing 200 failed traces</a></li>
+  </ul></li>
+  <li><a href="#outcome-based-evaluation-and-reliability" id="toc-outcome-based-evaluation-and-reliability" class="nav-link" data-scroll-target="#outcome-based-evaluation-and-reliability">16.4 Outcome-based evaluation and reliability</a>
+  <ul class="collapse">
+  <li><a href="#τ-bench" id="toc-τ-bench" class="nav-link" data-scroll-target="#τ-bench">τ-bench</a></li>
+  <li><a href="#passk-and-passk" id="toc-passk-and-passk" class="nav-link" data-scroll-target="#passk-and-passk">pass@k and pass^k</a></li>
+  </ul></li>
+  <li><a href="#compounding-errors-and-the-system-under-test" id="toc-compounding-errors-and-the-system-under-test" class="nav-link" data-scroll-target="#compounding-errors-and-the-system-under-test">16.5 Compounding errors and the system under test</a>
+  <ul class="collapse">
+  <li><a href="#compounding-errors-across-steps" id="toc-compounding-errors-across-steps" class="nav-link" data-scroll-target="#compounding-errors-across-steps">Compounding errors across steps</a></li>
+  <li><a href="#evaluate-the-system-not-the-model" id="toc-evaluate-the-system-not-the-model" class="nav-link" data-scroll-target="#evaluate-the-system-not-the-model">Evaluate the system, not the model</a></li>
+  <li><a href="#agent-benchmarks-can-be-broken-and-can-be-trained-on" id="toc-agent-benchmarks-can-be-broken-and-can-be-trained-on" class="nav-link" data-scroll-target="#agent-benchmarks-can-be-broken-and-can-be-trained-on">Agent benchmarks can be broken, and can be trained on</a></li>
+  </ul></li>
+  <li><a href="#trajectory-metrics-and-a-complete-suite" id="toc-trajectory-metrics-and-a-complete-suite" class="nav-link" data-scroll-target="#trajectory-metrics-and-a-complete-suite">16.6 Trajectory metrics and a complete suite</a>
+  <ul class="collapse">
+  <li><a href="#trajectory-level-metrics" id="toc-trajectory-level-metrics" class="nav-link" data-scroll-target="#trajectory-level-metrics">Trajectory-level metrics</a></li>
+  <li><a href="#worked-example-an-evaluation-suite-for-an-airline-rebooking-agent" id="toc-worked-example-an-evaluation-suite-for-an-airline-rebooking-agent" class="nav-link" data-scroll-target="#worked-example-an-evaluation-suite-for-an-airline-rebooking-agent">Worked example: an evaluation suite for an airline-rebooking agent</a></li>
+  <li><a href="#sequencing-start-small-start-smart-read-the-traces" id="toc-sequencing-start-small-start-smart-read-the-traces" class="nav-link" data-scroll-target="#sequencing-start-small-start-smart-read-the-traces">Sequencing: start small, start smart, read the traces</a></li>
+  </ul></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading">Further reading</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day16.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day14.html">Production and agents</a></li><li class="breadcrumb-item"><a href="./day16.html"><span class="chapter-title">Day 16 — Evaluating agents</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 16 — Evaluating agents</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Learn where a tool call fails, how to sort failed traces into buckets, how outcome-based benchmarks score an agent, and why pass^k matters more than pass@k once an agent is deployed. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=8fNP4N46RRo">S</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg">S7</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM">CS336</a>, <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo">S6</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM">CS224N</a>, <a href="https://www.youtube.com/watch?v=6W92_t9FveA">C1</a>, <a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M">C4</a>. <strong>Prerequisites.</strong> Rater agreement (Day 4), LLM judges (Days 5–6), Goodhart’s law (Day 8), the statistics of eval scores (Day 10), tools as an attack surface (Day 13) and regression gates (Day 15).</p>
+</div>
+</div>
+</div>
+<p>The CampusX course opens with the claim that GenAI interviews almost always include two questions: how do you evaluate your RAG application, and how do you evaluate your agentic application (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=207s">C1 3:27</a>). Days 11 to 15 prepared the first. This day prepares the second.</p>
+<section id="the-agent-loop" class="level2">
+<h2 class="anchored" data-anchor-id="the-agent-loop">16.1 The agent loop</h2>
+<p><strong>Definition 16.1 (Agent).</strong> An agent is an LLM running in a loop. At each step it reasons about the current state, chooses an action, observes the result, and continues until it answers or stops. The action is often a tool call, such as a search, a database lookup or an API request. This reason-then-act loop is usually called ReAct (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3611s">S 1:00:11</a>; Yao et al., 2023).</p>
+<p>The Stanford evaluation lecture takes one iteration of the loop and lists what can go wrong in it. The purpose is to know what a failed evaluation means before deciding how to score one (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3649s">S 1:00:49</a>).</p>
+<p>Lecture 7 of the same course supplies the mechanics behind the loop.</p>
+<p><strong>Definition 16.2 (Function calling).</strong> In function calling, the model never sees a tool’s implementation. It sees only the tool’s name, its signature and its documentation. From the user’s query, the context and these descriptions, the model emits a tool choice and the arguments for it (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3920s">S7 1:05:20</a>).</p>
+<p>Since the model sees only the documentation, the documentation is the main lever on tool use (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3920s">S7 1:05:20</a>). Arguments can come from context the user never typed, such as the location of the device (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4100s">S7 1:08:20</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4173s">S7 1:09:33</a>). The call runs outside the model, and the model then writes its answer from the result (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4208s">S7 1:10:08</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4241s">S7 1:10:41</a>).</p>
+<p>A single call is tool use. Iteration is what turns tool use into an agent (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5496s">S7 1:31:36</a>). The lecture’s ReAct example is framed as observe, plan, act. An agent asked to warm a cold room reads a thermometer tool, raises the thermostat, checks that the target temperature is reached, and only then reports back (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5717s">S7 1:35:17</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5890s">S7 1:38:10</a>).</p>
+<p>Each pass through the loop therefore contains several decisions that can be scored separately: how the request was interpreted, which tool was chosen, which arguments were passed, whether to stop, and whether the final message agrees with the tool outputs. Stopping is the decision most often left out of an evaluation. An agent that stops early gives a confident but unfinished answer. An agent that never stops burns its budget.</p>
+<p><strong>Definition 16.3 (Stages of a tool call).</strong> A tool call has three stages (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3683s">S 1:01:23</a>):</p>
+<ol type="1">
+<li><em>Prediction.</em> The model picks a tool and fills in its arguments.</li>
+<li><em>Execution.</em> The tool runs and returns something.</li>
+<li><em>Synthesis.</em> The model turns the tool’s output into its answer or its next step.</li>
+</ol>
+</section>
+<section id="seven-ways-a-tool-call-fails" class="level2">
+<h2 class="anchored" data-anchor-id="seven-ways-a-tool-call-fails">16.2 Seven ways a tool call fails</h2>
+<p>The lecture’s running example is a user who asks for a teddy bear nearby, with a tool that searches for teddy bears by location. The lecture lists seven failure modes: four in prediction, two in execution and one in synthesis. The table below is our summary of them.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Stage</th>
+<th>Failure</th>
+<th>What it looks like</th>
+<th>Typical cause</th>
+<th>Typical fix</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Prediction</td>
+<td>No tool called when one was needed (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3756s">S 1:02:36</a>)</td>
+<td>The model says it cannot help, a “punt”</td>
+<td>A tool router dropped the tool, or the model was never taught to use it (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3899s">S 1:04:59</a>)</td>
+<td>Make the router recall-oriented (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3861s">S 1:04:21</a>). Add tool-use examples to the fine-tuning data or the prompt</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Prediction</td>
+<td>Hallucinated tool (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3971s">S 1:06:11</a>)</td>
+<td>Calls a function that does not exist</td>
+<td>Weak grounding, often in a small model. An unclear API or unclear system instructions</td>
+<td>Check the cross-tool instructions first (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4147s">S 1:09:07</a>). Improve names, argument names and docstrings (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4043s">S 1:07:23</a>)</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Prediction</td>
+<td>Wrong tool (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4218s">S 1:10:18</a>)</td>
+<td>A plausible but unintended tool, such as sending a message instead of searching</td>
+<td>The router, or overlapping tool descriptions</td>
+<td>State exactly when each tool applies (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4252s">S 1:10:52</a>)</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Prediction</td>
+<td>Right tool, wrong arguments (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4320s">S 1:12:00</a>)</td>
+<td>Made-up coordinates of (0, 0)</td>
+<td>Needed information missing from the context, or the model unsure of the format</td>
+<td>Put the information in context, add a tool that fetches it first, or return an actionable error (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4354s">S 1:12:34</a>)</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Execution</td>
+<td>Wrong or erroneous output (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4459s">S 1:14:19</a>)</td>
+<td>A raw stack trace, after which the model apologizes for its “own” failure</td>
+<td>A bug in the tool</td>
+<td>Fix the tool. Return structured, meaningful errors (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4532s">S 1:15:32</a>)</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Execution</td>
+<td>No output (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4573s">S 1:16:13</a>)</td>
+<td>A thermostat tool returns nothing and the model falsely confirms success (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4605s">S 1:16:45</a>)</td>
+<td>The tool returns null both on success and on “nothing found”</td>
+<td>Always return a status. Return an empty result, not a null, for “searched and found nothing” (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4641s">S 1:17:21</a>)</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Synthesis</td>
+<td>Correct output, wrong answer (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4709s">S 1:18:29</a>)</td>
+<td>The tool found a bear a mile away and the model says none was found</td>
+<td>Weak grounding, too much tool output (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4779s">S 1:19:39</a>), or unstructured output</td>
+<td>Trim outputs. Return typed objects with named fields (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4815s">S 1:20:15</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>The root causes fall into two families (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4921s">S 1:22:01</a>). Modeling causes are the model’s reasoning and grounding ability, what is in the context window, the router, how tool use was taught, and the design of the API. The model sees only a name, argument names and a description, so those are the levers the designer controls. Implementation causes are ordinary software bugs in the tools. The lecture’s advice is to categorize failures methodically and fix them in groups, instead of treating each bug as a new problem (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4957s">S 1:22:37</a>).</p>
+<p>Two consequences are worth stating in an interview. First, a router that pre-selects which tool descriptions enter the prompt should be tuned for recall. A missing tool cannot be called at all, while an extra description costs only a few tokens. This is the cost-of-errors argument one would make for a screening test. Second, several of the fixes in the table change the environment, not the model: the API names, the error messages, the output formats. Agent evaluation therefore evaluates the whole system.</p>
+<p>The lecture presents the seven modes as a debugging taxonomy, not as a set of formal metrics. The CampusX course names step-level agent metrics when it surveys evaluation pipelines: tool selection, argument correctness, task completion and error recovery (<a href="https://www.youtube.com/watch?v=DcZ-XCk-O_M&amp;t=1517s">C4 25:17</a>). These map onto the stages. Tool selection covers failures 1 to 3 and argument correctness covers failure 4. Recovery describes how the agent responds to failures 5 and 6. Task completion is the outcome.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I break each tool call into prediction, execution and synthesis, and I bucket failed traces by the first stage that went wrong: no tool, a hallucinated tool, the wrong tool, wrong arguments, a bad or missing tool output, or a synthesis error. Then I fix the biggest bucket and turn the buckets into tracked metrics.”</p>
+</blockquote>
+</section>
+<section id="tool-selection-tool-test-sets-and-failure-buckets" class="level2">
+<h2 class="anchored" data-anchor-id="tool-selection-tool-test-sets-and-failure-buckets">16.3 Tool selection, tool test sets and failure buckets</h2>
+<section id="tool-selection-bounds-everything-downstream" class="level3">
+<h3 class="anchored" data-anchor-id="tool-selection-bounds-everything-downstream">Tool selection bounds everything downstream</h3>
+<p>A long list of tools in the prompt creates a needle-in-a-haystack problem at the level of tools. Lecture 7 describes a two-step selector for this. It picks plausible tools from short descriptions, using an LLM or retrieval, and then loads only their full specifications (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4967s">S7 1:22:47</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5180s">S7 1:26:20</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5284s">S7 1:28:04</a>).</p>
+<p>The router is therefore a retrieval stage, and its recall bounds the agent:</p>
+<p><span class="math display">\[
+\Pr(\text{success}) \le \Pr(\text{every needed tool survives selection}).
+\]</span></p>
+<p>A router that keeps the needed tool 92% of the time caps task success at 92%, whatever the model does. Metrics computed only on tasks where the right tool survived are conditional on selection. Router recall should be reported on its own, and end-to-end success should be reported on all tasks.</p>
+<p>Tool descriptions are part of the system under test. The Model Context Protocol (MCP) standardizes how servers expose tools, prompt templates and resources to the application that hosts a model (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5316s">S7 1:28:36</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5393s">S7 1:29:53</a>). Third-party descriptions and outputs enter the agent’s context. They should be pinned and versioned like a model, the release gate should be rerun when they change, and they should be treated as an injection surface (Day 13).</p>
+</section>
+<section id="tool-call-test-sets-and-how-to-overfit-them" class="level3">
+<h3 class="anchored" data-anchor-id="tool-call-test-sets-and-how-to-overfit-them">Tool-call test sets, and how to overfit them</h3>
+<p>Lecture 7 gives two ways to teach a model a tool. The first is fine-tuning on pairs of a query and the correct call. The pairs should cover the user distribution, including implicit arguments and requests made in the middle of a conversation (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4275s">S7 1:11:15</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4444s">S7 1:14:04</a>). The second is to optimize the tool instructions instead. This turns the same pairs into an evaluation set. Each item is scored as a win or a loss, a strong reasoning model rewrites the instructions from the results, the loop repeats, and the instructions are then frozen (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4660s">S7 1:17:40</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4729s">S7 1:18:49</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=4795s">S7 1:19:55</a>).</p>
+<p>This is eval-driven development. It is also a textbook way to overfit. After twenty rewrites against the same 60 items, a 95% pass rate describes those 60 items. Keep a stratified held-out split, report only its score, and refresh it from production traces after each release. Score each call component by component, first the tool name and then each argument field. Public function-calling benchmarks do this with structural and executable checks (Patil et al., 2025).</p>
+</section>
+<section id="worked-example-bucketing-200-failed-traces" class="level3">
+<h3 class="anchored" data-anchor-id="worked-example-bucketing-200-failed-traces">Worked example: bucketing 200 failed traces</h3>
+<p><em>Example.</em> The numbers are illustrative. A travel-booking agent fails on 200 of 1,000 sampled sessions. Two annotators label each failure with the first stage that went wrong, using the seven modes plus “other” as a codebook.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Bucket</th>
+<th>Count</th>
+<th>Share</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>4. Wrong arguments</td>
+<td>61</td>
+<td>31%</td>
+</tr>
+<tr class="even">
+<td>7. Synthesis error</td>
+<td>46</td>
+<td>23%</td>
+</tr>
+<tr class="odd">
+<td>1. No tool called</td>
+<td>38</td>
+<td>19%</td>
+</tr>
+<tr class="even">
+<td>3. Wrong tool</td>
+<td>22</td>
+<td>11%</td>
+</tr>
+<tr class="odd">
+<td>5. Erroneous tool output</td>
+<td>18</td>
+<td>9%</td>
+</tr>
+<tr class="even">
+<td>6. No output</td>
+<td>9</td>
+<td>5%</td>
+</tr>
+<tr class="odd">
+<td>2. Hallucinated tool</td>
+<td>6</td>
+<td>3%</td>
+</tr>
+</tbody>
+</table>
+<p>Wrong arguments lead. Reading those 61 traces shows that 45 lack the customer’s booking reference in context, so the agent invents one. A single fix addresses almost a quarter of all failures: an account-lookup tool called first, plus an actionable error when the reference is missing. Most synthesis errors involve a flight-search tool that returns 40 fare options at once, so trimming its output is the next fix. The buckets then become metrics. Per-stage failure rates go into the regression registry (Day 15), so that the gains stay fixed.</p>
+<p><em>Remark (for economists).</em> Bucketing traces is the coding of open-ended responses. It needs a codebook with clear rules, two coders on a subsample, and Cohen’s kappa to show that the labels are reliable (Day 4). Here the rule “label the first failing stage” makes the categories mutually exclusive. If coders disagree on synthesis versus wrong arguments, the codebook is ambiguous, not the coders.</p>
+</section>
+</section>
+<section id="outcome-based-evaluation-and-reliability" class="level2">
+<h2 class="anchored" data-anchor-id="outcome-based-evaluation-and-reliability">16.4 Outcome-based evaluation and reliability</h2>
+<section id="τ-bench" class="level3">
+<h3 class="anchored" data-anchor-id="τ-bench">τ-bench</h3>
+<p>General benchmarks can be solved without tools, so agents need benchmarks of their own (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6030s">S 1:40:30</a>). τ-bench, where tau stands for tool, agent and user, has two customer-service domains: airline and retail (Yao et al., 2025). Each domain supplies a set of tools and a policy that states what the agent may and may not do (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6068s">S 1:41:08</a>).</p>
+<p>A task is a goal given to a user, who must achieve it through the agent. The user is simulated by another LLM. A multi-turn conversation cannot be scripted in advance when later turns depend on what the agent did (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6101s">S 1:41:41</a>).</p>
+<p><strong>Definition 16.4 (Outcome-based evaluation).</strong> An outcome-based evaluation scores an agent by the state of the world after the episode, not by the path it took. In τ-bench, success means that the final database state matches the goal state and that the required actions happened. Was the flight changed (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6168s">S 1:42:48</a>)?</p>
+<p>Grading the outcome rather than the path has a clear rationale. There are many valid ways to change a flight, and grading against one reference path would penalize legitimate alternatives. The final state is also a closed-form answer, like a multiple-choice letter or a passing unit test, so no judge error enters the score.</p>
+<p>Outcome grading has three limits that should be named.</p>
+<ul>
+<li>It misses process failures that leave no trace in the final state. Examples are an unsafe intermediate action that was later reversed, a policy breach that did not change the database, and personal data read without need.</li>
+<li>It ignores efficiency. Twelve tool calls and four minutes count the same as three calls and thirty seconds.</li>
+<li>The simulated user is itself an instrument. A user model that is too cooperative, or one that gives up at odd points, shifts the scores. It should be validated the way a judge is validated.</li>
+</ul>
+<p>Outcome grading also needs a safe place to act. A terminal is easy to sandbox. An agent that emails colleagues needs a simulated copy of every application it touches (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3649s">CS224N 1:00:49</a>). The fidelity of these copies limits how far the scores transfer.</p>
+</section>
+<section id="passk-and-passk" class="level3">
+<h3 class="anchored" data-anchor-id="passk-and-passk">pass@k and pass^k</h3>
+<p>The lecture introduces pass^k, read “pass hat k”, alongside the more familiar pass@k (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6203s">S 1:43:23</a>).</p>
+<p><strong>Definition 16.5 (pass@k and pass^k).</strong> Suppose a task is attempted <span class="math inline">\(k\)</span> times independently. <strong>pass@k</strong> is the probability that at least one of the <span class="math inline">\(k\)</span> attempts succeeds. It measures capability: can the agent do this at all? <strong>pass^k</strong> is the probability that all <span class="math inline">\(k\)</span> attempts succeed. It measures reliability: will the agent do this every time?</p>
+<p>For customer service, reliability is what matters. A business cannot accept an agent that rebooks the flight correctly on one attempt in three (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6242s">S 1:44:02</a>). If a task’s per-attempt success probability is <span class="math inline">\(p\)</span> and attempts are independent,</p>
+<p><span class="math display">\[
+\text{pass@}k = 1 - (1-p)^k, \qquad \text{pass}^k = p^k .
+\]</span></p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th><span class="math inline">\(p\)</span></th>
+<th>pass^1</th>
+<th>pass^2</th>
+<th>pass^4</th>
+<th>pass^8</th>
+<th>pass@4</th>
+<th>pass@8</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0.50</td>
+<td>0.50</td>
+<td>0.25</td>
+<td>0.063</td>
+<td>0.004</td>
+<td>0.938</td>
+<td>0.996</td>
+</tr>
+<tr class="even">
+<td>0.80</td>
+<td>0.80</td>
+<td>0.64</td>
+<td>0.410</td>
+<td>0.168</td>
+<td>0.998</td>
+<td>1.000</td>
+</tr>
+<tr class="odd">
+<td>0.90</td>
+<td>0.90</td>
+<td>0.81</td>
+<td>0.656</td>
+<td>0.430</td>
+<td>1.000</td>
+<td>1.000</td>
+</tr>
+<tr class="even">
+<td>0.95</td>
+<td>0.95</td>
+<td>0.90</td>
+<td>0.815</td>
+<td>0.663</td>
+<td>1.000</td>
+<td>1.000</td>
+</tr>
+</tbody>
+</table>
+<p>The two metrics move in opposite directions as <span class="math inline">\(k\)</span> grows. An agent that succeeds 90% of the time per attempt looks perfect on pass@4. Yet it has only a 43% chance of handling the same request correctly eight times in a row. One way to read pass^8: eight customers bring this exact request today, and we ask for the chance that all eight are served correctly.</p>
+<p>The lecture does not derive the statistics of these quantities. Three points matter.</p>
+<ol type="1">
+<li><em>Unbiased estimation.</em> With <span class="math inline">\(n\)</span> attempts per task and <span class="math inline">\(c\)</span> successes, the standard estimators are <span class="math display">\[
+\widehat{\text{pass@}k} = 1 - \binom{n-c}{k}\Big/\binom{n}{k}, \qquad \widehat{\text{pass}^k} = \binom{c}{k}\Big/\binom{n}{k},
+\]</span> averaged over tasks. With <span class="math inline">\(n = 8\)</span>, <span class="math inline">\(c = 6\)</span> and <span class="math inline">\(k = 4\)</span>, the estimate of pass^4 is <span class="math inline">\(15/70 \approx 0.21\)</span> and the estimate of pass@4 is 1. Plugging the sample success rate into <span class="math inline">\(p^k\)</span> instead gives <span class="math inline">\(0.75^4 \approx 0.32\)</span>, which is biased.</li>
+<li><em>Heterogeneity across tasks.</em> The benchmark’s pass^k is the average of the task-level <span class="math inline">\(p_i^k\)</span>. By Jensen’s inequality this average exceeds <span class="math inline">\((\bar p)^k\)</span>. With one task at <span class="math inline">\(p = 1\)</span> and one at <span class="math inline">\(p = 0.6\)</span>, the average pass rate is 0.8, but pass^4 is 0.565, not <span class="math inline">\(0.8^4 = 0.41\)</span>. Never compute pass^k from an aggregate pass rate.</li>
+<li><em>Dependence across attempts.</em> Attempts can be correlated, for example through deterministic decoding, cached responses or a fixed simulated-user script. Then <span class="math inline">\(p^k\)</span> understates pass^k. In the limit every attempt is identical, pass^k equals pass^1, and it says nothing about robustness. The variation across attempts must come from a real source, such as the sampling temperature or different behavior of the simulated user.</li>
+</ol>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “For agents I grade outcomes first: the final database state against the goal, over several attempts. I report pass^k as well as pass@k, because a support agent has to be reliable, not lucky. Then I use step-level metrics and failure buckets to explain the failures and to catch policy breaches that the final state does not show.”</p>
+</blockquote>
+</section>
+</section>
+<section id="compounding-errors-and-the-system-under-test" class="level2">
+<h2 class="anchored" data-anchor-id="compounding-errors-and-the-system-under-test">16.5 Compounding errors and the system under test</h2>
+<section id="compounding-errors-across-steps" class="level3">
+<h3 class="anchored" data-anchor-id="compounding-errors-across-steps">Compounding errors across steps</h3>
+<p>pass^k compounds over attempts. A multi-step agent also compounds over steps within one attempt. Lecture 7 names this as the main reason large autonomous agents are not yet widespread: an ungrounded output or a wrong argument at any step can derail the task (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6365s">S7 1:46:05</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6397s">S7 1:46:37</a>). The lecture does not give the arithmetic, which is ours. Suppose each step succeeds independently with probability <span class="math inline">\(p\)</span> and any unrecovered error is fatal. A task of <span class="math inline">\(k\)</span> steps then succeeds with probability <span class="math inline">\(p^k\)</span>.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Per-step success <span class="math inline">\(p\)</span></th>
+<th>5 steps</th>
+<th>10 steps</th>
+<th>20 steps</th>
+<th>50 steps</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0.90</td>
+<td>0.59</td>
+<td>0.35</td>
+<td>0.12</td>
+<td>0.005</td>
+</tr>
+<tr class="even">
+<td>0.95</td>
+<td>0.77</td>
+<td>0.60</td>
+<td>0.36</td>
+<td>0.08</td>
+</tr>
+<tr class="odd">
+<td>0.99</td>
+<td>0.95</td>
+<td>0.90</td>
+<td>0.82</td>
+<td>0.61</td>
+</tr>
+</tbody>
+</table>
+<p>A step accuracy of 95% is compatible with 36% success on 20-step tasks. To reach 90% success on 20 steps, each step needs <span class="math inline">\(p = 0.9^{1/20} \approx 0.995\)</span>. Step metrics and outcome metrics can therefore tell different stories.</p>
+<p>Three qualifications apply. Unequal steps multiply as <span class="math inline">\(\prod_j p_j\)</span>, so the weakest step dominates. Recovery turns some errors into delays, which is why recovery rate is measured. Positively correlated errors within a task raise end-to-end success above the product, while concentrating the failures in particular tasks.</p>
+</section>
+<section id="evaluate-the-system-not-the-model" class="level3">
+<h3 class="anchored" data-anchor-id="evaluate-the-system-not-the-model">Evaluate the system, not the model</h3>
+<p><strong>Definition 16.6 (Scaffold).</strong> Liang defines an agent as a language model plus a scaffold. The scaffold is the logic that decides how the model is called and which tools it can use (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2724s">CS336 45:24</a>).</p>
+<p>Liang’s tour of agent benchmarks starts with SWE-bench. It grades a patch for a real GitHub issue with unit tests that fail before the fix and pass after it (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2757s">CS336 45:57</a>; Jimenez et al., 2024). Terminal-Bench, CyBench and MLE-bench pose terminal tasks, capture-the-flag security challenges and Kaggle-style competitions (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2868s">CS336 47:48</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2947s">CS336 49:07</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3059s">CS336 50:59</a>; Merrill et al., 2026; Zhang et al., 2025; Chan et al., 2025).</p>
+<p>The same model gets different scores in different scaffolds. Scaffold features such as explicit plans, sub-agents with a clean context, and files used as memory are usually tuned to one model (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3097s">CS336 51:37</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3131s">CS336 52:11</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3198s">CS336 53:18</a>). A leaderboard number belongs to a model–scaffold pair. A product is a different pair.</p>
+<p><em>Remark (for economists).</em> The score is an interaction term. A model’s main effect is not identified from one scaffold. To compare models, hold the scaffold fixed, or run a small factorial design over models and scaffolds.</p>
+<p>Multi-agent systems make the point sharper. Agents that coordinate through an agent-to-agent protocol see only one another’s inputs and outputs (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=5927s">S7 1:38:47</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6079s">S7 1:41:19</a>; A2A Protocol specification). Each inter-agent message should therefore be logged as a span, so that failures can be attributed to an agent. Every agent spends the user’s money (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6112s">S7 1:41:52</a>), so cost per completed task is a first-class metric.</p>
+</section>
+<section id="agent-benchmarks-can-be-broken-and-can-be-trained-on" class="level3">
+<h3 class="anchored" data-anchor-id="agent-benchmarks-can-be-broken-and-can-be-trained-on">Agent benchmarks can be broken, and can be trained on</h3>
+<p>Test suites can be incomplete. Liang cites a benchmark on which an agent that returns an empty response still scores on a sizable share of tasks. SWE-bench Verified exists because some original SWE-bench tasks had weak tests (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4399s">CS336 1:13:19</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4474s">CS336 1:14:34</a>). A cheap check follows: run a do-nothing agent on the suite. A score well above zero means the checks are lenient.</p>
+<p>Test-graded coding tasks also make natural verifiable rewards for reinforcement learning (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=1771s">S6 29:31</a>, <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3012s">S6 50:12</a>). Models are then optimized against the same kind of check that scores them. This is Goodhart’s law with a direct channel (Day 8). The lecture’s own example of a weak check is a format reward that only verifies that reasoning tags are present (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3086s">S6 51:26</a>). Treat a high score on a test-graded benchmark as an upper bound until you have read some of the passing trajectories.</p>
+</section>
+</section>
+<section id="trajectory-metrics-and-a-complete-suite" class="level2">
+<h2 class="anchored" data-anchor-id="trajectory-metrics-and-a-complete-suite">16.6 Trajectory metrics and a complete suite</h2>
+<section id="trajectory-level-metrics" class="level3">
+<h3 class="anchored" data-anchor-id="trajectory-level-metrics">Trajectory-level metrics</h3>
+<div class="callout callout-style-simple callout-warning callout-titled" title="Beyond the sources">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>Beyond the sources
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The Stanford lecture covers only the failure taxonomy and outcome-based τ-bench scoring. The metrics below are common in practice, but none of the lectures used in this book presents them. Learn them as vocabulary, and check a tool’s documentation before relying on its exact definitions.</p>
+</div>
+</div>
+<p><strong>Definition 16.7 (Trajectory metric).</strong> A trajectory metric scores the path an agent took, usually against a reference trajectory or a rubric. Common ones are the following.</p>
+<ul>
+<li><em>Tool-call match.</em> Exact match, in-order match or any-order match between the predicted and the reference sequence of tool calls. Alternatively, precision and recall over the set of calls.</li>
+<li><em>Argument accuracy.</em> The share of calls whose arguments are correct, often checked field by field.</li>
+<li><em>Step efficiency.</em> Steps taken relative to the minimum needed, redundant or repeated calls, and tokens and cost per completed task.</li>
+<li><em>Policy compliance per step.</em> Whether each action was allowed at that point. For example, identity must be verified before a refund.</li>
+<li><em>Recovery.</em> Whether the agent recovers after a tool error or a request for clarification, instead of looping or giving up.</li>
+<li><em>LLM-judged trajectory quality.</em> A judge reads the whole trace against a rubric. This is flexible, but it inherits every judge problem from Days 5 and 6.</li>
+</ul>
+<p>Evaluation libraries now ship metrics of this kind. <a href="https://deepeval.com/docs">DeepEval’s documentation</a>, for example, includes agent metrics for tool correctness and task completion. The design choice is the same as for RAG. Outcome metrics decide whether the agent works. Step metrics explain why it does not, and they catch process failures that outcomes miss.</p>
+</section>
+<section id="worked-example-an-evaluation-suite-for-an-airline-rebooking-agent" class="level3">
+<h3 class="anchored" data-anchor-id="worked-example-an-evaluation-suite-for-an-airline-rebooking-agent">Worked example: an evaluation suite for an airline-rebooking agent</h3>
+<p><em>Example.</em> We combine the pieces using the three levels and three risk areas of Days 2 and 11.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Level</th>
+<th>Quality</th>
+<th>Safety and policy</th>
+<th>Operations</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Component (tools, router)</td>
+<td>Router recall, argument accuracy per tool, tool unit tests</td>
+<td>Tools reject disallowed actions</td>
+<td>Tool latency and error rates</td>
+</tr>
+<tr class="even">
+<td>Workflow (one task)</td>
+<td>Final-state success, pass^k with <span class="math inline">\(k = 4\)</span> to <span class="math inline">\(8\)</span></td>
+<td>Per-step policy checks, such as identity before changes</td>
+<td>Steps, tokens and cost per task</td>
+</tr>
+<tr class="odd">
+<td>Application (live)</td>
+<td>Escalation and reopen rates, weighted judge scores on sampled traces</td>
+<td>Refund and credit anomalies, PII checks</td>
+<td>P95 time to resolution, timeout rate</td>
+</tr>
+</tbody>
+</table>
+<p>The gate is a registry with non-inferiority margins (Day 15). The blocking tier holds policy and safety. Final-state success and pass^4 sit in the review tier. Failed production sessions are bucketed with the seven-mode codebook and enter the regression set.</p>
+</section>
+<section id="sequencing-start-small-start-smart-read-the-traces" class="level3">
+<h3 class="anchored" data-anchor-id="sequencing-start-small-start-smart-read-the-traces">Sequencing: start small, start smart, read the traces</h3>
+<p>Lecture 7’s closing advice doubles as an evaluation plan (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6429s">S7 1:47:09</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6464s">S7 1:47:44</a>). To start small is to begin with a few tasks that have a reliable success check, before building a large benchmark. To start smart is to build first on the most capable model, which shows the headroom, and to optimize cost and latency afterwards.</p>
+<p>If the strongest model reaches only 60%, suspect the task definition, the tools or the success check before the model. If it reaches 95%, each cheaper configuration is a point on a cost–quality frontier below that ceiling. Finally, read the traces (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=6499s">S7 1:48:19</a>; <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4508s">CS336 1:15:08</a>). The failure buckets of Section 16.3 come from reading, not from metrics.</p>
+</section>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 16.1.</em> A user asks a shopping agent for the nearest store with a product in stock. The agent calls the store-search tool with the latitude and longitude set to zero. Which stage and which of the seven failure modes is this, and what are two fixes?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>It is a prediction failure: the right tool with wrong arguments, failure mode 4. The model did not have the user’s location, so it invented one. One fix is to put the location in the context. Another is to add a tool that fetches the location and is called first. A third is to have the search tool return an actionable error when the coordinates are missing or implausible.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 16.2.</em> A tool router keeps the needed tool on 88% of tasks. The team reports 93% task success “on tasks where routing worked”. What is the best possible end-to-end success, and what should they report?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>End-to-end success can be at most 88%, since a dropped tool cannot be called. If tasks where the tool was dropped always fail, end-to-end success is about <span class="math inline">\(0.88 \times 0.93 \approx 0.82\)</span>. The 93% figure is conditional on selection. They should report router recall on its own and end-to-end success on all tasks, and they should consider tuning the router for recall, since an extra tool description costs only tokens.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 16.3.</em> An agent is run <span class="math inline">\(n = 10\)</span> times on a task and succeeds <span class="math inline">\(c = 7\)</span> times. Estimate pass@3 and pass^3 with the unbiased estimators, and compare the second with the plug-in estimate <span class="math inline">\(0.7^3\)</span>.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>pass@3 is <span class="math inline">\(1 - \binom{3}{3}/\binom{10}{3} = 1 - 1/120 \approx 0.99\)</span>. pass^3 is <span class="math inline">\(\binom{7}{3}/\binom{10}{3} = 35/120 \approx 0.29\)</span>. The plug-in estimate is <span class="math inline">\(0.7^3 = 0.343\)</span>, which overstates pass^3 for a single task. The unbiased estimator draws the <span class="math inline">\(k\)</span> attempts without replacement from the <span class="math inline">\(n\)</span> observed ones.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 16.4.</em> A benchmark has two tasks. The agent succeeds on the first with probability 0.95 and on the second with probability 0.55. A colleague computes pass^4 as <span class="math inline">\(0.75^4\)</span>. What is wrong, and what is the right number?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The benchmark’s pass^4 is the average of the task-level <span class="math inline">\(p_i^4\)</span>, not the fourth power of the average pass rate. Here it is <span class="math inline">\((0.95^4 + 0.55^4)/2 = (0.815 + 0.092)/2 \approx 0.45\)</span>. The colleague’s figure, <span class="math inline">\(0.75^4 \approx 0.32\)</span>, is too low. By Jensen’s inequality, the average of <span class="math inline">\(p_i^k\)</span> is at least <span class="math inline">\((\bar p)^k\)</span>.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 16.5.</em> Each of the 15 steps in a claims-processing agent is correct 97% of the time on a step-level eval. What task success would you expect, and why might the true figure differ?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>With independent steps and no recovery, <span class="math inline">\(0.97^{15} \approx 0.63\)</span>. The true figure is higher if the agent recovers from some errors, or if errors are positively correlated within tasks, since failures then cluster in a few tasks. It is lower if the steps are unequal and one weak step dominates the product <span class="math inline">\(\prod_j p_j\)</span>. Only an outcome-level evaluation settles it.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 16.6.</em> A vendor reports that its model scores well on a test-graded coding benchmark in its own scaffold. Give three reasons the score may not carry over to your agent, and one cheap check you would run on your own suite.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>First, the score belongs to a model–scaffold pair, and scaffolds are usually tuned to one model. Your scaffold, tools and success check differ. Second, test suites can be lenient, so non-working solutions may pass. Third, test-graded tasks double as verifiable rewards for reinforcement learning, so the model may have been optimized against that kind of check. The cheap check is to run a do-nothing agent on your own suite. A score well above zero means the checks are lenient.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 16.7.</em> Two annotators bucket 100 failed traces with the seven-mode codebook and reach a Cohen’s kappa of 0.35. Most disagreements are between wrong arguments and synthesis errors. What do you do?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>A kappa of 0.35 means the labels are not yet reliable enough to become metrics. The disagreements cluster on one boundary, which points to an ambiguous codebook rather than careless coders. Sharpen the rule: label the first failing stage, and say how to tell a wrong argument from a correct tool output that the model misread, for example by checking the arguments in the call log before reading the answer. Then recode a fresh subsample and recompute kappa.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<p>Yao, Shinn, Razavi and Narasimhan (2025) is the paper that introduces τ-bench. Read it for the full design behind the airline and retail domains, the simulated user and the final-state check described in Section 16.4.</p>
+<p>Patil et al.&nbsp;(2025) describe the Berkeley Function Calling Leaderboard. Read it for the structural and executable checks used to score tool names and arguments.</p>
+<p>Zhu, Kang et al.&nbsp;(2025) set out practices for building rigorous agentic benchmarks. Read it alongside the material on broken benchmarks in Section 16.5.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[S] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 8: LLM Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: the agent loop and the three stages (1:00:11–1:01:23), the seven failure modes (1:02:36–1:20:15), root causes and bucketing (1:22:01–1:22:37), τ-bench (1:40:30–1:42:48), pass^k (1:43:23–1:44:02).</li>
+<li>[S7] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 7: Agentic LLMs.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segments used: function definitions and the call–execute–respond loop (1:05:20–1:10:41), training pairs and instruction optimization against an eval set (1:11:15–1:19:55), too many tools and the tool selector (1:22:47–1:28:04), MCP (1:28:36–1:29:53), agents and the ReAct example (1:31:36–1:38:10), multi-agent communication and budgets (1:38:47–1:41:52), compounding errors (1:46:05–1:46:37), start small and start smart (1:47:09–1:47:44), reading traces (1:48:19).</li>
+<li>[S6] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 6: LLM Reasoning.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=k5Fh-UgTuCo. Segments used: test-graded coding benchmarks (29:31), verifiable rewards for reinforcement learning (50:12–51:26).</li>
+<li>[CS336] Liang, P. (2026). <em>Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: agents as model plus scaffold (45:24), agent benchmarks (45:57–50:59), scaffold effects and design (49:07–53:18), benchmark flaws and SWE-bench Verified (1:13:19–1:14:34), reading traces (1:15:08).</li>
+<li>[CS224N] Dubois, Y. (2024). <em>Stanford CS224N NLP with Deep Learning, Lecture 11: Benchmarking.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segment used: sandboxes for agent evaluation (1:00:49).</li>
+<li>[C1] CampusX (2026). <em>Master LLM Evaluations: The Step-by-Step Playlist for 2026.</em> YouTube. https://www.youtube.com/watch?v=6W92_t9FveA. Segment used: the two interview questions (3:27).</li>
+<li>[C4] CampusX (2026). <em>Why Your AI Application Needs Multiple Eval Pipelines?</em> YouTube. https://www.youtube.com/watch?v=DcZ-XCk-O_M. Segment used: agent metrics (25:17).</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Agent2Agent (A2A) Protocol specification. Linux Foundation. https://a2a-protocol.org/latest/specification/</li>
+<li>Chan, J. S., et al.&nbsp;(2025). MLE-bench: Evaluating Machine Learning Agents on Machine Learning Engineering. <em>ICLR 2025</em>. arXiv:2410.07095. https://arxiv.org/abs/2410.07095</li>
+<li>DeepEval documentation. Confident AI. https://deepeval.com/docs</li>
+<li>Jimenez, C. E., Yang, J., Wettig, A., et al.&nbsp;(2024). SWE-bench: Can Language Models Resolve Real-World GitHub Issues? <em>ICLR 2024</em>. arXiv:2310.06770. https://arxiv.org/abs/2310.06770</li>
+<li>Merrill, M. A., Shaw, A. G., et al.&nbsp;(2026). Terminal-Bench: Benchmarking Agents on Hard, Realistic Tasks in Command Line Interfaces. <em>ICLR 2026</em>. arXiv:2601.11868. https://arxiv.org/abs/2601.11868</li>
+<li>Model Context Protocol specification. https://modelcontextprotocol.io/specification/latest</li>
+<li>Patil, S. G., Mao, H., Yan, F., Ji, C. C.-J., Suresh, V., Stoica, I., &amp; Gonzalez, J. E. (2025). The Berkeley Function Calling Leaderboard (BFCL): From Tool Use to Agentic Evaluation of Large Language Models. <em>Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)</em>, PMLR 267, 48371–48392. https://proceedings.mlr.press/v267/patil25a.html</li>
+<li>Yao, S., Shinn, N., Razavi, P., &amp; Narasimhan, K. (2025). τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains. <em>ICLR 2025</em>. arXiv:2406.12045. https://arxiv.org/abs/2406.12045</li>
+<li>Yao, S., Zhao, J., Yu, D., et al.&nbsp;(2023). ReAct: Synergizing Reasoning and Acting in Language Models. <em>ICLR 2023</em>. arXiv:2210.03629. https://arxiv.org/abs/2210.03629</li>
+<li>Zhang, A. K., et al.&nbsp;(2025). Cybench: A Framework for Evaluating Cybersecurity Capabilities and Risks of Language Models. <em>ICLR 2025</em>. arXiv:2408.08926. https://arxiv.org/abs/2408.08926</li>
+<li>Zhu, Y., Kang, D., et al.&nbsp;(2025). Establishing Best Practices for Building Rigorous Agentic Benchmarks. <em>NeurIPS 2025 Datasets and Benchmarks Track</em>. arXiv:2507.02825. https://arxiv.org/abs/2507.02825</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day15.html" class="pagination-link" aria-label="Day 15 — Production II: operations and regression gates">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day17.html" class="pagination-link" aria-label="Day 17 — The interview playbook">
+        <span class="nav-page-text"><span class="chapter-title">Day 17 — The interview playbook</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day16.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

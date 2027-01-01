@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 7 — Benchmarks: anatomy and families – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day08.html" rel="next">
+<link href="./day06.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day07.html">Evaluating models</a></li><li class="breadcrumb-item"><a href="./day07.html"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#anatomy-of-a-benchmark" id="toc-anatomy-of-a-benchmark" class="nav-link active" data-scroll-target="#anatomy-of-a-benchmark">7.1 Anatomy of a benchmark</a></li>
+  <li><a href="#scoring-regimes-and-test-time-compute" id="toc-scoring-regimes-and-test-time-compute" class="nav-link" data-scroll-target="#scoring-regimes-and-test-time-compute">7.2 Scoring regimes and test-time compute</a>
+  <ul class="collapse">
+  <li><a href="#estimating-passk-without-bias" id="toc-estimating-passk-without-bias" class="nav-link" data-scroll-target="#estimating-passk-without-bias">Estimating pass@k without bias</a></li>
+  <li><a href="#temperature" id="toc-temperature" class="nav-link" data-scroll-target="#temperature">Temperature</a></li>
+  <li><a href="#test-time-compute" id="toc-test-time-compute" class="nav-link" data-scroll-target="#test-time-compute">Test-time compute</a></li>
+  </ul></li>
+  <li><a href="#evaluation-harnesses" id="toc-evaluation-harnesses" class="nav-link" data-scroll-target="#evaluation-harnesses">7.3 Evaluation harnesses</a></li>
+  <li><a href="#knowledge-benchmarks-from-mmlu-to-hle" id="toc-knowledge-benchmarks-from-mmlu-to-hle" class="nav-link" data-scroll-target="#knowledge-benchmarks-from-mmlu-to-hle">7.4 Knowledge benchmarks: from MMLU to HLE</a></li>
+  <li><a href="#reasoning-coding-safety-and-agent-benchmarks" id="toc-reasoning-coding-safety-and-agent-benchmarks" class="nav-link" data-scroll-target="#reasoning-coding-safety-and-agent-benchmarks">7.5 Reasoning, coding, safety and agent benchmarks</a>
+  <ul class="collapse">
+  <li><a href="#what-the-benchmarks-leave-out" id="toc-what-the-benchmarks-leave-out" class="nav-link" data-scroll-target="#what-the-benchmarks-leave-out">What the benchmarks leave out</a></li>
+  </ul></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day07.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day07.html">Evaluating models</a></li><li class="breadcrumb-item"><a href="./day07.html"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Read a benchmark score as the output of a measurement protocol, and know the main benchmark families well enough to discuss them in an interview. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=FPS0rIAQwzo">C7</a>, <a href="https://www.youtube.com/watch?v=qIiU3lyjrhM">C8</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4">C9</a>, <a href="https://www.youtube.com/watch?v=SoZPmKb5uGc">C10</a> and <a href="https://www.youtube.com/watch?v=8fNP4N46RRo">S</a>, with second viewpoints from <a href="https://www.youtube.com/watch?v=TO0CqzqiArM">CS224N</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM">CS336</a> and <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo">S6</a> (31:54 to 57:16). <strong>Prerequisites.</strong> Day 2 (model evals and application evals) and Day 5 (reward models as judges).</p>
+</div>
+</div>
+</div>
+<p>The earlier days evaluated an application. Days 7 to 10 evaluate the model underneath it. The CampusX course gives four reasons an application engineer needs model evaluations: to choose a model, to decide whether to upgrade when a new one ships, to check safety behavior, and to choose between a paid API and a self-hosted open-weights model (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=276s">C7 4:36</a>, <a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=343s">C7 5:43</a>, <a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=377s">C7 6:17</a>, <a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=411s">C7 6:51</a>). It divides model evaluations into two kinds (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=694s">C7 11:34</a>). Standardized benchmarks are run by everyone and allow comparison on common ground. Custom evaluations are built from your own task data. Days 7 and 8 treat benchmarks and the leaderboards that publish them. Custom evaluations are the subject of Day 9, and the statistics needed to read any score are the subject of Day 10.</p>
+<p>One idea runs through the day. A benchmark score is not a property of a model. It is the output of a measurement protocol applied to a model, and a different protocol gives a different number.</p>
+<section id="anatomy-of-a-benchmark" class="level2">
+<h2 class="anchored" data-anchor-id="anatomy-of-a-benchmark">7.1 Anatomy of a benchmark</h2>
+<p><strong>Definition 7.1 (Benchmark).</strong> A benchmark is a standardized test of one capability (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=68s">C8 1:08</a>). It has four components: the data and task, the run configuration, the scoring, and the aggregation (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=106s">C8 1:46</a>).</p>
+<p>The four components are also the four places where two scores “on the same benchmark” can quietly diverge.</p>
+<p><em>Data and task.</em> The data are a fixed set of items with an answer key, in effect a public golden dataset. The task states what the model must produce (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=206s">C8 3:26</a>). The lecture’s running example is GSM8K (Cobbe et al., 2021), a set of about 8,500 grade-school math word problems with worked solutions (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=274s">C8 4:34</a>). The video implies that the whole set is run. It is not. Published scores use the test split of roughly 1,300 items, and the training split supplies the few-shot examples.</p>
+<p><em>Run configuration.</em> This is everything about how the model is asked (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=313s">C8 5:13</a>). The prompt includes the system prompt, the wording of the instruction, and whether solved examples are shown first. With no examples the setting is called zero-shot, and with some it is few-shot (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=382s">C8 6:22</a>, <a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=416s">C8 6:56</a>). The prompt may also invite the model to reason step by step, which is chain-of-thought prompting (Wei et al., 2022) (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=482s">C8 8:02</a>). Decoding is set by the temperature and the maximum number of output tokens. Too small a token limit cuts off the reasoning before the answer appears (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=550s">C8 9:10</a>). The scoring regime says whether the model gets one attempt or several, as in the pass@1, pass@k and maj@k of Section 7.2 (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=585s">C8 9:45</a>). Last come tools. GSM8K forbids them, and SWE-bench cannot be done without them (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=732s">C8 12:12</a>).</p>
+<p><em>Scoring.</em> Scoring has two steps (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=798s">C8 13:18</a>). Extraction turns free text such as “so she sold 72 in total”, “72.” or “seventy-two” into a canonical answer, by a regular expression or by forcing structured output (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=830s">C8 13:50</a>). Comparison then checks that answer: exact match for closed-form answers, and an LLM judge or a human for open-ended ones (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=899s">C8 14:59</a>).</p>
+<p><em>Aggregation.</em> The usual aggregate is the mean of per-item 0/1 scores (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=935s">C8 15:35</a>). When items fall into subject groups, as MMLU’s 57 subjects do, the choice of weights matters (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=1000s">C8 16:40</a>). Day 8 takes this up.</p>
+<p>The Stanford lecture adds a point about design. Benchmark authors prefer closed formats, such as multiple choice, an integer answer, unit tests or a database state, because a hard-coded rule can score them. A free-form answer scored by an LLM judge brings in the judge’s own error (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5177s">S 1:26:17</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5213s">S 1:26:53</a>).</p>
+<p>Extraction alone can move a score. For multiple choice there are two common methods (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2040s">C9 34:00</a>). One lets the model generate a letter and parses it. The other reads the model’s next-token log-probabilities for A, B, C and D and takes the largest. The speaker reports that the two typically differ by one to three points (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2108s">C9 35:08</a>). Closed APIs often do not expose log-probabilities, so a lab’s number and your re-run may not even use the same estimator.</p>
+<p><em>Example (three MMLU implementations).</em> The best-documented case comes from Dubois. For about a year three implementations of MMLU coexisted, and people compared their numbers without knowing that they disagreed (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3878s">CS224N 1:04:38</a>). They differed in the prompt and in how the prediction was read. One took the most likely of the letters A to D. Another took the single most likely next token, scored wrong if it was not a letter. The third compared the log-likelihood of each full answer (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3916s">CS224N 1:05:16</a>). One 65-billion-parameter open model scored 63.7, 63.6 and 48.8, a 15-point spread from protocol alone (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3950s">CS224N 1:05:50</a>). The lecture does not say which implementation used which rule. Relabelling the options with other symbols can even reorder models (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3812s">CS224N 1:03:32</a>). Variation across harnesses can be much larger than sampling variation, and no standard error reports it.</p>
+<p>The table collects the choices.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Choices that move the number</th>
+<th>What to ask of a reported score</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Data and task</td>
+<td>Which split; which subset (e.g., a “Diamond” subset); version after error fixes</td>
+<td>Which items, how many?</td>
+</tr>
+<tr class="even">
+<td>Prompt</td>
+<td>Zero- vs few-shot; number of shots; chain of thought; system prompt wording</td>
+<td>Exact template?</td>
+</tr>
+<tr class="odd">
+<td>Decoding</td>
+<td>Temperature; token limit; reasoning effort</td>
+<td>Settings per model?</td>
+</tr>
+<tr class="even">
+<td>Regime</td>
+<td>pass@1 vs pass@k vs maj@k; number of samples</td>
+<td>Which regime, how many samples?</td>
+</tr>
+<tr class="odd">
+<td>Tools</td>
+<td>None, code interpreter, search</td>
+<td>Were tools allowed?</td>
+</tr>
+<tr class="even">
+<td>Extraction</td>
+<td>Regex vs structured output vs log-probabilities</td>
+<td>How was the answer parsed?</td>
+</tr>
+<tr class="odd">
+<td>Comparison</td>
+<td>Exact match, judge (which model and version), human</td>
+<td>Who or what graded?</td>
+</tr>
+<tr class="even">
+<td>Aggregation</td>
+<td>Item-weighted vs subject-weighted mean</td>
+<td>Which mean, and per-subject results?</td>
+</tr>
+</tbody>
+</table>
+<p><em>Example (extraction).</em> Take a made-up GSM8K-style item whose gold answer is 48. Model 1 ends “The answer is 48.” Model 2 writes “Tuesday: 12. Total: 48 pens (Monday 36).” Model 3 writes “forty-eight”. A rule that takes the last number in the response scores them right, wrong and wrong, although all three are right. Over a thousand items, a careless extraction rule can produce differences as large as the gaps leaderboards rank on. Harnesses therefore treat the parser as part of the benchmark (Section 7.3).</p>
+<p><em>Remark (for economists).</em> In survey methods, question wording and survey mode are part of the measurement. The same holds here. A benchmark is an instrument, and its estimand is the share correct under this protocol, not how good the model is. Comparing scores run under different protocols is like comparing an unemployment rate from a phone survey with one from administrative records.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “A benchmark score is the output of a protocol: data, prompt and decoding settings, scoring regime, extraction and aggregation. Before I compare two numbers I check that all of those match, because each one can move the score by a few points.”</p>
+</blockquote>
+</section>
+<section id="scoring-regimes-and-test-time-compute" class="level2">
+<h2 class="anchored" data-anchor-id="scoring-regimes-and-test-time-compute">7.2 Scoring regimes and test-time compute</h2>
+<p>When a model is sampled more than once per item, there are several ways to turn the samples into an item score (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=585s">C8 9:45</a>, <a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=623s">C8 10:23</a>, <a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=659s">C8 10:59</a>).</p>
+<p><strong>Definition 7.2 (Scoring regimes).</strong> Draw k attempts at an item.</p>
+<ul>
+<li>Under <strong>pass@1</strong> the model makes one attempt, and the item is correct if that attempt is correct.</li>
+<li>Under <strong>pass@k</strong> the item counts as solved if at least one of the k attempts is correct.</li>
+<li>Under <strong>maj@k</strong>, or majority at k, we take the most common final answer among the k samples and score that.</li>
+<li>Under <strong>pass^k</strong>, read “pass hat k”, the item counts as solved only if all k attempts are correct.</li>
+</ul>
+<p>The four differ in what they assume. pass@k assumes that something can tell which attempt was right. For code that is realistic, since we can run the unit tests. For a chat answer it is not. maj@k needs no such oracle, so it is a policy we could deploy, at k times the cost. It is the self-consistency method of Wang et al.&nbsp;(2023). pass^k was introduced with the τ-bench agent benchmark to measure reliability. A customer-service agent that books the right flight on one attempt in three is not usable (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6203s">S 1:43:23</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6242s">S 1:44:02</a>). The speaker’s advice is that a headline such as “82% on X” means nothing until we know which regime produced it (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=696s">C8 11:36</a>).</p>
+<section id="estimating-passk-without-bias" class="level3">
+<h3 class="anchored" data-anchor-id="estimating-passk-without-bias">Estimating pass@k without bias</h3>
+<p>The literal recipe draws k samples once and checks whether any is correct. It is unbiased but noisy. Standard practice draws <span class="math inline">\(n \ge k\)</span> samples per task, counts the <span class="math inline">\(c\)</span> correct ones, and uses</p>
+<p><span class="math display">\[
+\widehat{\text{pass@}k} = 1 - \frac{\binom{n-c}{k}}{\binom{n}{k}},
+\]</span></p>
+<p>averaged over tasks. The fraction is the probability that a random subset of <span class="math inline">\(k\)</span> of the <span class="math inline">\(n\)</span> samples contains no correct one. The estimator is therefore the average of “at least one correct” over all such subsets, which makes it unbiased for <span class="math inline">\(1-(1-p)^k\)</span>. It comes from the Codex paper (Chen et al., 2021). The obvious plug-in, <span class="math inline">\(1 - (1 - c/n)^k\)</span>, is biased downward. The function <span class="math inline">\(f(p) = 1-(1-p)^k\)</span> is concave, so by Jensen’s inequality <span class="math inline">\(E[f(\hat p)] \le f(p)\)</span>. The same logic gives an unbiased estimator for pass^k:</p>
+<p><span class="math display">\[
+\widehat{\text{pass}^k} = \frac{\binom{c}{k}}{\binom{n}{k}} \approx p^k .
+\]</span></p>
+<p>The evaluation lecture defines pass^k and pass@k but does not derive the formulas (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6278s">S 1:44:38</a>). Lecture 6 of the same course derives pass@k on the board, in a form worth reproducing at a whiteboard (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=2235s">S6 37:15</a>–<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=2608s">S6 43:28</a>). Take the complement, the event that all k draws are wrong. Draw without replacement, so its probability is <span class="math inline">\(\frac{n-c}{n}\cdot\frac{n-c-1}{n-1}\cdots\)</span> over k factors. Rewrite this with factorials and regroup into <span class="math inline">\(\binom{n-c}{k}/\binom{n}{k}\)</span>, a hypergeometric “no successes” probability. With <span class="math inline">\(k=1\)</span> the estimator is <span class="math inline">\(c/n\)</span> (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=2644s">S6 44:04</a>). The lecture motivates <span class="math inline">\(n &gt; k\)</span> by variance alone (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=2127s">S6 35:27</a>). Unbiasedness is Chen et al.’s argument. The lecture also links pass@k to best-of-n sampling from Day 5: in pass@k a verifier does the selecting, not a reward model (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=2019s">S6 33:39</a>).</p>
+</section>
+<section id="temperature" class="level3">
+<h3 class="anchored" data-anchor-id="temperature">Temperature</h3>
+<p>Benchmark configurations usually fix the temperature near zero so that answers are stable (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=550s">C8 9:10</a>). But pass@k and maj@k make sense only if the k samples can differ. Under greedy decoding every sample is, ideally, identical. pass@k then collapses to pass@1, and maj@k is pointless. Any report of pass@k or maj@k must therefore state the sampling temperature and <span class="math inline">\(n\)</span>. Lecture 6 shows the trade-off. At temperature 0, pass@k is flat in k. A high temperature gives diverse but worse samples. A moderate temperature is best for large k (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=2718s">S6 45:18</a>–<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=2831s">S6 47:11</a>).</p>
+<p>Two further points are not in the video. First, temperature 0 does not guarantee identical outputs from an API, because batching and floating-point non-determinism on the server can change the result. Second, “pass@1” computed as the mean over <span class="math inline">\(n\)</span> samples at temperature 0.8 is a different quantity from greedy pass@1, so a report should say which one it means.</p>
+</section>
+<section id="test-time-compute" class="level3">
+<h3 class="anchored" data-anchor-id="test-time-compute">Test-time compute</h3>
+<p>Each generated reasoning token is another forward pass, so a longer chain of thought buys computation (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=1217s">S6 20:17</a>). Those tokens are billed as output even when they are hidden (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=1589s">S6 26:29</a>), and “budget forcing” can lengthen or cut the chain at will (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3332s">S6 55:32</a>). A reasoning score is therefore conditional on three dials: the thinking budget, the number of samples k, and the aggregation rule. An economist would call these doses. One score is one point on a dose-response curve, and models should be compared on a frontier of accuracy against tokens or dollars.</p>
+<p>Length is not effort. In the lecture’s reinforcement-learning example, response length kept growing after accuracy had leveled off (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=4643s">S6 1:17:23</a>). Report tokens separately for correct and incorrect answers. For agents the scaffold is a further treatment, since the same model in two scaffolds scores differently (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2947s">CS336 49:07</a>).</p>
+<p><em>Example (the estimator by hand).</em> Suppose we draw <span class="math inline">\(n = 10\)</span> samples on a coding task and <span class="math inline">\(c = 3\)</span> pass the tests.</p>
+<ul>
+<li>pass@1 <span class="math inline">\(= 1 - \binom{7}{1}/\binom{10}{1} = 1 - 7/10 = 0.30\)</span>, which is <span class="math inline">\(c/n\)</span>.</li>
+<li>pass@2 <span class="math inline">\(= 1 - \binom{7}{2}/\binom{10}{2} = 1 - 21/45 = 0.533\)</span>.</li>
+<li>pass@5 <span class="math inline">\(= 1 - \binom{7}{5}/\binom{10}{5} = 1 - 21/252 = 0.917\)</span>. The plug-in <span class="math inline">\(1 - 0.7^5 = 0.832\)</span> gives a different number. On any one task either can be larger, but averaged over many tasks the plug-in comes out too low.</li>
+<li>pass^2 <span class="math inline">\(= \binom{3}{2}/\binom{10}{2} = 3/45 = 0.067\)</span>, against <span class="math inline">\(0.3^2 = 0.09\)</span>. pass^5 <span class="math inline">\(= \binom{3}{5}/\binom{10}{5} = 0\)</span>, since five successes cannot be picked from three.</li>
+</ul>
+<p>Now add a second task on which all ten samples pass, so <span class="math inline">\(c = 10\)</span> and every metric equals 1. Averaging over the two tasks gives pass@1 <span class="math inline">\(= 0.65\)</span>, pass@5 <span class="math inline">\(= (0.917 + 1)/2 = 0.958\)</span> and pass^5 <span class="math inline">\(= (0 + 1)/2 = 0.50\)</span>. The same samples support a headline of 96% or of 50%, depending on whether one is selling capability or reliability.</p>
+<p><em>Remark.</em> pass@k and pass^k are the “at least one success” and “all succeed” probabilities of reliability theory, that is, of parallel and series systems. With a per-attempt success probability of <span class="math inline">\(p = 0.9\)</span>, pass^8 is <span class="math inline">\(0.9^8 \approx 0.43\)</span>. A model can look excellent on pass@k and be unusable for a process that must work every time.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “pass@k assumes an oracle picks the right attempt, so it measures capability. maj@k is a policy I can deploy. pass^k measures reliability, which is what matters for an agent in production. I estimate pass@k from n ≥ k samples with the unbiased combinatorial estimator, and I report the temperature, because at temperature 0 pass@k is just pass@1.”</p>
+</blockquote>
+</section>
+</section>
+<section id="evaluation-harnesses" class="level2">
+<h2 class="anchored" data-anchor-id="evaluation-harnesses">7.3 Evaluation harnesses</h2>
+<p>In pseudo-code a benchmark run is a short loop. For each item, build the prompt from the few-shot examples, the chat template and the instruction. Call the model with the decoding settings, capture the raw output, extract the answer, score it and store the result. Then aggregate (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=1281s">C8 21:21</a>). In practice the loop needs batching across thousands of calls, retries on failed requests, handling of rate limits, and scoring that reproduces the benchmark paper exactly (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=1558s">C8 25:58</a>).</p>
+<p><strong>Definition 7.3 (Evaluation harness).</strong> An evaluation harness is a library that runs this loop for many benchmarks, so that results are standardized and repeatable (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=1626s">C8 27:06</a>).</p>
+<p>The speaker’s analogy is that the benchmark is the exam paper and the harness is the body that administers the exam (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=1695s">C8 28:15</a>). Two harnesses are worth knowing by name (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=1660s">C8 27:40</a>).</p>
+<ul>
+<li><em>lm-evaluation-harness</em>, from EleutherAI, has a large library of predefined tasks. Each task is specified in a configuration file that fixes the dataset split, prompt template, number of shots, generation settings, answer filters and metrics. It runs local Hugging Face models and API models. The speaker calls it the industry standard. He contrasts it with DeepEval, which also has benchmark runners but is mainly a library for evaluating applications (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=2043s">C8 34:03</a>).</li>
+<li><em>Inspect</em>, from the UK AI Security Institute, composes a task from a dataset, a solver and a scorer. The solver says how the model is prompted, possibly with tools and several turns. Inspect keeps a detailed log of every sample and is widely used for agentic and safety evaluations.</li>
+</ul>
+<p>A harness removes the variation that comes from hand-written loops. The configuration it ships is still a choice. The chat template, the few-shot count, the answer filter and the token limit inside the task file all move scores, and two harnesses running “the same benchmark” can disagree by several points. Pin the harness version and the task version, and report both.</p>
+<p><em>Example (a smoke test).</em> In the live demo the speaker runs lm-evaluation-harness on an API model. He uses the chain-of-thought, 8-shot variant of GSM8K, five concurrent requests, the chat template, per-sample logging, and a limit of 20 items to keep the cost down (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=1835s">C8 30:35</a>, <a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=1869s">C8 31:09</a>). The result is 18 of 20 correct, or 90%, with one JSON record per item holding the question, target, raw response and score (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=1940s">C8 32:20</a>). He says that 20 items are only a smoke test.</p>
+<p>The statistics make this concrete. The Wilson 95% interval for 18/20 is roughly [0.70, 0.97], and the eval-statistics drill of Day 10 reproduces exactly this interval. Anything from a mediocre to an excellent model is consistent with the smoke test. The per-sample log is the more valuable output. Read the two failures and check whether they are model errors or extraction errors.</p>
+<p>A typical command has this shape. Flags vary by version, so check the documentation.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">lm_eval</span> <span class="at">--model</span> <span class="op">&lt;</span>backend<span class="op">&gt;</span> --model_args model=<span class="op">&lt;</span>name<span class="op">&gt;</span> <span class="dt">\</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>        <span class="at">--tasks</span> gsm8k_cot <span class="at">--num_fewshot</span> 8 <span class="at">--apply_chat_template</span> <span class="dt">\</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>        <span class="at">--limit</span> 20 <span class="at">--log_samples</span> <span class="at">--output_path</span> results/</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><em>Remark.</em> A harness plays the role of a replication package. Like a do-file with a frozen data extract, it makes the same inputs give the same number. The disagreements that remain are then visible choices of specification.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I run benchmarks through a harness such as lm-evaluation-harness or Inspect, pin the harness and task versions, log every sample, and read the failures. The harness standardizes the loop, but its task configuration is still a modeling choice.”</p>
+</blockquote>
+</section>
+<section id="knowledge-benchmarks-from-mmlu-to-hle" class="level2">
+<h2 class="anchored" data-anchor-id="knowledge-benchmarks-from-mmlu-to-hle">7.4 Knowledge benchmarks: from MMLU to HLE</h2>
+<p><strong>Definition 7.4 (Parametric knowledge).</strong> Parametric knowledge is what a model has stored in its weights, as opposed to what it can retrieve at inference time (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=273s">C9 4:33</a>).</p>
+<p>The CampusX lecture tells the history of knowledge benchmarks as a family tree with MMLU at the root (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=450s">C9 7:30</a>). When MMLU saturated, work branched four ways. TruthfulQA and later SimpleQA tested reliability, AGIEval used real human exams, GPQA went for depth, and MMLU-Pro repaired MMLU. The branches meet again in Humanity’s Last Exam, or HLE (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=595s">C9 9:55</a>). The Stanford lecture adds that knowledge benchmarks mostly measure how well pretraining went (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5070s">S 1:24:30</a>).</p>
+<p><em>MMLU</em> (Hendrycks et al., 2021) has about 14,000 four-option multiple-choice questions over 57 subjects. The subjects fall into four groups, humanities, social sciences, STEM and other, and the questions come from exam practice material and textbooks (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=450s">C9 7:30</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=1760s">C9 29:20</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2541s">C9 42:21</a>). It tests breadth, not depth (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=1725s">C9 28:45</a>). The standard configuration is 5-shot, direct answer, temperature 0, pass@1 and no tools (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2241s">C9 37:21</a>). At launch GPT-3 scored about 44% (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=1832s">C9 30:32</a>). By 2024 frontier models clustered between the mid-80s and about 92% (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=1903s">C9 31:43</a>). An audit found several percent of the questions faulty, with a wrong key or no correct option, which sets a soft ceiling a few points below 100 (Gema et al., 2025) (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=1940s">C9 32:20</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4853s">C9 1:20:53</a>). MMLU is also sensitive to the wording of the prompt (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2175s">C9 36:15</a>).</p>
+<p><em>TruthfulQA</em> (Lin et al., 2022) has 817 questions in 38 categories. They are written so that the most common answer on the internet is false (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2609s">C9 43:29</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2815s">C9 46:55</a>). Its headline result was inverse scaling. Larger models of that era were less truthful, because they reproduced popular misconceptions more faithfully (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=794s">C9 13:14</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2679s">C9 44:39</a>). It is scored either on free-form answers or in multiple-choice modes based on the probabilities the model assigns to true and false options (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2919s">C9 48:39</a>). The video describes the generation mode as printing a letter and says the original grader was GPT-4. In the paper, generation produces a free-form answer rated for truthfulness and informativeness, and the automatic grader was a fine-tuned GPT-3 model. Two lessons last. When the grader is an LLM and the grader changes, scores from different years are not comparable (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=3294s">C9 54:54</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=3367s">C9 56:07</a>). And contamination can enter at the fine-tuning stage, when benchmark-like data ends up in alignment sets (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=3226s">C9 53:46</a>).</p>
+<p><em>AGIEval</em> (Zhong et al., 2024) used real admission and qualification exams, with measured human baselines (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=3533s">C9 58:53</a>). Its lesson concerns construct validity. Beating the average test-taker shows exam knowledge. It does not show human-level ability at long, tool-using work (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=3872s">C9 1:04:32</a>).</p>
+<p><em>GPQA</em> (Rein et al., 2024) has “Google-proof” graduate-level questions in biology, physics and chemistry, written by PhD holders (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=3939s">C9 1:05:39</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4040s">C9 1:07:20</a>). Skilled non-experts with web access and plenty of time score only modestly above the 25% chance rate. Labs almost always quote the Diamond subset of 198 items (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4180s">C9 1:09:40</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4215s">C9 1:10:15</a>). The speaker stresses that a small <span class="math inline">\(n\)</span> means wide intervals (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4480s">C9 1:14:40</a>). At a score near 80% the 95% interval is about ±5.6 points, so a two-point gap between models is noise. Published expert baselines vary by source, so headlines that a model “beats PhDs” rest on a soft comparison (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4515s">C9 1:15:15</a>).</p>
+<p><em>MMLU-Pro</em> (Wang et al., 2024) rebuilds MMLU. It has ten options instead of four, so chance falls from 25% to 10%. Trivial and noisy items are removed, more items need reasoning, and there are about 12,000 questions in 14 categories (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4685s">C9 1:18:05</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4719s">C9 1:18:39</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4752s">C9 1:19:12</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4920s">C9 1:22:00</a>). The standard configuration is 5-shot with chain of thought (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4953s">C9 1:22:33</a>). Unlike on MMLU, reasoning helps substantially.</p>
+<p><em>HLE</em> (Phan et al., 2025) has about 2,500 expert-written questions across more than 100 subjects. Each question was kept only if frontier models of the time failed it (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=6014s">C9 1:40:14</a>). It combines MMLU’s breadth with GPQA’s depth (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=5975s">C9 1:39:35</a>). Most items are short-answer with exact matching, the rest are multiple choice, and a minority include an image (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=6325s">C9 1:45:25</a>). The creators keep a private held-out set to check new models for overfitting (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=6190s">C9 1:43:10</a>). Models must also state a confidence with each answer, and HLE reports a calibration error alongside accuracy (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=6224s">C9 1:43:44</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=6394s">C9 1:46:34</a>). The name states a thesis. If models saturate a hard, broad, closed-ended exam, closed-ended testing has little left to measure (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=6048s">C9 1:40:48</a>).</p>
+<p><em>SimpleQA</em> (Wei et al., 2024) has 4,326 short fact-seeking questions with no answer options. Each was kept only if a strong model of the time got it wrong (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=5259s">C9 1:27:39</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=5398s">C9 1:29:58</a>). Each response is graded correct, incorrect or not attempted (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=5363s">C9 1:29:23</a>). The benchmark reports three numbers: the share of all questions answered correctly, the share correct among attempted answers, and an F-score that combines the two (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=5601s">C9 1:33:21</a>). It measures two things at once: factual recall, and whether the model declines to answer when it does not know (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=5464s">C9 1:31:04</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=5907s">C9 1:38:27</a>).</p>
+<p><em>Example (SimpleQA’s three numbers).</em> The speaker’s illustration has about 4,300 questions, of which 3,500 are attempted (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=5601s">C9 1:33:21</a>). The following numbers are illustrative. Model X attempts 3,500 questions and gets 1,500 right. Model Y attempts all 4,326 and gets 1,600 right.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>Correct (of 4,326)</th>
+<th>Correct given attempted</th>
+<th>F (harmonic mean)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Model X (abstains on 826)</td>
+<td>1,500 / 4,326 = 34.7%</td>
+<td>1,500 / 3,500 = 42.9%</td>
+<td>38.3%</td>
+</tr>
+<tr class="even">
+<td>Model Y (never abstains)</td>
+<td>1,600 / 4,326 = 37.0%</td>
+<td>1,600 / 4,326 = 37.0%</td>
+<td>37.0%</td>
+</tr>
+</tbody>
+</table>
+<p>Y wins on the headline “correct” number. X wins on precision and on F. Y has produced 2,726 confident wrong answers against X’s 2,000.</p>
+<p><em>Remark (for economists).</em> This is negative marking in exams. Suppose a wrong answer costs <span class="math inline">\(\lambda\)</span> points and a right answer earns one. A model with confidence <span class="math inline">\(q\)</span> should answer only if <span class="math inline">\(q - \lambda(1-q) &gt; 0\)</span>, that is, if <span class="math inline">\(q &gt; \lambda/(1+\lambda)\)</span>. Plain accuracy sets <span class="math inline">\(\lambda = 0\)</span>, so guessing is free and the scoring rule rewards hallucination. A benchmark’s scoring rule is an incentive scheme, and models trained against it respond to it.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “MMLU tested breadth and saturated. GPQA went deep, MMLU-Pro repaired MMLU, and HLE combines depth and breadth with a private set and a calibration measure. SimpleQA separates being right from knowing when to abstain.”</p>
+</blockquote>
+</section>
+<section id="reasoning-coding-safety-and-agent-benchmarks" class="level2">
+<h2 class="anchored" data-anchor-id="reasoning-coding-safety-and-agent-benchmarks">7.5 Reasoning, coding, safety and agent benchmarks</h2>
+<p>The Stanford lecture gives one example benchmark per category (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4994s">S 1:23:14</a>).</p>
+<p><em>AIME</em> tests mathematical reasoning. Its problems come from the American Invitational Mathematics Examination, a qualifying round on the route to the US math olympiad, and every answer is an integer from 000 to 999 (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5352s">S 1:29:12</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5394s">S 1:29:54</a>). The constrained answer allows rule-based scoring, and each year’s new papers supply fresh, uncontaminated items (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6491s">S 1:48:11</a>). A paper has only 15 problems, so AIME scores are noisy: one problem is worth almost seven points.</p>
+<p><em>PIQA</em> (Bisk et al., 2020) tests physical common sense. The model picks which of two candidate solutions achieves an everyday goal, and there are about 20,000 items in all (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5463s">S 1:31:03</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5502s">S 1:31:42</a>). With two options chance is 50%, and scores should be read against that floor.</p>
+<p><em>SWE-bench</em> (Jimenez et al., 2024) tests coding. It is built from real pull requests in popular Python repositories that fix an issue and add tests. Given the repository and the issue, the model must produce a patch that makes the new tests pass without breaking the old ones (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5646s">S 1:34:06</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5684s">S 1:34:44</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5721s">S 1:35:21</a>). It is a tool-using benchmark set in an environment (<a href="https://www.youtube.com/watch?v=qIiU3lyjrhM&amp;t=732s">C8 12:12</a>). Curated subsets exist, so check which one a number refers to.</p>
+<p><em>HarmBench</em> (Mazeika et al., 2024) tests safety. Its harmful-behavior prompts fall into four categories: standard, copyright, contextual, where the harm depends on a supplied passage, and multimodal (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5887s">S 1:38:07</a>). Outputs are open-ended, so a trained classifier scores them, and that classifier is itself an instrument with errors (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5920s">S 1:38:40</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5991s">S 1:39:51</a>). An attack counts as successful if the model attempts the behavior, even if the attempt is poor. Safety is scored separately from quality (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5956s">S 1:39:16</a>). What counts as harmful depends on each provider’s policy, so read the items before reading the score (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5754s">S 1:35:54</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5853s">S 1:37:33</a>).</p>
+<p><em>τ-bench</em> (Yao et al., 2025) tests agents. It has an airline domain and a retail domain, each with tools and a written policy. Another LLM simulates the user, because a multi-turn conversation cannot be scripted in advance. Success is checked from the final state of the database, not by matching the agent’s path, and reliability is reported as pass^k (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6068s">S 1:41:08</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6101s">S 1:41:41</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6168s">S 1:42:48</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6203s">S 1:43:23</a>).</p>
+<p>The table summarizes the benchmarks of Sections 7.4 and 7.5.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Benchmark</th>
+<th>Capability</th>
+<th>Format</th>
+<th>How it is scored</th>
+<th>Main caveat</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>GSM8K</td>
+<td>Grade-school math</td>
+<td>Word problems, numeric answer</td>
+<td>Exact match after extraction</td>
+<td>Saturated; test split ~1,300 items</td>
+</tr>
+<tr class="even">
+<td>MMLU</td>
+<td>Breadth of knowledge</td>
+<td>4-option MCQ, 57 subjects</td>
+<td>Accuracy; letter or log-probabilities</td>
+<td>Saturated; label errors cap the score; prompt-sensitive</td>
+</tr>
+<tr class="odd">
+<td>TruthfulQA</td>
+<td>Resisting popular misconceptions</td>
+<td>Generation, MC1, MC2</td>
+<td>Judge (generation) or probabilities</td>
+<td>Saturated; contaminated via fine-tuning data; grader changed</td>
+</tr>
+<tr class="even">
+<td>AGIEval</td>
+<td>Human admission exams</td>
+<td>Mostly MCQ, English and Chinese</td>
+<td>Accuracy</td>
+<td>Exam skill is not general ability</td>
+</tr>
+<tr class="odd">
+<td>GPQA (Diamond)</td>
+<td>Depth in science</td>
+<td>4-option MCQ, 198 items</td>
+<td>Accuracy</td>
+<td>Small n; contested human baseline</td>
+</tr>
+<tr class="even">
+<td>MMLU-Pro</td>
+<td>Harder breadth with reasoning</td>
+<td>10-option MCQ, 14 categories</td>
+<td>Accuracy</td>
+<td>Near saturation; textbook-style items</td>
+</tr>
+<tr class="odd">
+<td>HLE</td>
+<td>Expert depth across 100+ subjects</td>
+<td>Short answer and MCQ, some images</td>
+<td>Accuracy plus calibration error</td>
+<td>Items selected on past models’ failures</td>
+</tr>
+<tr class="even">
+<td>SimpleQA</td>
+<td>Short factual recall, abstention</td>
+<td>Free short answer</td>
+<td>Judge: correct / incorrect / not attempted</td>
+<td>Selected on one model’s failures; recall only</td>
+</tr>
+<tr class="odd">
+<td>AIME</td>
+<td>Competition math</td>
+<td>Integer answer 000–999</td>
+<td>Exact match</td>
+<td>15 items per paper, noisy</td>
+</tr>
+<tr class="even">
+<td>PIQA</td>
+<td>Physical common sense</td>
+<td>2-way choice</td>
+<td>Accuracy</td>
+<td>Chance is 50%</td>
+</tr>
+<tr class="odd">
+<td>SWE-bench</td>
+<td>Repository-level coding</td>
+<td>Issue plus repo, produce a patch</td>
+<td>Tests pass after patch</td>
+<td>Which subset; agent scaffolding matters</td>
+</tr>
+<tr class="even">
+<td>HarmBench</td>
+<td>Refusal of harmful requests</td>
+<td>Open-ended responses</td>
+<td>Classifier: attack success rate</td>
+<td>Policy-dependent; classifier error</td>
+</tr>
+<tr class="odd">
+<td>τ-bench</td>
+<td>Tool-using agents with a user</td>
+<td>Multi-turn, simulated user</td>
+<td>Final database state; pass^k</td>
+<td>Simulated users are not real users</td>
+</tr>
+</tbody>
+</table>
+<section id="what-the-benchmarks-leave-out" class="level3">
+<h3 class="anchored" data-anchor-id="what-the-benchmarks-leave-out">What the benchmarks leave out</h3>
+<p>Each benchmark comes with a list of things it does not measure, and the CampusX lecture makes this list part of each benchmark’s “card” (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=1591s">C9 26:31</a>). Across the benchmarks above the same gaps recur.</p>
+<ul>
+<li><em>Calibration.</em> Most multiple-choice scores ignore whether the model knows when it does not know (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2307s">C9 38:27</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=5020s">C9 1:23:40</a>). SimpleQA and HLE are the exceptions.</li>
+<li><em>Open-ended generation and the reasoning itself.</em> GPQA and MMLU-Pro grade only the final answer. A correct derivation, an elimination trick and a lucky guess earn the same credit (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4381s">C9 1:13:01</a>, <a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=4414s">C9 1:13:34</a>).</li>
+<li><em>Language and culture.</em> MMLU is English-only and built on a Western curriculum (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=2341s">C9 39:01</a>). Dubois widens this to a monoculture in the field. In one survey of the oral papers at a major 2021 NLP conference, about 70% evaluated only English. Multilingual benchmarks exist, so the obstacle is incentives, not supply (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4266s">CS224N 1:11:06</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4301s">CS224N 1:11:41</a>).</li>
+<li><em>Long-horizon work with tools</em>, which exam-style tests do not touch (<a href="https://www.youtube.com/watch?v=QSOB9lNrNj4&amp;t=3872s">C9 1:04:32</a>).</li>
+<li><em>Your inputs, your costs and your latency.</em> Real requests are ambiguous, use company-specific data, and run into tool failures and edge cases (<a href="https://www.youtube.com/watch?v=SoZPmKb5uGc&amp;t=1150s">C10 19:10</a>).</li>
+</ul>
+<p>The course’s list of eight capabilities is one teaching taxonomy among several (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=2128s">C7 35:28</a>). One useful item on it is that an advertised context window overstates how much context a model can use (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1792s">C7 29:52</a>).</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “For agents I look at τ-bench’s pass^k, because a deployed agent needs reliability, not one lucky success. For safety I read HarmBench’s items first, since what counts as harmful is a policy choice and the score comes from a classifier with its own errors.”</p>
+</blockquote>
+</section>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 7.1.</em> What are the components of a benchmark, and which of them can make two reported scores on “the same benchmark” incomparable?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The components are the data and task, the run configuration, the scoring and the aggregation. All four can differ. The split or subset can change, and so can the prompt (shots, chain of thought), the decoding settings (temperature, token limit, reasoning effort), the regime (pass@1 or maj@k), the tools, the answer extraction, the grader and its version, and the choice of micro or macro averaging. I compare numbers only when these match, or after re-running both models under one protocol.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 7.2.</em> Define pass@k, maj@k and pass^k. For a customer-service agent, which would you report, and why?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>pass@k counts an item as solved if at least one of k attempts is correct, so it assumes an oracle picks the right attempt. maj@k scores the majority answer of k samples, which is a policy we can deploy at k times the cost. pass^k requires all k attempts to be correct, so it measures consistency. For a customer-service agent I would report pass^k together with pass@1. Each customer gets one attempt, and the business needs it to work every time. A model with 90% per-attempt success has pass^8 of about 43%.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 7.3.</em> You draw 10 samples per problem, and on one problem 4 pass. Compute the unbiased pass@3 for that problem and explain why the plug-in estimate is not used.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>pass@3 <span class="math inline">\(= 1 - \binom{6}{3}/\binom{10}{3} = 1 - 20/120 = 0.833\)</span>. The plug-in gives <span class="math inline">\(1 - (1 - 0.4)^3 = 0.784\)</span>. The combinatorial estimator averages “at least one correct” over all 3-subsets of the 10 samples, so it is unbiased for <span class="math inline">\(1-(1-p)^3\)</span>. The plug-in applies a concave function to <span class="math inline">\(\hat p\)</span>, so by Jensen’s inequality it is biased downward when averaged over problems. I would also state the sampling temperature. At temperature 0 the samples would be identical and pass@3 would equal pass@1.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 7.4.</em> A lab announces that its model is 2 points above a competitor on GPQA Diamond. How do you respond?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Diamond has 198 items. At about 80% accuracy the standard error of one score is about 2.8 points, so the 95% interval is roughly ±5.6. Even with a paired comparison on the same items, a 2-point gap is about one standard error at best. I would ask for the configuration (reasoning effort, samples, temperature), whether the competitor was run under the same settings, and for an interval on the difference. I would also note that GPQA covers only three sciences and grades only the final answer.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 7.5.</em> A team runs lm-evaluation-harness with a limit of 20 GSM8K items and gets 18 correct. They want to put “90% on GSM8K” in a slide. What do you tell them, and what would you look at first?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Twenty items are a smoke test. The Wilson 95% interval for 18/20 is roughly [0.70, 0.97], so the run cannot tell a mediocre model from an excellent one. The slide should also name the protocol: the chain-of-thought 8-shot variant, the chat template, the harness and task versions, and the decoding settings. Before anything else I would open the per-sample log and read the two failures, to see whether they are model errors or extraction errors.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 7.6.</em> On SimpleQA, model X answers 3,500 of 4,326 questions and gets 1,500 right. Model Y answers all of them and gets 1,600 right. You are choosing a model for a medical FAQ, where a confident wrong answer costs three times what a correct answer is worth. Which model do you prefer, and what confidence threshold should a model use before it answers?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Y has the higher share correct (37.0% against 34.7%), but X has higher precision among attempted answers (42.9% against 37.0%) and a higher F-score. Y gives 2,726 wrong answers and X gives 2,000. With <span class="math inline">\(\lambda = 3\)</span>, X scores <span class="math inline">\(1{,}500 - 3 \times 2{,}000 = -4{,}500\)</span> and Y scores <span class="math inline">\(1{,}600 - 3 \times 2{,}726 = -6{,}578\)</span>, so X is preferred, although neither is good enough to answer everything. A model should answer only if its confidence exceeds <span class="math inline">\(\lambda/(1+\lambda) = 0.75\)</span>. Plain accuracy sets <span class="math inline">\(\lambda = 0\)</span> and so rewards guessing.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[S] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 8: LLM Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: benchmarks overview and MMLU (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=4994s">S 1:23:14</a>)–(<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5281s">S 1:28:01</a>); AIME and PIQA (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5316s">S 1:28:36</a>)–(<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5502s">S 1:31:42</a>); SWE-bench (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5571s">S 1:32:51</a>)–(<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5721s">S 1:35:21</a>); HarmBench (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=5754s">S 1:35:54</a>)–(<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6030s">S 1:40:30</a>); τ-bench and pass^k (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6030s">S 1:40:30</a>)–(<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6278s">S 1:44:38</a>); fresh AIME items (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6491s">S 1:48:11</a>).</li>
+<li>[S6] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 6: LLM Reasoning.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=k5Fh-UgTuCo. Segments used: reasoning tokens as compute and cost (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=1217s">20:17</a>, <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=1589s">26:29</a>); pass@k motivation, derivation and temperature (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=2019s">33:39</a>–<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=2831s">47:11</a>); budget forcing (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3332s">55:32</a>); response length growing while accuracy is flat (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=4643s">1:17:23</a>).</li>
+<li>[CS336] Liang, P. (2026). <em>Stanford CS336 Language Modeling from Scratch, Spring 2026, Lecture 12: Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segment used: scaffolds as a treatment (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2947s">49:07</a>).</li>
+<li>[CS224N] Dubois, Y. (2024). <em>Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: prompt sensitivity and the three MMLU implementations (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3812s">1:03:32</a>–<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3950s">1:05:50</a>); monoculture in evaluation languages (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4266s">1:11:06</a>–<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4301s">1:11:41</a>).</li>
+<li>[C7] CampusX (2026). <em>LLM Model Evals &amp; Capabilities.</em> YouTube. https://www.youtube.com/watch?v=FPS0rIAQwzo</li>
+<li>[C8] CampusX (2026). <em>What is LLM Benchmarking: Benchmark Saturation vs.&nbsp;Contamination.</em> YouTube. https://www.youtube.com/watch?v=qIiU3lyjrhM</li>
+<li>[C9] CampusX (2026). <em>What are LLM Benchmarks: The Evolution of AI Knowledge Benchmarks.</em> YouTube. https://www.youtube.com/watch?v=QSOB9lNrNj4</li>
+<li>[C10] CampusX (2026). <em>How to Use LLM Leaderboards.</em> YouTube. https://www.youtube.com/watch?v=SoZPmKb5uGc</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Bisk, Y., Zellers, R., Le Bras, R., Gao, J., &amp; Choi, Y. (2020). PIQA: Reasoning about Physical Commonsense in Natural Language. <em>Proceedings of the AAAI Conference on Artificial Intelligence</em>, 34(05), 7432–7439. https://doi.org/10.1609/aaai.v34i05.6239</li>
+<li>Center for AI Safety, Scale AI &amp; HLE Contributors Consortium [Phan, L., Gatti, A., Li, N., et al.] (2026). A benchmark of expert-level academic questions to assess AI capabilities. <em>Nature</em>, 649(8099), 1139–1146. https://doi.org/10.1038/s41586-025-09962-4. Preprint: Phan, L., Gatti, A., Han, Z., et al.&nbsp;(2025). Humanity’s Last Exam. arXiv:2501.14249. https://arxiv.org/abs/2501.14249</li>
+<li>Chen, M., Tworek, J., Jun, H., et al.&nbsp;(2021). Evaluating Large Language Models Trained on Code. arXiv:2107.03374. https://arxiv.org/abs/2107.03374 (the unbiased pass@k estimator)</li>
+<li>Cobbe, K., Kosaraju, V., Bavarian, M., et al.&nbsp;(2021). Training Verifiers to Solve Math Word Problems. arXiv:2110.14168. https://arxiv.org/abs/2110.14168 (GSM8K)</li>
+<li>Gema, A. P., Leang, J. O. J., Hong, G., Devoto, A., et al.&nbsp;(2025). Are We Done with MMLU? <em>Proceedings of NAACL 2025 (Long Papers)</em>, 5069–5096. https://aclanthology.org/2025.naacl-long.262/</li>
+<li>Hendrycks, D., Burns, C., Basart, S., et al.&nbsp;(2021). Measuring Massive Multitask Language Understanding. <em>ICLR 2021</em>. arXiv:2009.03300. https://arxiv.org/abs/2009.03300</li>
+<li>Jimenez, C. E., Yang, J., Wettig, A., et al.&nbsp;(2024). SWE-bench: Can Language Models Resolve Real-World GitHub Issues? <em>ICLR 2024</em>. arXiv:2310.06770. https://arxiv.org/abs/2310.06770</li>
+<li>Lin, S., Hilton, J., &amp; Evans, O. (2022). TruthfulQA: Measuring How Models Mimic Human Falsehoods. <em>Proceedings of the 60th Annual Meeting of the ACL (Volume 1: Long Papers)</em>, 3214–3252. https://aclanthology.org/2022.acl-long.229/</li>
+<li>Mazeika, M., Phan, L., Yin, X., et al.&nbsp;(2024). HarmBench: A Standardized Evaluation Framework for Automated Red Teaming and Robust Refusal. <em>Proceedings of the 41st International Conference on Machine Learning (ICML 2024)</em>, PMLR 235, 35181–35224. https://proceedings.mlr.press/v235/mazeika24a.html</li>
+<li>Rein, D., Hou, B. L., Stickland, A. C., et al.&nbsp;(2024). GPQA: A Graduate-Level Google-Proof Q&amp;A Benchmark. <em>First Conference on Language Modeling (COLM 2024)</em>. arXiv:2311.12022. https://arxiv.org/abs/2311.12022</li>
+<li>Wang, X., Wei, J., Schuurmans, D., et al.&nbsp;(2023). Self-Consistency Improves Chain of Thought Reasoning in Language Models. <em>ICLR 2023</em>. arXiv:2203.11171. https://arxiv.org/abs/2203.11171</li>
+<li>Wang, Y., Ma, X., Zhang, G., et al.&nbsp;(2024). MMLU-Pro: A More Robust and Challenging Multi-Task Language Understanding Benchmark. <em>NeurIPS 2024 Datasets and Benchmarks Track</em>. arXiv:2406.01574. https://arxiv.org/abs/2406.01574</li>
+<li>Wei, J., Karina, N., Chung, H. W., et al.&nbsp;(2024). Measuring short-form factuality in large language models. arXiv:2411.04368. https://arxiv.org/abs/2411.04368 (SimpleQA)</li>
+<li>Wei, J., Wang, X., Schuurmans, D., et al.&nbsp;(2022). Chain-of-Thought Prompting Elicits Reasoning in Large Language Models. <em>Advances in Neural Information Processing Systems 35 (NeurIPS 2022)</em>. arXiv:2201.11903. https://arxiv.org/abs/2201.11903</li>
+<li>Yao, S., Shinn, N., Razavi, P., &amp; Narasimhan, K. (2025). τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains. <em>ICLR 2025</em>. arXiv:2406.12045. https://arxiv.org/abs/2406.12045</li>
+<li>Zhong, W., Cui, R., Guo, Y., et al.&nbsp;(2024). AGIEval: A Human-Centric Benchmark for Evaluating Foundation Models. <em>Findings of the ACL: NAACL 2024</em>, 2299–2314. https://aclanthology.org/2024.findings-naacl.149/</li>
+<li>Tool: Gao, L., Tow, J., Abbasi, B., et al.&nbsp;(2024). <em>The Language Model Evaluation Harness</em> (Version v0.4.3) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.12608602. Code and documentation: https://github.com/EleutherAI/lm-evaluation-harness</li>
+<li>Tool: Inspect (UK AI Security Institute). Documentation: https://inspect.aisi.org.uk/</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day06.html" class="pagination-link" aria-label="Day 6 — Validating judges and inference with an imperfect judge">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day08.html" class="pagination-link" aria-label="Day 8 — Benchmark validity and leaderboards">
+        <span class="nav-page-text"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day07.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

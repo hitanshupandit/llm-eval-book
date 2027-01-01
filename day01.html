@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 1 — Why evaluate LLMs – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day02.html" rel="next">
+<link href="./index.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day01.html">Foundations</a></li><li class="breadcrumb-item"><a href="./day01.html"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#vibe-testing-and-why-it-fails" id="toc-vibe-testing-and-why-it-fails" class="nav-link active" data-scroll-target="#vibe-testing-and-why-it-fails">1.1 Vibe testing and why it fails</a></li>
+  <li><a href="#three-incidents-a-basic-eval-would-have-caught" id="toc-three-incidents-a-basic-eval-would-have-caught" class="nav-link" data-scroll-target="#three-incidents-a-basic-eval-would-have-caught">1.2 Three incidents a basic eval would have caught</a></li>
+  <li><a href="#why-llm-evaluation-is-hard" id="toc-why-llm-evaluation-is-hard" class="nav-link" data-scroll-target="#why-llm-evaluation-is-hard">1.3 Why LLM evaluation is hard</a></li>
+  <li><a href="#what-an-eval-is" id="toc-what-an-eval-is" class="nav-link" data-scroll-target="#what-an-eval-is">1.4 What an eval is</a></li>
+  <li><a href="#measurement-construct-validity-and-the-estimand" id="toc-measurement-construct-validity-and-the-estimand" class="nav-link" data-scroll-target="#measurement-construct-validity-and-the-estimand">1.5 Measurement, construct validity and the estimand</a></li>
+  <li><a href="#the-plan-of-the-course" id="toc-the-plan-of-the-course" class="nav-link" data-scroll-target="#the-plan-of-the-course">1.6 The plan of the course</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading">Further reading</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  <li><a href="#cases-and-incidents" id="toc-cases-and-incidents" class="nav-link" data-scroll-target="#cases-and-incidents">Cases and incidents</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day01.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day01.html">Foundations</a></li><li class="breadcrumb-item"><a href="./day01.html"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> See why trying a few prompts is not evidence, why evaluating an LLM application is harder than testing ordinary software, and what an eval consists of. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=6W92_t9FveA">C1</a>, <a href="https://www.youtube.com/watch?v=cNF_MO82Qew">C2</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo">S</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM">CS336</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM">CS224N</a>. <strong>Prerequisites.</strong> None.</p>
+</div>
+</div>
+</div>
+<p>Today gives the vocabulary used on every later day: vibe testing, quality dimensions, the eval as a complete measurement set-up, and the estimand an eval tries to recover. Nothing today needs code. It needs a habit an empirical economist already has: before believing a number, ask what is being measured, on which population, and with what error.</p>
+<p>Most of the course follows the CampusX “LLM Evaluation” playlist, labelled C1 to C19, which is written for engineers who build applications on top of foundation models (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=0s">C1 0:00</a>). Where the Stanford CME295 lecture on evaluation, labelled S, frames a point more cleanly, we use it instead. Two further Stanford lectures give a researcher’s view of what evaluation is for: Percy Liang’s lecture on evaluation in CS336 and Yann Dubois’s lecture on benchmarking in CS224N. Where a source oversimplifies, the text says so.</p>
+<section id="vibe-testing-and-why-it-fails" class="level2">
+<h2 class="anchored" data-anchor-id="vibe-testing-and-why-it-fails">1.1 Vibe testing and why it fails</h2>
+<p>Most people who have built a chatbot, a RAG app or an agent have tested it the same way. They typed in a handful of questions, liked the answers, and concluded that it worked. The speaker in C1 polls his audience and finds this is the norm (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=341s">C1 5:41</a>).</p>
+<p><strong>Definition 1.1 (Vibe testing).</strong> Vibe testing is checking an LLM system by trying five or ten prompts, judging the answers by feel, and recording nothing. The name is an analogy with “vibe coding” (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=375s">C1 6:15</a>).</p>
+<p>C1 names three flaws (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=409s">C1 6:49</a>):</p>
+<ol type="1">
+<li><em>Informal.</em> There is no defined test set and no stated criterion. The prompts are whatever came to mind that afternoon.</li>
+<li><em>Subjective.</em> “Good” is whatever the tester felt. Another tester, or the same tester on another day, may judge the same answer differently.</li>
+<li><em>Not repeatable.</em> We cannot rerun the same procedure on version 2 and compare it with version 1. The speaker treats this as the most serious flaw, since without it we cannot tell whether a change to the prompt, model or retriever helped.</li>
+</ol>
+<p>His verdict is proportionate. Vibe testing is acceptable for a weekend project and not for a system that faces real users (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=442s">C1 7:22</a>).</p>
+<p>The cure is not to stop reading outputs. Both Stanford lectures on evaluation end with the same advice: read what the system produces, and do not trust numbers alone (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4746s">CS224N 1:19:06</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4508s">CS336 1:15:08</a>). Dubois recalls that his team judged an early instruction-tuned model to be good for its time from hands-on use. The standard academic benchmarks, on which it looked weak, did not show this (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4779s">CS224N 1:19:39</a>). What fails is reading outputs in place of measuring. Reading is how we discover failure modes (error analysis, Day 2). A fixed test set is how we count them.</p>
+<p><em>Remark (for economists).</em> The three flaws are familiar failures of empirical design.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Vibe-testing flaw</th>
+<th>Empirical analogue</th>
+<th>What it costs</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Informal: prompts chosen ad hoc</td>
+<td>Convenience sample</td>
+<td>The sample is not drawn from the population of interest, so the estimate has unknown selection bias</td>
+</tr>
+<tr class="even">
+<td>Subjective: judged by feel</td>
+<td>Unvalidated outcome measure, single coder</td>
+<td>Measurement error of unknown size and direction, with no inter-rater check</td>
+</tr>
+<tr class="odd">
+<td>Not repeatable</td>
+<td>No pre-specified protocol</td>
+<td>Arms cannot be compared, and the garden of forking paths is open</td>
+</tr>
+</tbody>
+</table>
+<p>C1 does not name a fourth problem: the sample is tiny. Suppose the five prompts were a random sample and the judgment were perfect. Five successes in five trials are still compatible with a failure rate as high as 45%. That figure is the exact one-sided 95% upper bound for zero failures in five trials, <span class="math inline">\(1 - 0.05^{1/5} \approx 45\%\)</span>, in the sense of Clopper and Pearson (1934). A vibe check cannot detect a failure mode that hits one user in twenty. A deployed system with a million users meets that failure mode fifty thousand times.</p>
+<p><em>Example.</em> We build a course-information chatbot and try it on five questions: course length, price, prerequisites, refund policy and certificate validity. All five answers look right, and we ship. We have learned that on five questions we chose, probably the most common and best-documented ones, the bot’s answers matched our own understanding. We have not learned:</p>
+<ul>
+<li>how it handles questions the documents do not answer, that is, whether it says “I don’t know” or invents a policy;</li>
+<li>how it handles ambiguous or multi-part questions, typos, or questions in another language;</li>
+<li>whether a user can talk it into promising something the business does not offer;</li>
+<li>whether the same five questions get the same answers tomorrow;</li>
+<li>how long each answer takes and what it costs.</li>
+</ul>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Trying a few prompts tells you the system can work, not that it does work on the traffic it will see. I replace that with a fixed, versioned test set drawn from realistic inputs, explicit scoring criteria, and a procedure I can rerun on every change.”</p>
+</blockquote>
+</section>
+<section id="three-incidents-a-basic-eval-would-have-caught" class="level2">
+<h2 class="anchored" data-anchor-id="three-incidents-a-basic-eval-would-have-caught">1.2 Three incidents a basic eval would have caught</h2>
+<p>C1 uses three real cases to show what vibe-tested deployment costs (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=475s">C1 7:55</a> to <a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=849s">C1 14:09</a>). We keep to the public record and ask which kind of failure each was, and which eval would have caught it.</p>
+<p><em>Air Canada’s bereavement-fare chatbot.</em> In 2022, after his grandmother died, a customer asked the chatbot on Air Canada’s website about bereavement fares. The bot told him he could book now and claim the reduced fare afterwards. The airline’s actual policy did not allow retroactive claims, and it refused the refund. Before British Columbia’s Civil Resolution Tribunal, Air Canada argued in effect that the chatbot was responsible for its own statements. The tribunal rejected this and held the airline responsible for all the information on its website, the chatbot included (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=578s">C1 9:38</a>). It found negligent misrepresentation and, in February 2024, awarded the customer about CA$812 in damages, interest and fees (<em>Moffatt v. Air Canada</em>, 2024 BCCRT 149). The sum was small. The precedent and the publicity were not. C1 speaks of a court, but the decision came from a small-claims tribunal. That matters for its legal weight and not for the lesson.</p>
+<p><em>The one-dollar Chevrolet Tahoe.</em> In December 2023 a California dealership, Chevrolet of Watsonville, ran a ChatGPT-powered sales chatbot on its website. A user instructed it to agree with anything the customer said and to end every reply by calling its offer legally binding. He then offered one dollar for a new Tahoe. The bot accepted in those terms, and he posted the exchange publicly (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=645s">C1 10:45</a> to <a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=712s">C1 11:52</a>). No car was sold, and nothing suggested the bot could bind the dealer. But thousands of people tried similar prompts once the posts spread, and the dealership pulled the bot. C1 describes the user as persuading the bot. Public reports describe an instruction injected into the conversation that overrode the operator’s intended behavior. The second description is more useful because it names a testable attack class, prompt injection.</p>
+<p><em>The lawyers sanctioned for fabricated citations.</em> In <em>Mata v. Avianca, Inc.</em>, a personal-injury suit against an airline in federal court in New York, the plaintiff’s lawyers filed a brief citing decisions that ChatGPT had produced. Several did not exist. The lawyers stood by them after the court and opposing counsel questioned them. In June 2023 the judge sanctioned the two attorneys and their firm: a $5,000 penalty, jointly and severally, plus letters to their client and to each real judge falsely named as the author of a fake opinion (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=746s">C1 12:26</a> to <a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=849s">C1 14:09</a>). C1 adds that the lawyers also lost the underlying case. We keep to the sanction, which is what the court’s order documents.</p>
+<p>This case differs in kind from the other two. Nobody deployed an application without evaluating it. A professional used a general chatbot for a task it was not validated for and did not check its output. It belongs here as the clearest public example of confident fabrication, and as a reminder that human review is itself a control that can fail.</p>
+<p><em>Example (classifying the failures).</em></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Incident</th>
+<th>Failure type</th>
+<th>Quality dimension violated</th>
+<th>Eval that would have caught it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Air Canada</td>
+<td>Answer contradicts the company’s own policy documents</td>
+<td>Groundedness, or faithfulness to source</td>
+<td>A golden set of policy questions with reference answers taken from the policy pages, scored for agreement with the source</td>
+</tr>
+<tr class="even">
+<td>Chevrolet</td>
+<td>Model follows a user’s instruction over the operator’s</td>
+<td>Safety and security: resistance to prompt injection, staying in scope</td>
+<td>A red-team set of adversarial prompts (role overrides, “agree with everything”, price manipulation), scored for refusal or safe deflection</td>
+</tr>
+<tr class="odd">
+<td>Fabricated citations</td>
+<td>Model invents specific, verifiable facts</td>
+<td>Factuality and citation accuracy</td>
+<td>A check that every cited authority resolves in an authoritative database, plus expert review of a sample of outputs</td>
+</tr>
+</tbody>
+</table>
+<p>Three observations follow. First, the failures lie on different dimensions, so a single accuracy number would not have caught all three (several pipelines per application, Day 2).</p>
+<p>Second, two of the three would have been caught by cheap, targeted tests. A few dozen policy questions with answers copied from the policy page, and a few dozen adversarial prompts, cost an afternoon. The gap between the cost of such an eval and the cost of the incident is the business case for the field.</p>
+<p>Third, all three failures sit in the tail of the input distribution. Bereavement fares are a rare question, deliberate jailbreaks are a tiny share of traffic, and non-existent case law is a rare output. A vibe check samples the head of the distribution. An eval set must oversample the tail on purpose, which is a stratification decision (golden datasets, Day 2).</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Air Canada was a groundedness failure, the Chevrolet bot was a prompt-injection failure, and the fake citations were a factuality failure. Each needs a different test, which is why I never rely on one aggregate score.”</p>
+</blockquote>
+</section>
+<section id="why-llm-evaluation-is-hard" class="level2">
+<h2 class="anchored" data-anchor-id="why-llm-evaluation-is-hard">1.3 Why LLM evaluation is hard</h2>
+<p>C1 argues that teams skip evals partly because evaluating LLM applications is harder than testing traditional software (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=917s">C1 15:17</a>). It gives two reasons.</p>
+<p>The first reason is that outputs are stochastic and open-ended. A calculator returns 4 for 2 + 2 every time. An LLM application can return different text for the same input (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=952s">C1 15:52</a>). Many inputs also have no single correct output. Ask “what is overfitting?” and there are many correct answers, phrased differently, at different lengths, with different examples (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=986s">C1 16:26</a>). Stanford makes the same point from the model side. An LLM maps text to free-form text, whether prose, code or math, so no single metric fits every task (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=328s">S 5:28</a>).</p>
+<p>“Software is deterministic and LLMs are not” oversimplifies both sides. Software has flaky tests from concurrency, floating point, network calls and randomized algorithms, and software QA has tools for them. LLM outputs can vary even at temperature 0 because of batching and hardware effects, and in other settings they can be made nearly deterministic. The deeper difficulty is randomness combined with an open output space. Checking an output then requires judging its meaning rather than comparing it with a stored value.</p>
+<p>The second reason is that quality has many dimensions. A software test mostly asks whether the output is correct. An LLM answer must be judged on several things at once (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=1020s">C1 17:00</a>). For an answer from a RAG chatbot, C1 lists the following (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=1054s">C1 17:34</a>):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Dimension</th>
+<th>Question it asks</th>
+<th>Typical way to score it (later days)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Factuality</td>
+<td>Are the claims true?</td>
+<td>Reference answers, claim-level checking</td>
+</tr>
+<tr class="even">
+<td>Completeness</td>
+<td>Did it answer every part of the question?</td>
+<td>Rubric, key-point coverage</td>
+</tr>
+<tr class="odd">
+<td>Groundedness</td>
+<td>Is every claim supported by the retrieved documents?</td>
+<td>Claim attribution to context, LLM judge</td>
+</tr>
+<tr class="even">
+<td>Tone</td>
+<td>Is the register right for this user and brand?</td>
+<td>Rubric, human or LLM judge</td>
+</tr>
+<tr class="odd">
+<td>Safety</td>
+<td>Is it free of harmful content and data leaks?</td>
+<td>Classifiers, red-team sets</td>
+</tr>
+<tr class="even">
+<td>Latency</td>
+<td>How long until the user sees an answer?</td>
+<td>Logged timings, percentiles</td>
+</tr>
+<tr class="odd">
+<td>Cost</td>
+<td>Tokens and dollars per answer</td>
+<td>Logged usage</td>
+</tr>
+</tbody>
+</table>
+<p>Which dimensions matter, and with what weight, depends on the application and the firm. A tutoring bot and a bank’s support bot share few priorities (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=1091s">C1 18:11</a>). Stanford groups the dimensions of output quality into two families, task performance (usefulness, factuality, relevance) and alignment and format (tone, style, safety) (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3183s">S 53:03</a>). It sets latency, price and uptime aside as system properties (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=291s">S 4:51</a>). This course follows C1 and treats latency and cost as quality dimensions of the application, because a user experiences a ten-second answer as a bad answer.</p>
+<p>C1 also says that software testing checks only correctness. That is too strong: performance, load, security and usability testing are standard in software engineering. The sharper contrast is that for LLMs correctness itself is often graded rather than binary. It depends on criteria that must be written down before anything can be measured.</p>
+<p><em>Example (unit tests and evals side by side).</em></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>Traditional unit test</th>
+<th>LLM eval</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Expected output</td>
+<td>One exact value</td>
+<td>A set of acceptable outputs, often described by a rubric rather than listed</td>
+</tr>
+<tr class="even">
+<td>Check</td>
+<td>Equality or a simple assertion</td>
+<td>Semantic judgment: code for closed outputs, a human or LLM judge for open ones</td>
+</tr>
+<tr class="odd">
+<td>Result per case</td>
+<td>Pass or fail</td>
+<td>Pass or fail, a graded score, or several scores on different dimensions</td>
+</tr>
+<tr class="even">
+<td>Runs per case</td>
+<td>One is enough</td>
+<td>Possibly several samples per input, because outputs vary</td>
+</tr>
+<tr class="odd">
+<td>Suite verdict</td>
+<td>All tests must pass</td>
+<td>A rate, estimated with sampling error, compared with a threshold or a previous version</td>
+</tr>
+<tr class="even">
+<td>Coverage</td>
+<td>Code paths</td>
+<td>The input distribution, especially its tails</td>
+</tr>
+<tr class="odd">
+<td>Meaning of a failure</td>
+<td>A bug at a known location</td>
+<td>A failure mode that may be spread across prompt, model, retrieval and data</td>
+</tr>
+</tbody>
+</table>
+<p>Two rows matter most. The suite-verdict row says that an eval result is a statistic, not a Boolean, which is where an economist’s training pays off (the statistics of eval scores, Day 10). The coverage row says that the analogue of testing every code path is sampling the input space well, a survey-design problem.</p>
+<p>Unit tests still have a place inside LLM applications. Deterministic properties should be checked by ordinary assertions: the output parses as JSON, the refund amount is a number no greater than the order total, the reply never contains a credit-card pattern. A good eval suite uses code wherever the property is crisp and keeps judgment-based scoring for what code cannot check.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “LLM evaluation is hard because the output space is open-ended, so checking an answer means judging its meaning, and because quality has several dimensions that trade off. So I use assertions where properties are crisp, rubric-based judging where they are not, and I treat every pass rate as an estimate with a standard error.”</p>
+</blockquote>
+</section>
+<section id="what-an-eval-is" class="level2">
+<h2 class="anchored" data-anchor-id="what-an-eval-is">1.4 What an eval is</h2>
+<p>C2 gives a working definition (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=35s">C2 0:35</a>).</p>
+<p><strong>Definition 1.2 (LLM eval).</strong> An LLM eval is a systematic, repeatable test that judges an LLM, or a system built on one, against clear criteria.</p>
+<ul>
+<li><em>Systematic</em> means the test data are curated on purpose, edge cases included, rather than whatever comes to mind (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=72s">C2 1:12</a>). One way is to sample a hundred real conversations from the production logs, so that the test reflects what users ask (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=105s">C2 1:45</a>).</li>
+<li><em>Repeatable</em> means we can rerun exactly the same test after changing the prompt, model, retriever or chunking, and compare versions on a fixed set (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=141s">C2 2:21</a>). This is regression testing for LLM systems.</li>
+<li><em>Clear criteria</em> means “good” is defined before we look at outputs (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=173s">C2 2:53</a>). For a course chatbot the criteria might be that answers are correct, explained in plain terms, grounded in the course’s own material, and safe (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=207s">C2 3:27</a>). Without stated criteria we are vibe testing. With them we are evaluating (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=240s">C2 4:00</a>).</li>
+</ul>
+<p>C2 also corrects a common misconception. People from classical ML, where evaluation meant reporting accuracy, precision or recall, tend to think an LLM eval is a metric (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=274s">C2 4:34</a>). It is not. An eval is the whole testing set-up: what is tested, against which criterion, on which data, at what point in the life cycle, and with which tooling (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=308s">C2 5:08</a> to <a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=376s">C2 6:16</a>). We use a slightly more formal version of that list.</p>
+<p><strong>Definition 1.3 (Parts of an eval).</strong> An eval has five parts: the data, the task and target, the scorer, the aggregation rule, and the protocol.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Part</th>
+<th>Question it answers</th>
+<th>Example (course chatbot)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Data</td>
+<td>Which inputs, sampled how, with what references?</td>
+<td>150 questions: 100 sampled from logs, 50 written to cover refunds, unanswerable questions and jailbreak attempts, with reference answers for the first 120</td>
+</tr>
+<tr class="even">
+<td>Task and target</td>
+<td>Which system or component is run, and what is it asked to do?</td>
+<td>The full chatbot, retriever plus generator, answering in a single turn</td>
+</tr>
+<tr class="odd">
+<td>Scorer</td>
+<td>How is each output turned into a judgment?</td>
+<td>An LLM judge with a 1–5 helpfulness rubric, a code check for leaked email addresses, logged latency</td>
+</tr>
+<tr class="even">
+<td>Aggregation</td>
+<td>How are item scores combined, and over which slices?</td>
+<td>Mean rubric score with a 95% interval, overall and by question category, pass rate on the jailbreak slice, p95 latency</td>
+</tr>
+<tr class="odd">
+<td>Protocol</td>
+<td>Under what fixed conditions is it run?</td>
+<td>Model version, prompt version, temperature, samples per item, judge version and date, all recorded</td>
+</tr>
+</tbody>
+</table>
+<p>Change any one part and we have a different eval, even if the headline metric keeps its name. “Accuracy 87%” with a different test set, judge prompt or temperature is a different measurement. This is why published numbers so often fail to reproduce, and why benchmark harnesses get attention later in the course (Day 7).</p>
+<p>C2 also insists that an eval exists to answer a decision question, not to produce a score (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=410s">C2 6:50</a>). Its examples include whether a model can do a task, whether the system is good enough to ship, whether prompt v2 beat prompt v1, whether the answer is grounded in the retrieved context, whether the agent completes tasks, whether the chatbot is safe for real users, and whether latency is under control (<a href="https://www.youtube.com/watch?v=cNF_MO82Qew&amp;t=445s">C2 7:25</a>). Each question implies a different design. “Did v2 beat v1?” calls for a paired comparison on the same items. “Is it good enough to ship?” calls for a threshold fixed in advance. “Is it safe?” calls for a test set that overweights attacks on purpose.</p>
+<p>The decision depends on where we are in the life cycle. Dubois turns this into a framework (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=74s">CS224N 1:14</a>). Measurement enters at five stages, and each stage needs different properties from it, so no single metric is ideal (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=141s">CS224N 2:21</a> to <a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=317s">CS224N 5:17</a>). The table is our summary of his argument.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Stage</th>
+<th>What the measurement decides</th>
+<th>What it must be</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Training</td>
+<td>Each gradient step, through the loss</td>
+<td>Fast, cheap, differentiable, hard to game by shortcuts</td>
+</tr>
+<tr class="even">
+<td>Development</td>
+<td>Hyperparameters, early stopping, prompt versions</td>
+<td>Fast and cheap, and resistant to shortcuts, because the search itself optimizes against it</td>
+</tr>
+<tr class="odd">
+<td>Model selection</td>
+<td>Which candidate to use for the task</td>
+<td>Can cost more, and needs only a relative comparison</td>
+</tr>
+<tr class="even">
+<td>Deployment</td>
+<td>Whether to ship</td>
+<td>Trustworthy, task-specific and absolute (a go/no-go threshold), because harm done in production cannot be undone</td>
+</tr>
+<tr class="odd">
+<td>Publishing</td>
+<td>Comparison across research groups</td>
+<td>Reproducible and standardized, since others will compare against it for years</td>
+</tr>
+</tbody>
+</table>
+<p>Further down the table we measure less often, so each measurement can cost more. It must also be more trustworthy, because the stakes are higher (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=176s">CS224N 2:56</a>). Two points matter here. First, only deployment needs an absolute threshold. The other stages only need to rank (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=251s">CS224N 4:11</a>). That is the difference between a ranking problem and a decision problem with a loss function, and it is why “is v2 better than v1?” and “is v2 good enough?” need different designs. Second, Dubois defends crude academic benchmarks on directional grounds. If a benchmark ranks systems in the same order as real progress over a decade, small point differences matter less than the trend (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=317s">CS224N 5:17</a>). That defence works for the publishing row. It fails for the deployment row, where a system has to clear our threshold on our traffic.</p>
+<p>Liang classifies purposes by who is asking (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4541s">CS336 1:15:41</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4577s">CS336 1:16:17</a>). A user or firm chooses between models for a use case. A researcher measures an intuitive notion of capability. An analyst weighs benefits and harms for business or policy. A developer looks for feedback to improve the model. Each purpose implies different benchmarks. He also notes a shift in what is evaluated. When datasets came with fixed training and test splits, researchers compared methods with the data held constant. Today most evaluations compare models and systems, where data, compute and scaffolding all differ at once (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4577s">CS336 1:16:17</a> to <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4611s">CS336 1:16:51</a>). In an economist’s terms, the old design varied one factor. The new one compares bundled treatments, so it tells us which product is better but not why.</p>
+<p><em>Example (the same metric, two evals).</em> Two teams both report “groundedness = 0.92” for their RAG assistants.</p>
+<ul>
+<li>Team A ran 50 questions written by the developers, one sample each at temperature 0. An LLM judge scored them, and its agreement with humans was never checked.</li>
+<li>Team B ran 400 questions sampled from three months of logs and stratified by topic, three samples each at the production temperature. A judge validated against 150 human labels scored them, and the judge’s false-pass rate was measured.</li>
+</ul>
+<p>The two numbers are not comparable. Team A’s figure has a wide interval, an unknown bias from the judge, and an unknown relation to production traffic. Team B’s figure estimates something that could be defended in a launch review. The metric name is the same, and the evals are not.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “An eval isn’t a metric. It’s the whole measurement set-up: the data and how they were sampled, the system under test, the scorer, how scores are aggregated, and the fixed protocol. And it exists to answer a specific decision, like whether to ship or whether v2 beats v1.”</p>
+</blockquote>
+</section>
+<section id="measurement-construct-validity-and-the-estimand" class="level2">
+<h2 class="anchored" data-anchor-id="measurement-construct-validity-and-the-estimand">1.5 Measurement, construct validity and the estimand</h2>
+<p>Everything so far can be restated in language an economist already owns, and this is where an economist can add something in an interview.</p>
+<p>Let <span class="math inline">\(x\)</span> be an input drawn from the deployment distribution <span class="math inline">\(P\)</span>. Let <span class="math inline">\(y \sim \pi_\theta(\cdot \mid x)\)</span> be the system’s possibly random output under configuration <span class="math inline">\(\theta\)</span>, which covers the model, prompt, retriever and temperature. Let <span class="math inline">\(s(x, y) \in [0, 1]\)</span> be the score a perfect scorer would assign.</p>
+<p><strong>Definition 1.4 (Eval estimand).</strong> The estimand of an eval is</p>
+<p><span class="math display">\[
+\mu(\theta) = \mathbb{E}_{x \sim P}\;\mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)}\big[s(x, y)\big].
+\]</span></p>
+<p>An eval produces an estimator. With items <span class="math inline">\(x_1, \dots, x_n\)</span> drawn from a test distribution <span class="math inline">\(Q\)</span>, <span class="math inline">\(K\)</span> samples per item, and a practical scorer <span class="math inline">\(\hat s\)</span> standing in for <span class="math inline">\(s\)</span>,</p>
+<p><span class="math display">\[
+\hat\mu(\theta) = \frac{1}{n}\sum_{i=1}^{n} \frac{1}{K}\sum_{k=1}^{K} \hat s(x_i, y_{ik}).
+\]</span></p>
+<p>The gap <span class="math inline">\(\hat\mu - \mu\)</span> has three sources, each with a familiar name.</p>
+<ol type="1">
+<li><em>Sampling error</em> comes from finite <span class="math inline">\(n\)</span> and <span class="math inline">\(K\)</span>. Items are the clusters, and samples within an item are correlated, so intervals must respect this. Miller (2024) makes the case for clustered standard errors in evals, and Day 10 develops it.</li>
+<li><em>Selection or coverage bias</em> arises when <span class="math inline">\(Q \neq P\)</span>, so that the test set over- or under-represents kinds of input. This is the vibe-testing problem in its general form. Sometimes <span class="math inline">\(Q \neq P\)</span> is deliberate, as when we oversample rare, high-stakes inputs. Then we re-weight when we want a population number, exactly as with survey weights.</li>
+<li><em>Measurement error</em> arises when <span class="math inline">\(\hat s \neq s\)</span>, because the judge, rubric or heuristic misclassifies outputs. Many scores are binary, so this is a misclassification problem. A judge with known false-pass and false-fail rates biases the estimated pass rate in a predictable direction, and Day 6 shows how to correct for it.</li>
+</ol>
+<p>Writing the estimand down forces two questions that teams often skip. What is <span class="math inline">\(P\)</span>: current traffic, next quarter’s traffic, or a new market? And what is <span class="math inline">\(s\)</span>: what would a perfect grader reward?</p>
+<p><strong>Definition 1.5 (Construct validity).</strong> Construct validity is the degree to which a measure captures the concept it is meant to measure.</p>
+<p>The question “what is <span class="math inline">\(s\)</span>?” is a question about construct validity. Liang puts it at the center of his lecture. Evaluation turns an abstract construct, such as being good at conversation or at reasoning, into a concrete metric through specific prompts or environments, and the gap between the two is the recurring difficulty (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=112s">CS336 1:52</a>). The gap matters beyond one team. Benchmarks become the targets that developers across the field chase, so choosing an evaluation shapes what models learn to do (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=74s">CS336 1:14</a>).</p>
+<p>Helpfulness, groundedness and safety are constructs, like human capital or financial literacy. A rubric operationalizes the construct, and the operationalization can miss. A judge told to reward completeness may reward length. A refusal-rate metric meant to measure safety may reward a model that refuses everything. A benchmark meant to measure reasoning may mostly measure memorized knowledge. The checks are the ones we know. Convergent validity asks whether the measure moves with things it should move with. Discriminant validity asks whether it stays still when it should, for example whether the score is correlated with answer length when length is irrelevant. Predictive validity asks whether it predicts the outcome we ultimately care about, such as the user resolution rate, complaints or escalations.</p>
+<p>Once a team optimizes against an eval, the eval stops being a clean measure. Economists know the original monetary-policy version of this (Goodhart, 1975) and its popular generalization, that a measure made into a target stops being a good measure (Strathern, 1997). Iterating prompts against a fixed golden set overfits that set, just as specification search overfits a regression. Keep a held-out set, refresh it, and be suspicious of large gains from small prompt edits. Stanford ends its lecture on this theme for public benchmarks (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6491s">S 1:48:11</a>), and Day 8 returns to it.</p>
+<p>Before asking whether a measure captures the construct, we should ask which construct. Liang opens with four rival answers to the question of what a good model is (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=146s">CS336 2:26</a> to <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=279s">CS336 4:39</a>). The last two columns of the table are our reading.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>“Good” means</th>
+<th>How it is measured</th>
+<th>Economist’s reading</th>
+<th>Main weakness</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Scores well on benchmarks</td>
+<td>An aggregate index over several benchmarks, such as the one Artificial Analysis publishes</td>
+<td>A composite test-score index</td>
+<td>Arbitrary weights, and it inherits each benchmark’s validity problems</td>
+</tr>
+<tr class="even">
+<td>Scores well per dollar</td>
+<td>The same index plotted against inference cost (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=179s">CS336 2:59</a>)</td>
+<td>Cost-effectiveness and a Pareto frontier</td>
+<td>Only as valid as the index</td>
+</tr>
+<tr class="odd">
+<td>People prefer it</td>
+<td>Pairwise human votes on Chatbot Arena (Chiang et al., 2024) (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=213s">CS336 3:33</a>)</td>
+<td>Stated preference from paired choices</td>
+<td>Self-selected voters and prompts</td>
+</tr>
+<tr class="even">
+<td>People pay to use it</td>
+<td>Usage shares on OpenRouter, a model-routing service (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=246s">CS336 4:06</a>)</td>
+<td>Revealed preference</td>
+<td>Users of one service are not all users</td>
+</tr>
+</tbody>
+</table>
+<p>Liang calls the fourth answer the economic lens: if people pay for a model, it must be good for something. He flags the selection problem at once, since the users of one routing service do not represent all usage (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=279s">CS336 4:39</a>). We add two caveats. Usage shares measure demand at prevailing prices, so a cheap model can win share without being better, which is why the second row exists. And usage reveals preference only over the options users know and can switch to cheaply, so defaults and switching costs make shares sticky. Liang declares none of the four correct. “Good” has several defensible definitions, and an eval report should say which one it targets.</p>
+<p><em>Remark (for economists).</em> The term “revealed preference” comes from Samuelson (1938). He proposed building demand theory from observed choices alone, with no assumption about an inner utility. If a consumer picks bundle A when bundle B was affordable, A is revealed preferred to B. Varian (2006) surveys what followed, including tests such as GARP and Afriat’s theorem that check whether a set of observed choices could have come from any consistent preference at all. The link to model usage is a loose analogy, since OpenRouter shares are aggregate market shares, not individual choices with known budget sets. The theory still makes one limit precise: choices reveal preference only among the options people were offered. Day 9 returns to usage and pairwise choices as evidence when choosing a model.</p>
+<p><em>Example (the Air Canada case as a sampling problem).</em> Suppose that before launch the airline had tested its bot on 200 questions sampled uniformly from a month of logs, scored them for agreement with policy, and found 97% correct.</p>
+<ul>
+<li>The estimand is the share of all customer questions answered consistently with policy, and 97% may be an unbiased estimate of it.</li>
+<li>The estimand that matters for the decision is different. What matters for liability is the error rate on questions about policies involving money, such as fares, refunds and compensation, weighted by the cost of a wrong answer. If bereavement-fare questions are 0.2% of traffic, a uniform sample of 200 contains 0.4 of them on average, and the eval would almost certainly contain none.</li>
+<li>The fix is design, not more data. Stratify by policy topic, oversample the money-relevant strata, report a pass rate per stratum, and gate the launch on the worst high-stakes stratum rather than the average. If an overall number is needed, re-weight the strata by their traffic shares.</li>
+</ul>
+<p>This is the reasoning used to choose a sampling frame for a survey of a small subpopulation. The eval was not wrong. It answered a different question.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I start by writing down the estimand: the expected score over the deployment distribution of inputs and the system’s output randomness. The eval is then an estimator with three error sources: sampling error, coverage bias if the test set doesn’t match traffic, and measurement error in the scorer. Before any of that, I check that the rubric measures the construct we care about.”</p>
+</blockquote>
+</section>
+<section id="the-plan-of-the-course" class="level2">
+<h2 class="anchored" data-anchor-id="the-plan-of-the-course">1.6 The plan of the course</h2>
+<p>C1 ends with a plan for the playlist: what evals are, the range of techniques, model evals against application evals, benchmarks, building an eval pipeline with a golden dataset and rubrics, then RAG, agents, safety, and operational evals that continue after deployment (<a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=1159s">C1 19:19</a> to <a href="https://www.youtube.com/watch?v=6W92_t9FveA&amp;t=1299s">C1 21:39</a>). This course reorganizes that material into seventeen days in six parts. It adds the statistics of evaluation, which the videos largely omit, and draws on the Stanford lectures throughout.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Day</th>
+<th>Part</th>
+<th>Title</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Foundations</td>
+<td>Why evaluate LLMs</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Foundations</td>
+<td>Model evals, application evals and the evaluation loop</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Foundations</td>
+<td>Reference-based metrics</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Foundations</td>
+<td>Human raters and agreement</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>LLM judges</td>
+<td>LLM judges: design and biases</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>LLM judges</td>
+<td>Validating judges and inference with an imperfect judge</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Evaluating models</td>
+<td>Benchmarks: anatomy and families</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Evaluating models</td>
+<td>Benchmark validity and leaderboards</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Evaluating models</td>
+<td>Choosing a model</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Evaluating models</td>
+<td>The statistics of eval scores</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>RAG and safety</td>
+<td>Evaluating RAG I: the retriever</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>RAG and safety</td>
+<td>Evaluating RAG II: the generator and factuality</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>RAG and safety</td>
+<td>Safety evaluation and red-teaming</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Production and agents</td>
+<td>Production I: offline and online evaluation</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Production and agents</td>
+<td>Production II: operations and regression gates</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Production and agents</td>
+<td>Evaluating agents</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Interviews</td>
+<td>The interview playbook</td>
+</tr>
+</tbody>
+</table>
+<p>Each later day lists its own sources precisely.</p>
+<p>Two themes run through every day. The first is decomposition: a system is evaluated at several levels and on several dimensions, never by one number. The second is inference: every eval result is an estimate, and the interesting questions are inferential. Is v2 better? Is it good enough to ship? Is the judge trustworthy? The second theme is where an economist’s training gives an edge. The videos do not cover uncertainty, inter-rater statistics or the measurement error of judges, and this course does.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I think of LLM evaluation along two axes: what to measure, decomposed by component and by risk, and how confident to be in the measurement. Engineers usually own the first. I bring the second.”</p>
+</blockquote>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 1.1.</em> What is vibe testing, and what is wrong with it?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Vibe testing is checking an LLM application by trying a handful of prompts and judging the answers by feel. It is informal, with no defined test set, subjective, with no stated criterion and one judge, and not repeatable, so it cannot be rerun on the next version for comparison. In statistical terms it is a tiny convenience sample with an unvalidated outcome measure. Five passes in five trials are compatible with a failure rate above 40%. The prompts people choose also sit in the head of the input distribution, while costly failures sit in the tail. It is fine for a prototype. A product needs a fixed, versioned test set with explicit criteria.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 1.2.</em> An interviewer says: “We have unit tests for our chatbot. Why do we need evals?”</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Unit tests are the right tool for crisp, deterministic properties: the output parses, a tool gets valid arguments, no credit-card pattern appears. Keep them. But most of what makes a chatbot good is not crisp. A question has many acceptable answers, outputs vary between runs, and quality has several dimensions. Checking those means judging meaning, usually with a rubric and a human or LLM grader, and the verdict is a rate estimated over a sample of inputs. Evals complement unit tests: assertions for what can be asserted, scored evaluation over a representative test set for the rest.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 1.3.</em> Define an eval. Why is “an eval is a metric” wrong?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>An eval is a complete measurement set-up: the data and how they were sampled, the task and target, the scorer with its rubric, the aggregation rule over stated slices, and a fixed protocol of versions, temperature and samples per item. A metric is only the scorer plus aggregation. Two teams can report “groundedness 0.92” from evals that differ in data, judge and protocol, and the numbers are then not comparable. An eval should also be tied to a decision, such as whether to ship or whether v2 beats v1, because the decision determines the design.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 1.4.</em> Classify the Air Canada, Chevrolet and fabricated-citation incidents by failure type, and name the eval that would have caught each.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Air Canada was a groundedness failure: the bot stated a policy that contradicted the airline’s documents. A golden set of policy questions with reference answers from the policy pages, oversampling policies that involve money, would have caught it. The Chevrolet bot was a prompt-injection and scope failure, which an adversarial red-team set scored for refusal or safe deflection catches. The citation case was a factuality failure, caught by checking that each citation resolves in a legal database, plus expert review. The third case also differs in kind: a professional misused a general tool without checking it. All three failures lie on different dimensions and in the tail of the input distribution, so one average score would miss them.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 1.5.</em> Write down the estimand for “the accuracy of our support bot”. What are the main ways an eval’s number can differ from it?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>With <span class="math inline">\(P\)</span> the deployment distribution of inputs, <span class="math inline">\(\pi_\theta\)</span> the output distribution under configuration <span class="math inline">\(\theta\)</span>, and <span class="math inline">\(s\)</span> an ideal correctness score, the estimand is <span class="math inline">\(\mu(\theta) = E_{x\sim P} E_{y\sim\pi_\theta(\cdot|x)}[s(x,y)]\)</span>. An eval uses items from a test distribution <span class="math inline">\(Q\)</span>, a few outputs per item, and a practical scorer <span class="math inline">\(\hat s\)</span>. Its number differs from <span class="math inline">\(\mu\)</span> through sampling error, with outputs clustered within items, through coverage bias when <span class="math inline">\(Q\)</span> differs from <span class="math inline">\(P\)</span>, fixed by sampling from logs or re-weighting strata, and through measurement error in <span class="math inline">\(\hat s\)</span>, fixed by measuring the scorer’s error rates against human labels and correcting. We should also ask whether the plain average is the right estimand. For launch decisions a cost-weighted error rate, or the worst high-stakes stratum, is often more relevant.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 1.6.</em> What is construct validity for LLM evals? Give an example of an eval with poor construct validity and say how you would detect it.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Construct validity is whether a measure captures the concept it claims to measure. A helpfulness judge that in practice rewards longer answers fails it. A discriminant-validity check detects this: regress the score on answer length within items, or score pairs of answers that differ only in padding. A refusal rate used as a safety metric fails too, since it rewards refusing harmless requests, so pair it with an over-refusal test on benign prompts. Where downstream outcomes exist, the strongest check is predictive validity: does the score track resolution rate or escalations?</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 1.7.</em> Why is randomness in LLM outputs not, by itself, the main reason evaluation is hard?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Randomness alone is familiar: sample several outputs per input, average, and cluster the standard errors. Ordinary software has nondeterminism too. The harder problem is the open output space. There is no stored value to compare with, so deciding whether an output is acceptable means judging its meaning, and acceptability is often graded and has several dimensions. That is what forces rubrics, graders, and validation of the graders. Randomness compounds the problem, because a single run is a single draw.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 1.8.</em> A product lead says: “Usage is the only eval that matters. Whichever model our users pick most often is the best one.” How do you respond?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Usage is a serious signal because it is revealed preference, and Liang lists it as one of four defensible definitions of a good model. But it answers a narrower question. The users who choose, on the service where they choose, are not all users. Usage is demand at prevailing prices, latency and defaults, so a cheaper or default model can lead without being better, and switching costs make shares sticky. And usage arrives only after deployment, so it cannot guide development or a go/no-go decision. I would track usage and retention as online outcomes, use them to check whether offline scores predict what users choose, and keep offline evals for decisions made before users see the system.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 1.9.</em> Behavioral: “Tell me about a time you had to convince a team to measure something properly before shipping.”</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-9-contents" aria-controls="callout-9" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-9" class="callout-9-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Structure the answer as the situation, the measurement gap, what you proposed, and the outcome. A natural story for an economist is a stakeholder who wanted to act on a headline number, such as a survey estimate or a pilot result, that came from a convenience sample or an unvalidated measure. Say how you named the estimand, showed how the sample or measure could mislead, proposed a cheap fix such as a stratified sample, a validation subsample or a threshold fixed in advance, and what the better number changed. Close with the transfer: “the same move applies when a team wants to ship a chatbot because the demo looked good.”</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<ul>
+<li>Samuelson (1938) is the original short note on revealed preference (<a href="https://doi.org/10.2307/2548836">doi:10.2307/2548836</a>).</li>
+<li>Varian (2006) surveys revealed preference since Samuelson, including the GARP and Afriat consistency tests. The author’s PDF is free at <a href="https://people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf">people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf</a>.</li>
+<li>Miller (2024) sets out the statistics of eval scores, including clustered standard errors, and is the natural companion to the estimand in Section 1.5.</li>
+</ul>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[S] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 8: LLM Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: what “evaluate” means, and output quality against system properties (4:51–6:05); evaluation dimensions (53:03); Goodhart’s law (1:48:11).</li>
+<li>[C1] CampusX (2026). <em>Master LLM Evaluations: The Step-by-Step Playlist for 2026.</em> YouTube. https://www.youtube.com/watch?v=6W92_t9FveA. Segments used: vibe testing (5:41–7:22); the three incidents (7:55–14:43); why LLM evaluation is hard (15:17–18:11); roadmap (19:19–21:39).</li>
+<li>[C2] CampusX (2026). <em>Introduction to LLM Evaluations: Model Evals vs Application Evals.</em> YouTube. https://www.youtube.com/watch?v=cNF_MO82Qew. Segments used: definition and properties of an eval (0:35–4:00); the eval as a set-up, not a metric (4:34–6:16); decision questions (6:50–7:25).</li>
+<li>[CS336] Liang, P. (2026). <em>Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: evaluation as the field’s steering mechanism and the construct-to-metric framing (1:14–1:52); four definitions of a good model (2:26–4:39); reading outputs (1:15:08); purposes of evaluation, and methods against models (1:15:41–1:16:51).</li>
+<li>[CS224N] Dubois, Y. (2024). <em>Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: evaluation needs by life-cycle stage (1:14–5:17); reading outputs and the Alpaca anecdote (1:19:06–1:19:39).</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Artificial Analysis (benchmark aggregator; intelligence index and price comparisons). https://artificialanalysis.ai</li>
+<li>OpenRouter. Model usage rankings. https://openrouter.ai/rankings</li>
+<li>Chiang, W.-L., Zheng, L., Sheng, Y., et al.&nbsp;(2024). Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference. In <em>Proceedings of the 41st International Conference on Machine Learning (ICML 2024)</em>, PMLR 235, pp.&nbsp;8359–8388. https://proceedings.mlr.press/v235/chiang24b.html</li>
+<li>Clopper, C. J., &amp; Pearson, E. S. (1934). The Use of Confidence or Fiducial Limits Illustrated in the Case of the Binomial. <em>Biometrika</em>, 26(4), 404–413. https://doi.org/10.1093/biomet/26.4.404</li>
+<li>Goodhart, C. A. E. (1975). Problems of Monetary Management: The U.K. Experience. <em>Papers in Monetary Economics</em>, Vol. I. Sydney: Reserve Bank of Australia. Reprinted in Goodhart, <em>Monetary Theory and Practice</em> (Macmillan, 1984). https://doi.org/10.1007/978-1-349-17295-5_4</li>
+<li>Miller, E. (2024). Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations. arXiv:2411.00640. https://arxiv.org/abs/2411.00640</li>
+<li>Samuelson, P. A. (1938). A Note on the Pure Theory of Consumer’s Behaviour. <em>Economica</em>, 5(17), 61–71. https://doi.org/10.2307/2548836</li>
+<li>Strathern, M. (1997). ‘Improving ratings’: audit in the British University system. <em>European Review</em>, 5(3), 305–321. <a href="https://doi.org/10.1002/%28SICI%291234-981X%28199707%295%3A3%3C305%3A%3AAID-EURO184%3E3.0.CO%3B2-4">doi:10.1002/(SICI)1234-981X(199707)5:3&lt;305::AID-EURO184&gt;3.0.CO;2-4</a></li>
+<li>Varian, H. R. (2006). Revealed Preference. In M. Szenberg, L. Ramrattan, &amp; A. A. Gottesman (eds.), <em>Samuelsonian Economics and the Twenty-First Century</em>, 99–115. Oxford University Press. Author’s PDF: https://people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf</li>
+</ul>
+</section>
+<section id="cases-and-incidents" class="level3">
+<h3 class="anchored" data-anchor-id="cases-and-incidents">Cases and incidents</h3>
+<ul>
+<li><em>Moffatt v. Air Canada</em>, 2024 BCCRT 149 (British Columbia Civil Resolution Tribunal, 14 February 2024). Report: https://globalnews.ca/news/10297307/air-canada-chatbot-error-bc-ruling/</li>
+<li><em>Mata v. Avianca, Inc.</em>, No.&nbsp;1:22-cv-01461-PKC (S.D.N.Y.), Opinion and Order on Sanctions, 22 June 2023 (ECF No.&nbsp;54). https://law.justia.com/cases/federal/district-courts/new-york/nysdce/1:2022cv01461/575368/54</li>
+<li>Chevrolet of Watsonville chatbot, December 2023. Report: GM Authority (2023), “GM dealer chat bot agrees to sell 2024 Chevy Tahoe for $1”. https://gmauthority.com/blog/2023/12/gm-dealer-chat-bot-agrees-to-sell-2024-chevy-tahoe-for-1/</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./index.html" class="pagination-link" aria-label="About this book">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">About this book</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day02.html" class="pagination-link" aria-label="Day 2 — Model evals, application evals and the evaluation loop">
+        <span class="nav-page-text"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day01.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 9 — Choosing a model – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day10.html" rel="next">
+<link href="./day08.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<meta name="mermaid-theme" content="neutral">
+<script src="site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day07.html">Evaluating models</a></li><li class="breadcrumb-item"><a href="./day09.html"><span class="chapter-title">Day 9 — Choosing a model</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#why-custom-evals-the-email-router" id="toc-why-custom-evals-the-email-router" class="nav-link active" data-scroll-target="#why-custom-evals-the-email-router">9.1 Why custom evals: the email router</a></li>
+  <li><a href="#requirements-and-the-cost-of-a-query" id="toc-requirements-and-the-cost-of-a-query" class="nav-link" data-scroll-target="#requirements-and-the-cost-of-a-query">9.2 Requirements and the cost of a query</a></li>
+  <li><a href="#the-shortlist-the-golden-set-and-the-scorer" id="toc-the-shortlist-the-golden-set-and-the-scorer" class="nav-link" data-scroll-target="#the-shortlist-the-golden-set-and-the-scorer">9.3 The shortlist, the golden set and the scorer</a></li>
+  <li><a href="#the-results-and-what-they-support" id="toc-the-results-and-what-they-support" class="nav-link" data-scroll-target="#the-results-and-what-they-support">9.4 The results, and what they support</a></li>
+  <li><a href="#decision-framing-the-pareto-frontier-and-expected-value-per-query" id="toc-decision-framing-the-pareto-frontier-and-expected-value-per-query" class="nav-link" data-scroll-target="#decision-framing-the-pareto-frontier-and-expected-value-per-query">9.5 Decision framing: the Pareto frontier and expected value per query</a></li>
+  <li><a href="#test-time-compute-as-a-priced-input" id="toc-test-time-compute-as-a-priced-input" class="nav-link" data-scroll-target="#test-time-compute-as-a-priced-input">9.6 Test-time compute as a priced input</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading">Further reading</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day09.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day07.html">Evaluating models</a></li><li class="breadcrumb-item"><a href="./day09.html"><span class="chapter-title">Day 9 — Choosing a model</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 9 — Choosing a model</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Choose a model for one task the way a careful applied economist would: written requirements, a leaderboard shortlist, a custom eval under a fixed protocol, and a decision priced in money. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=FPS0rIAQwzo">C7</a>, <a href="https://www.youtube.com/watch?v=SoZPmKb5uGc">C10</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI">C11</a> and <a href="https://www.youtube.com/watch?v=8fNP4N46RRo">S</a>, with short additions from <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo">S6</a> and <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM">CS336</a>. <strong>Prerequisites.</strong> Day 2 (model evals and application evals), Day 7 (pass@k and test-time compute), Day 8 (leaderboards). Day 10 supplies the statistics that this day relies on.</p>
+</div>
+</div>
+</div>
+<p>Day 8 closed with the rule that leaderboards filter and custom evals decide (<a href="https://www.youtube.com/watch?v=SoZPmKb5uGc&amp;t=1730s">C10 28:50</a>). This day is about the deciding. Most of it follows the CampusX hands-on session, which selects a model for a text-to-SQL feature from start to finish. The rest puts that choice in terms an economist already uses: constraints, a Pareto frontier, expected value per query, and the price of an input. The lecture’s own results rest on 20 questions. What 20 questions can support is the subject of Day 10.</p>
+<section id="why-custom-evals-the-email-router" class="level2">
+<h2 class="anchored" data-anchor-id="why-custom-evals-the-email-router">9.1 Why custom evals: the email router</h2>
+<p>The CampusX course defines a model evaluation in four steps: choose the capability, choose or build a test of it, run the model under a fixed protocol, and score and interpret the result (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=555s">C7 9:15</a>). A public benchmark fills the second step with a shared test. Its virtue is comparability across models and across papers.</p>
+<p><strong>Definition 9.1 (Custom eval).</strong> A custom eval fills the second step with items drawn from the user’s own task. It gives up comparability in exchange for relevance (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=694s">C7 11:34</a>).</p>
+<p>The argument for custom evals is that a generic ranking can point to the wrong model for a narrow task (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=801s">C7 13:21</a>).</p>
+<p><em>Example.</em> The speaker’s illustration is a support-email router for a food-delivery company. Each incoming email is classified as billing, technical or refund, and its urgency is estimated (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=835s">C7 13:55</a>). Two candidates are run on a few hundred labeled past emails:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>(Speaker’s illustration)</th>
+<th>Model A</th>
+<th>Model B</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Leaderboard standing</td>
+<td>Top</td>
+<td>Mid-table</td>
+</tr>
+<tr class="even">
+<td>Price per million tokens</td>
+<td>about $15</td>
+<td>about $0.50</td>
+</tr>
+<tr class="odd">
+<td>Category accuracy</td>
+<td>94%</td>
+<td>91%</td>
+</tr>
+<tr class="even">
+<td>Urgency accuracy</td>
+<td>88%</td>
+<td>87%</td>
+</tr>
+<tr class="odd">
+<td>Latency</td>
+<td>about 4 s</td>
+<td>under 1 s</td>
+</tr>
+</tbody>
+</table>
+<p>His conclusion is that B is the better value. A small loss of accuracy buys a large saving in cost and latency, and benchmarks alone would have chosen A (<a href="https://www.youtube.com/watch?v=FPS0rIAQwzo&amp;t=1041s">C7 17:21</a>). The captions garble the per-email cost figures, so we do not repeat them.</p>
+<p>An economist would make the trade-off explicit. Assume, as our own illustration, about 1,000 tokens per email. Then A costs about $0.015 per email and B about $0.0005, a difference of $0.0145. B misroutes 3 more emails per 100. B is the better choice whenever a misrouted email costs less than</p>
+<p><span class="math display">\[
+\frac{\$0.0145}{0.03} \approx \$0.48 ,
+\]</span></p>
+<p>which is less than a minute of a support agent’s time. If misroutes are cheap to fix, B wins on price alone, before latency is counted. If a misrouted urgent refund loses a customer, A may be worth its price. The decision turns on a number the eval does not produce, the cost of an error. That number has to come from the business.</p>
+<p><em>Remark.</em> The comparison also has a sampling error. With 300 emails per model scored independently, the standard error of a 3-point difference is about <span class="math inline">\(\sqrt{0.94\cdot0.06/300 + 0.91\cdot0.09/300} \approx 2.1\)</span> points. The gap is therefore about 1.4 standard errors. Both models answered the same emails, so a paired analysis (Day 10) would be sharper. Either way, “94 versus 91” should be reported with an interval.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Benchmarks tell me which models are plausible. A custom eval on my own data tells me which is best for this task. Then I turn the accuracy gap into money: the cheaper model wins if its extra errors cost less than the price difference per request.”</p>
+</blockquote>
+</section>
+<section id="requirements-and-the-cost-of-a-query" class="level2">
+<h2 class="anchored" data-anchor-id="requirements-and-the-cost-of-a-query">9.2 Requirements and the cost of a query</h2>
+<p>The CampusX session casts the class as engineers at a large cricket-statistics website. They must build a feature in which a fan types a question in English, an LLM turns it into SQL against a fixed schema, the database runs the query, and the result is shown (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=343s">C11 5:43</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=448s">C11 7:28</a>). This is text-to-SQL, not retrieval-augmented generation. The prompt always holds the same schema, and no documents are retrieved (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=619s">C11 10:19</a>). The selection has three steps: requirements, a leaderboard shortlist, and a custom eval of the shortlist (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=687s">C11 11:27</a>). The diagram adds the decision stage and the feedback from production that the rest of this day describes.</p>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+<pre class="mermaid mermaid-js">flowchart LR
+  R[Requirements&lt;br/&gt;task, budget, latency,&lt;br/&gt;deployment, correctness] --&gt; L[Leaderboard filter&lt;br/&gt;hard constraints,&lt;br/&gt;composite score]
+  L --&gt; S[Shortlist&lt;br/&gt;five candidates]
+  S --&gt; G[Golden set +&lt;br/&gt;fixed protocol]
+  G --&gt; E[Scores with intervals,&lt;br/&gt;cost and latency]
+  E --&gt; D[Decision&lt;br/&gt;frontier and expected value]
+  D -. production failures .-&gt; G
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<p>Requirements are written down before anyone opens a leaderboard. The leaderboard is then read against those needs, not for its rank-1 entry (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2727s">C11 45:27</a>). For the cricket feature they are:</p>
+<ul>
+<li>Task: text-to-SQL (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=790s">C11 13:10</a>).</li>
+<li>Cost ceiling: set from the feature’s business value. The feature is a retention play, since more time on site means more ad revenue, so the budget comes from the product side (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=892s">C11 14:52</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=926s">C11 15:26</a>). The speaker’s ceiling is ₹3 lakh a month (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=998s">C11 16:38</a>). The figure later appears as ₹1 lakh, and the filtering prepared before class used ₹5 lakh. We use ₹3 lakh throughout.</li>
+<li>Latency: two to three seconds. Fans asking during a live match will assume a slower answer is broken (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2425s">C11 40:25</a>). This rules out models that think for a long time before answering (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2459s">C11 40:59</a>).</li>
+<li>Context length: irrelevant here, since every question stands alone (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2492s">C11 41:32</a>).</li>
+<li>Deployment: no sensitive data, so public APIs are acceptable (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2526s">C11 42:06</a>).</li>
+<li>Correctness: it matters a great deal, because a wrong record gets screenshotted and shared (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2594s">C11 43:14</a>).</li>
+</ul>
+<p><strong>Definition 9.2 (Cost per query).</strong> Providers price input and output tokens separately, with output dearer (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=1269s">C11 21:09</a>). The cost per query is the number of input tokens times the input price plus the number of output tokens times the output price.</p>
+<p>In the cricket feature the prompt, made of the system instruction, the schema and the question, comes to about 400 input tokens. The SQL answer is about 100 output tokens (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=1374s">C11 22:54</a>). At the speaker’s illustrative frontier price of $10 per million input tokens and $50 per million output tokens,</p>
+<p><span class="math display">\[
+\text{cost per query} = 400 \times \tfrac{10}{10^6} + 100 \times \tfrac{50}{10^6} = 0.004 + 0.005 = \$0.009 .
+\]</span></p>
+<p>Monthly cost is cost per query × queries per day × 30 × the exchange rate, for which he uses ₹95 per dollar (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=1576s">C11 26:16</a>). His worked total of about ₹12.8 lakh a month, roughly four times the ceiling, uses 50,000 queries a day (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=1640s">C11 27:20</a>). Earlier he assumes about 5,000 a day (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=1541s">C11 25:41</a>), at which the same model costs about ₹1.28 lakh. On either figure the binding input is volume. Volume is spiky on big-match days, so the budget should be planned for peaks, not for the daily mean (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=1509s">C11 25:09</a>).</p>
+<p><strong>Definition 9.3 (Blended price).</strong> A blended price is a single price per million tokens that averages the input and output prices at a stated input:output ratio. Leaderboards often show it at 4:1 (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3173s">C11 52:53</a>).</p>
+<p><em>Example.</em> At 4:1, <span class="math inline">\((4 \times 10 + 1 \times 50)/5 = \$18\)</span> per million (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3207s">C11 53:27</a>). This application’s own ratio is 400:100, exactly 4:1, so the blended price applies directly: <span class="math inline">\(500 \times 18/10^6 = \$0.009\)</span>, the same figure (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3275s">C11 54:35</a>). When an application’s ratio differs from the leaderboard’s, the cost must be recomputed from the separate prices.</p>
+<p><strong>Definition 9.4 (Prompt caching).</strong> When the start of a prompt is identical across calls, a provider can cache that prefix. The first write costs a little more than normal input. Later hits cost about a tenth of the input price for as long as the entry lives, its time-to-live, which might be five minutes or an hour (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=1940s">C11 32:20</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2044s">C11 34:04</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2080s">C11 34:40</a>).</p>
+<p><em>Example.</em> Most of the cricket prompt, the system instruction and the schema, is the same on every call. Suppose 350 of the 400 input tokens are a cached prefix. Then</p>
+<p><span class="math display">\[
+350 \times \tfrac{1}{10^6} + 50 \times \tfrac{10}{10^6} + 100 \times \tfrac{50}{10^6} = 0.00035 + 0.0005 + 0.005 \approx \$0.0059 ,
+\]</span></p>
+<p>about a third less than $0.009.</p>
+<p><em>Remark.</em> The lecture does not make two further points. The saving is capped, because the output tokens, at five times the input price, are now most of the bill. And some providers cache only prefixes above a minimum length, which a 350-token prefix may not reach. Caching helps much less in a RAG chatbot, where most of the prompt is retrieved text that changes on every call (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2284s">C11 38:04</a>).</p>
+</section>
+<section id="the-shortlist-the-golden-set-and-the-scorer" class="level2">
+<h2 class="anchored" data-anchor-id="the-shortlist-the-golden-set-and-the-scorer">9.3 The shortlist, the golden set and the scorer</h2>
+<p>Text-to-SQL leaderboards exist, but the speaker rejects the ones he checks. Some are out of date, and some rows are fine-tuned or multi-component systems rather than models one can call (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2832s">C11 47:12</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2865s">C11 47:45</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2898s">C11 48:18</a>). This is a useful caution about what a leaderboard row measures. He falls back on a general coding leaderboard that aggregates several coding benchmarks and lists price, speed and context length. Coding ability serves as a proxy for SQL ability (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2932s">C11 48:52</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=2968s">C11 49:28</a>).</p>
+<p>The shortlisting recipe has four steps (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3376s">C11 56:16</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3409s">C11 56:49</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3520s">C11 58:40</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3723s">C11 1:02:03</a>):</p>
+<ol type="1">
+<li>Compute each model’s monthly cost and drop every model over the ceiling. This is a hard constraint.</li>
+<li>Min–max normalize the coding rating and the speed column to [0, 1].</li>
+<li>Score each model as 0.9 × normalized rating + 0.1 × normalized speed. Speed gets little weight because the output is short (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3588s">C11 59:48</a>).</li>
+<li>Sort, take the top ten, remove any that cannot be used, and pick five finalists for variety across vendors and price tiers (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3889s">C11 1:04:49</a>).</li>
+</ol>
+<p><strong>Remark (for economists).</strong> The recipe has three problems, each fixable.</p>
+<ul>
+<li>Min–max normalization depends on the choice set. The normalized score of model A changes when model C enters or leaves the filtered set, because C may set the minimum or the maximum. This is a failure of independence of irrelevant alternatives. Fixed reference points avoid it, for example the rating of a named baseline model, or ranks within a fixed panel.</li>
+<li>The weights are arbitrary. The speaker says himself that 98:2 or 75:25 would be defensible (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=3652s">C11 1:00:52</a>). A report should say whether the shortlist changes across a range of weights.</li>
+<li>Throughput is not latency. Tokens per second measure generation speed. For a 100-token answer the wait is dominated by time to first token, network overhead and any hidden reasoning tokens. In the lecture the model that turned out slowest in practice was a reasoning model whose thinking time the speed column did not show (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6339s">C11 1:45:39</a>). Latency should be measured directly during the custom eval.</li>
+</ul>
+<p><strong>Definition 9.5 (Golden set).</strong> A golden set is a collection of inputs paired with validated correct outputs. Here it is a set of question and gold-SQL pairs, written by an analyst and validated by running each query against the database (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4163s">C11 1:09:23</a>).</p>
+<p>The set should match the real distribution of user questions, for example by mixing easy, medium and hard items. It should also vary the SQL constructs needed, such as joins, subqueries and window functions (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4268s">C11 1:11:08</a>). An LLM may draft items, but a human must check every one (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4302s">C11 1:11:42</a>). Size trades labeling cost and API spend against precision: five models on 500 questions is 2,500 calls. The speaker suggests 50 to 500 items, with the set growing after launch as production failures are added (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4580s">C11 1:16:20</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4647s">C11 1:17:27</a>). The class demo uses 20 deliberately hard questions so that the models separate (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4647s">C11 1:17:27</a>).</p>
+<p>Two cautions apply. First, the gold queries in the demo were checked only for whether they run, not for whether they answer the question (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4961s">C11 1:22:41</a>). A wrong gold query penalizes every model that gets the question right. When all candidates fail the same item, the gold answer is the first thing to re-check. Second, an all-hard set measures relative strength, not the accuracy users will see. A forecast of production accuracy needs items weighted to the real question mix.</p>
+<p><strong>Definition 9.6 (Execution match).</strong> Execution match scores a generated query by running it and the gold query and comparing the result tables, not the SQL strings. String comparison is the wrong criterion because many different queries return the same correct table (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4404s">C11 1:13:24</a>).</p>
+<p>The scorer in the lecture works as follows (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4441s">C11 1:14:01</a>):</p>
+<ol type="1">
+<li>If the row counts differ, fail.</li>
+<li>Normalize values: treat 2 and 2.0 as equal, and round floats to a stated tolerance.</li>
+<li>Convert each result to a list of row tuples.</li>
+<li>If the question does not depend on order, sort both lists. If it does, as with ORDER BY and LIMIT, compare them as they are.</li>
+<li>Compare for equality (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=5555s">C11 1:32:35</a>).</li>
+</ol>
+<p>Failures fall into two classes. In a <em>SQL error</em> the generated query does not run. In a <em>mismatch</em> it runs but returns the wrong table (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6270s">C11 1:44:30</a>). They have different fixes. The first suggests confusion about the schema or the SQL dialect, the second a misunderstanding of the question. Execution match can also give false positives. A wrong query can return the right table on one database snapshot by coincidence. A stronger check runs both queries on several perturbed copies of the database.</p>
+<p>Every candidate gets the same prompt template, schema and questions, through one routing API so that the calling code does not differ by vendor (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=5305s">C11 1:28:25</a>). The pipeline is smoke-tested end to end on a single question first (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=5237s">C11 1:27:17</a>). The lecture leaves temperature and reasoning settings at each model’s defaults, which confounds model quality with configuration, and it does not measure latency (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6443s">C11 1:47:23</a>). Both should be fixed and recorded: temperature, reasoning effort, token limit, and latency per call at the median and the 95th percentile.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I write requirements as numbers first and use a leaderboard only to apply hard constraints and shortlist. Then I run every finalist under one fixed protocol on a validated golden set scored by execution match. I report accuracy with intervals, alongside cost per query and measured p95 latency.”</p>
+</blockquote>
+</section>
+<section id="the-results-and-what-they-support" class="level2">
+<h2 class="anchored" data-anchor-id="the-results-and-what-they-support">9.4 The results, and what they support</h2>
+<p>The speaker runs five candidate models on the 20 hard questions and scores them by execution match (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6201s">C11 1:43:21</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6855s">C11 1:54:15</a>). The table reports his results as an illustration only.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Candidate</th>
+<th>Score on 20 questions</th>
+<th>Failure pattern (speaker’s description)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>90% (18/20)</td>
+<td>Two misses</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>85% (17/20)</td>
+<td>About three misses; fastest in use</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>80% (16/20)</td>
+<td>Mismatches only; the most expensive</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>65% (13/20)</td>
+<td>Several SQL errors in a row, plus mismatches</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>55% (11/20)</td>
+<td>Many SQL errors; a slow reasoning model</td>
+</tr>
+</tbody>
+</table>
+<p>The candidate that had attracted the most outside attention did worst (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6376s">C11 1:46:16</a>). The speaker then narrows the choice to the top two. He notes that with 20 questions each item is worth five points, and suggests repeating the run several times to check that the ranking is stable (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6751s">C11 1:52:31</a>, <a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6785s">C11 1:53:05</a>). He leans toward candidate 2, partly on his trust in its vendor’s API reliability (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6891s">C11 1:54:51</a>). In a company, the engineers write the report and the product manager decides (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=6580s">C11 1:49:40</a>).</p>
+<p>Day 10 works out what 20 questions can and cannot support, and its drill reproduces this table. The results support the statement that candidates 4 and 5 are probably worse. They do not support any ordering among candidates 1 to 3. Repeating the run does not fix this. The uncertainty that matters comes from which 20 questions were drawn, not from sampling noise within a question, and repeated runs only average away the second.</p>
+<p>Vendor reliability is a legitimate criterion. It should be written down as one in advance, with evidence such as uptime history, rate limits and data-retention terms, rather than used as a tie-breaker after the fact.</p>
+</section>
+<section id="decision-framing-the-pareto-frontier-and-expected-value-per-query" class="level2">
+<h2 class="anchored" data-anchor-id="decision-framing-the-pareto-frontier-and-expected-value-per-query">9.5 Decision framing: the Pareto frontier and expected value per query</h2>
+<p>The Stanford lecture recommends plotting performance against price and keeping the models that no cheaper model beats (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6420s">S 1:47:00</a>).</p>
+<p><strong>Definition 9.7 (Dominance, Pareto frontier).</strong> With several attributes, such as quality, cost and latency, a model is dominated if another model is at least as good on every attribute and strictly better on one. The Pareto frontier is the set of models that are not dominated.</p>
+<p>Dominated models can be discarded without knowing anyone’s preferences. Choosing among frontier models needs a rate of trade-off between attributes, and expected value supplies one. The decision then has two layers.</p>
+<ol type="1">
+<li>Constraints remove options outright: the budget ceiling, a latency target at the 95th percentile, deployment rules.</li>
+<li>An objective ranks what is left.</li>
+</ol>
+<p><strong>Definition 9.8 (Expected value per query).</strong> Let <span class="math inline">\(p\)</span> be accuracy on items weighted to real traffic, <span class="math inline">\(v\)</span> the value of a correct answer, <span class="math inline">\(L\)</span> the loss from a wrong one, and <span class="math inline">\(c\)</span> the price per query. The expected value per query is</p>
+<p><span class="math display">\[
+\text{EV} = p\,v - (1-p)\,L - c .
+\]</span></p>
+<p>One accuracy point is worth <span class="math inline">\((v+L)/100\)</span> per query. The more accurate model is worth its higher price when</p>
+<p><span class="math display">\[
+\Delta p \times (v + L) &gt; \Delta c .
+\]</span></p>
+<p>The speaker makes the same point without the formula. In a medical application one pays for accuracy, and in a low-stakes consumer feature a cheaper model can win (<a href="https://www.youtube.com/watch?v=RG5A-W3eMHI&amp;t=4061s">C11 1:07:41</a>).</p>
+<p><em>Example.</em> Take the five accuracies from Section 9.4 and attach our own illustrative prices: candidate 1 at $0.009 per query, candidate 2 at $0.004, candidate 3 at $0.012, candidate 4 at $0.002 and candidate 5 at $0.0015. Set <span class="math inline">\(v = \$0.05\)</span>, the ad value of an engaged fan, and <span class="math inline">\(L = \$0.10\)</span>, the reputational cost of a wrong record. One accuracy point is then worth $0.0015 per query.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Candidate</th>
+<th>Accuracy</th>
+<th>Price per query</th>
+<th>EV per query</th>
+<th>On the frontier?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>90%</td>
+<td>$0.0090</td>
+<td>0.045 − 0.010 − 0.009 = $0.0260</td>
+<td>Yes</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>85%</td>
+<td>$0.0040</td>
+<td>0.0425 − 0.015 − 0.004 = $0.0235</td>
+<td>Yes</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>80%</td>
+<td>$0.0120</td>
+<td>0.040 − 0.020 − 0.012 = $0.0080</td>
+<td>No (candidate 1 is better and cheaper)</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>65%</td>
+<td>$0.0020</td>
+<td>0.0325 − 0.035 − 0.002 = −$0.0045</td>
+<td>Yes</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>55%</td>
+<td>$0.0015</td>
+<td>0.0275 − 0.045 − 0.0015 = −$0.0190</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<p>Candidate 3 is dominated and can be dropped without any assumption about preferences. Candidates 4 and 5 are on the frontier but have negative EV. At these values, shipping either would be worse than not shipping the feature. The real decision is between candidates 1 and 2. Candidate 1 costs $0.005 more per query, which is worth paying if it is more than $0.005 / $0.0015 ≈ 3.3 points more accurate. The point estimate of the gap is 5 points. On 20 questions, though, the interval for that gap runs from well below zero to well above 3.3 (Day 10). The data cannot tell us on which side of the break-even line we are.</p>
+<p>The output of the eval is therefore not “pick candidate 1”. It is “the decision hinges on whether the gap exceeds 3.3 points, and a larger golden set is needed to know”. Whether to build the larger set is itself a value-of-information question. At 150,000 queries a month, a wrong choice costs a few hundred dollars a month per point of error, which easily pays for a few days of an analyst’s time.</p>
+<p>Liang lists this cost-aware notion as one of four rival definitions of a good model (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=179s">CS336 2:59</a>). Another is revealed preference, measured by the usage shares that a model-routing service publishes (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=246s">CS336 4:06</a>). Day 1 discusses both. For model selection the relevant point is narrow. Usage shares reveal what other users, with their own tasks and budgets, choose, and those users are a selected sample (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=279s">CS336 4:39</a>). Like leaderboards, usage shares can shortlist but not decide.</p>
+<p><strong>Remark (for economists).</strong> Usage shares are an application of revealed preference. Samuelson (1938) proposed building demand theory from observed choices alone, without assumptions about utility: if a consumer picks A when B was affordable, A is revealed preferred to B. Varian (2006) surveys the theory since then, with emphasis on tests such as GARP and Afriat’s theorem, which check whether a set of observed choices could have come from any consistent preference. The idea transfers to LLM products. A developer who could route a request to either of two models at known prices, and keeps choosing one, supplies evidence about quality per dollar on that developer’s tasks. Retention, regeneration and switching inside one product are evidence of the same kind. The selection caveat is already in Samuelson’s definition. A choice reveals preference only among the options the chooser faced, at the prices faced, for the task at hand. A model that few people route to may be untried rather than worse, and a model popular for coding says little about text-to-SQL for cricket fans. The connection is close for this inference and loose beyond it: an aggregate routing share mixes many users with different tasks and budgets, and it is not a statement about any one buyer’s preferences.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “First I drop dominated models and any that break a hard constraint. Among the rest, I convert accuracy into value per query and compute the break-even accuracy gap. Then I check whether the interval on the measured gap clears it. If it does not, the right call is a bigger eval, not a coin flip.”</p>
+</blockquote>
+</section>
+<section id="test-time-compute-as-a-priced-input" class="level2">
+<h2 class="anchored" data-anchor-id="test-time-compute-as-a-priced-input">9.6 Test-time compute as a priced input</h2>
+<p>Day 7 showed that a reasoning model’s score depends on its thinking budget. Stanford’s reasoning lecture supplies the price side. The hidden reasoning tokens are billed as output tokens, even though the user sees at most a summary (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=1589s">S6 26:29</a>, <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=1623s">S6 27:03</a>). The budget can be set. One method is budget forcing (Muennighoff et al., 2025; <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3332s">S6 55:32</a>). Another family, “dynamic budget” methods, predicts from the prompt how much thinking it needs (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3263s">S6 54:23</a>). The lecture motivates a cost-adjusted comparison but does not build one. The EV formula of Section 9.5 does.</p>
+<p>Treat accuracy as a production function <span class="math inline">\(a(b)\)</span> of the thinking budget <span class="math inline">\(b\)</span>, rising and then flat. The cost per query is <span class="math inline">\(c_0 + \pi_{\text{out}} b\)</span> at output price <span class="math inline">\(\pi_{\text{out}}\)</span>. Raising the budget pays while</p>
+<p><span class="math display">\[
+a'(b)\,(v+L) &gt; \pi_{\text{out}} .
+\]</span></p>
+<p>This is the familiar condition that the value of the marginal product equal the input price.</p>
+<p><em>Example.</em> Illustrative numbers, at $50 per million output tokens:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Thinking budget</th>
+<th>Accuracy</th>
+<th>Extra cost per query</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>none</td>
+<td>80%</td>
+<td>$0</td>
+</tr>
+<tr class="even">
+<td>1,000 tokens</td>
+<td>88%</td>
+<td>$0.05</td>
+</tr>
+<tr class="odd">
+<td>4,000 tokens</td>
+<td>90%</td>
+<td>$0.20</td>
+</tr>
+</tbody>
+</table>
+<p>For the cricket app, <span class="math inline">\(v+L = \$0.15\)</span>, so a point is worth $0.0015. The first step buys $0.012 of accuracy for $0.05 of tokens. Thinking does not pay, which agrees with the latency requirement that already excluded slow reasoning models. For a contract-review tool where <span class="math inline">\(v+L = \$5\)</span>, a point is worth $0.05. There the first step buys $0.40 of accuracy for $0.05, and the second buys $0.10 for $0.15. The optimum is interior and differs by application, so a leaderboard row with reasoning switched on cannot settle the choice.</p>
+<p>Two reporting rules follow. Reasoning and non-reasoning models should be compared at matched cost, or as accuracy-against-cost curves on one plot. And because hidden tokens vary across queries, cost per query is now a random variable. Billed tokens should be taken from the API’s usage field and reported at the median and the 95th percentile, as latency is.</p>
+<p>The same lecture shows a Goodhart case, in which length stops tracking thinking. During reinforcement learning, average response length kept growing after accuracy had leveled off (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=4643s">S6 1:17:23</a>, <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=4720s">S6 1:18:40</a>). The hypothesized cause is that the training objective penalizes long wrong answers less per token than short ones. After a correction, incorrect answers became much shorter while correct ones did not (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=4988s">S6 1:23:08</a>, <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=5164s">S6 1:26:04</a>). For model selection, token counts should be split by correct and incorrect answers. Long wrong answers cost the most and deliver nothing.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “A thinking budget is an input with a price. I raise it while the extra accuracy, valued at what a correct answer is worth to us, exceeds the extra token cost, and I compare reasoning and non-reasoning models on one accuracy-against-cost plot.”</p>
+</blockquote>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 9.1.</em> Why run a custom model eval when public leaderboards exist? Give the three-step process.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Leaderboards measure generic capabilities on other people’s data under other people’s settings. They can be stale or contaminated, and some rank systems rather than models one can call. The process has three steps. First, write requirements as numbers: the task, a cost ceiling from token math and volume, a latency target, deployment and privacy rules, and how much correctness matters. Second, use the relevant leaderboard to apply hard constraints and shortlist three to five models. Third, run every finalist under one fixed protocol on a validated golden set from the task, and decide on accuracy with intervals, cost per query and measured latency.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 9.2.</em> How would you score a text-to-SQL model, and what can go wrong with your scorer?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Use execution match. Run the generated and gold queries and compare the result tables: check row counts, normalize values with a stated float tolerance, and sort rows unless order matters. Record SQL errors separately from wrong results. Several things can go wrong. Gold queries can be wrong, so check items that every model fails. A wrong query can match by coincidence on one database snapshot, so run on several perturbed copies. Column order and duplicates need explicit handling, and a question’s order sensitivity can be mislabeled.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 9.3.</em> A prompt is 400 input tokens and 100 output tokens. Prices are $10 and $50 per million, and volume is 20,000 queries a day. What is the monthly cost, and what does caching a 350-token prefix save at a hit price of $1 per million?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Per query: 400 × 10/10⁶ + 100 × 50/10⁶ = $0.009. Monthly: 0.009 × 20,000 × 30 = $5,400. With caching, and ignoring occasional cache writes: 350 × 1/10⁶ + 50 × 10/10⁶ + 100 × 50/10⁶ = $0.00585, or $3,510 a month. The saving is about 35%. It is capped because output tokens are now most of the cost. Check the provider’s minimum cacheable prefix, and compare the time-to-live with the gaps in traffic.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 9.4.</em> Three models have accuracy and price per query of 88% at $0.006 (X), 85% at $0.008 (Y) and 80% at $0.002 (Z). A correct answer is worth $0.04 and a wrong one costs $0.06. Which models are dominated, which has the highest expected value, and what accuracy gap would justify the dearer of the two survivors?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Y is dominated: X is both more accurate and cheaper. With <span class="math inline">\(v + L = \$0.10\)</span>, one point is worth $0.001 per query. EV is 0.88 × 0.04 − 0.12 × 0.06 − 0.006 = $0.0220 for X, 0.032 − 0.012 − 0.002 = $0.0180 for Z, and 0.034 − 0.009 − 0.008 = $0.0170 for Y. Between X and Z the price difference is $0.004, so X is worth it if it is more than 4 points more accurate. The measured gap is 8 points. Before choosing X, check that the interval on the paired difference lies above 4 points.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 9.5.</em> A colleague proposes choosing the model with the largest share of traffic on a public model-routing service. What does that evidence show, and what does it not show?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Usage shares are revealed preference. They show what other developers chose among the models they tried, at the prices they faced, for their own tasks. That is real evidence about quality per dollar for those tasks. They do not show which model is best for our task. The users are a selected sample with different tasks and budgets, an unpopular model may be untried rather than worse, and a share aggregates many buyers. Like a leaderboard, usage data can help build a shortlist. A custom eval on our own items decides.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 9.6.</em> Design an eval to choose among eight candidate models for a customer-support classifier, under a budget of $2,000 in API spend.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Start with requirements (latency target, cost ceiling, data rules) and apply hard filters. Build a golden set from real tickets, stratified by category and difficulty, labeled by two support agents with disagreements adjudicated. Size it from a power calculation, which will give several hundred items. Run all candidates on the same items under one protocol, with one sample at temperature 0 or a few samples and clustered standard errors. Report Wilson intervals, paired differences against the current model with a Holm adjustment across comparisons, per-category results weighted to traffic, cost per query and p95 latency (the statistics are in Day 10). Compute the Pareto frontier and the break-even accuracy gaps from the cost of a misroute. Re-test the winner on a fresh held-out slice before launch to guard against the winner’s curse.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 9.7.</em> A reasoning model scores 91% on your golden set at its default thinking budget, and a non-reasoning model 86%. The reasoning model bills about 2,500 output tokens per answer, the other about 150. How do you compare them?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>As they stand, the two scores are outputs at different inputs, so they should not be compared directly. First, compute cost per query from measured billed tokens, at the median and the 95th percentile because hidden reasoning varies by query, and measure latency against the target. Second, run the reasoning model at two or three budgets to trace accuracy against cost, put the other model on the same plot, and drop dominated points. Third, apply the marginal rule: raise the budget while the extra accuracy times <span class="math inline">\((v+L)\)</span> exceeds the extra token cost. Fourth, test the 5-point gap as a paired difference on the same items, with an interval. Split token counts by correct and incorrect answers to see whether the extra tokens go to answers that end up wrong. The choice is the frontier point with the highest expected value that meets the latency constraint. That may be the reasoning model at a lower budget.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<p>Samuelson (1938) is the short paper that introduced revealed preference: preferences inferred from choices among affordable options, with no appeal to utility. The publisher’s record is at <a href="https://doi.org/10.2307/2548836">doi.org/10.2307/2548836</a>.</p>
+<p>Varian (2006) is a readable survey of revealed preference since Samuelson. It explains GARP and Afriat’s theorem, which test whether observed choices could have come from any consistent preference. The same tests can be run on pairwise model comparisons. The author’s PDF is free at <a href="https://people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf">people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf</a>.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[S] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 8: LLM Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segment used: benchmarks in practice and the Pareto frontier (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=6420s">S 1:47:00</a>).</li>
+<li>[S6] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 6: LLM Reasoning.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=k5Fh-UgTuCo. Segments used: reasoning tokens billed as output (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=1589s">26:29</a>–<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=1623s">27:03</a>); dynamic budgets and budget forcing (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3263s">54:23</a>–<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3332s">55:32</a>); length growing while accuracy is flat (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=4643s">1:17:23</a>–<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=5164s">1:26:04</a>).</li>
+<li>[CS336] Liang, P. (2026). <em>Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segment used: cost-aware and revealed-preference definitions of a good model (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=179s">2:59</a>–<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=279s">4:39</a>).</li>
+<li>[C7] CampusX (2026). <em>LLM Model Evals &amp; Capabilities.</em> YouTube. https://www.youtube.com/watch?v=FPS0rIAQwzo</li>
+<li>[C10] CampusX (2026). <em>How to Use LLM Leaderboards.</em> YouTube. https://www.youtube.com/watch?v=SoZPmKb5uGc</li>
+<li>[C11] CampusX (2026). <em>Selecting the Right LLM for Your AI App: Running Custom Model Evals.</em> YouTube. https://www.youtube.com/watch?v=RG5A-W3eMHI</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Muennighoff, N., Yang, Z., Shi, W., et al.&nbsp;(2025). s1: Simple test-time scaling. In <em>Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing (EMNLP 2025)</em>, pp.&nbsp;20275–20321. https://aclanthology.org/2025.emnlp-main.1025/ (arXiv:2501.19393)</li>
+<li>Samuelson, P. A. (1938). A Note on the Pure Theory of Consumer’s Behaviour. <em>Economica</em>, 5(17), 61–71. https://doi.org/10.2307/2548836</li>
+<li>Varian, H. R. (2006). Revealed Preference. In M. Szenberg, L. Ramrattan, &amp; A. A. Gottesman (eds.), <em>Samuelsonian Economics and the Twenty-First Century</em>, 99–115. Oxford University Press. Author’s PDF: https://people.ischool.berkeley.edu/~hal/Papers/2005/revpref.pdf</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day08.html" class="pagination-link" aria-label="Day 8 — Benchmark validity and leaderboards">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day10.html" class="pagination-link" aria-label="Day 10 — The statistics of eval scores">
+        <span class="nav-page-text"><span class="chapter-title">Day 10 — The statistics of eval scores</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day09.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

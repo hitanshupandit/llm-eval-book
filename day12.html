@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 12 — Evaluating RAG II: the generator and factuality – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day13.html" rel="next">
+<link href="./day11.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<meta name="mermaid-theme" content="neutral">
+<script src="site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day11.html">RAG and safety</a></li><li class="breadcrumb-item"><a href="./day12.html"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#the-generator-and-its-failure-modes" id="toc-the-generator-and-its-failure-modes" class="nav-link active" data-scroll-target="#the-generator-and-its-failure-modes">12.1 The generator and its failure modes</a></li>
+  <li><a href="#computing-faithfulness-and-answer-relevancy" id="toc-computing-faithfulness-and-answer-relevancy" class="nav-link" data-scroll-target="#computing-faithfulness-and-answer-relevancy">12.2 Computing faithfulness and answer relevancy</a></li>
+  <li><a href="#isolating-and-tuning-the-generator" id="toc-isolating-and-tuning-the-generator" class="nav-link" data-scroll-target="#isolating-and-tuning-the-generator">12.3 Isolating and tuning the generator</a></li>
+  <li><a href="#the-rag-triad-at-the-pipeline-level" id="toc-the-rag-triad-at-the-pipeline-level" class="nav-link" data-scroll-target="#the-rag-triad-at-the-pipeline-level">12.4 The RAG triad at the pipeline level</a></li>
+  <li><a href="#long-context-length-and-position" id="toc-long-context-length-and-position" class="nav-link" data-scroll-target="#long-context-length-and-position">12.5 Long context: length and position</a></li>
+  <li><a href="#from-measurement-to-guarantee-conformal-factuality" id="toc-from-measurement-to-guarantee-conformal-factuality" class="nav-link" data-scroll-target="#from-measurement-to-guarantee-conformal-factuality">12.6 From measurement to guarantee: conformal factuality</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading">Further reading</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day12.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day11.html">RAG and safety</a></li><li class="breadcrumb-item"><a href="./day12.html"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Evaluate the generator of a RAG system on its own and inside the pipeline, and turn claim-level factuality scores into a guarantee. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=PATGn2XhmCY">[C14]</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo">[S]</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ">[C12]</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg">[S7]</a>. <strong>Prerequisites.</strong> Day 5 (judge biases), Day 6 (validating judges), Day 11 (the retriever and its metrics).</p>
+</div>
+</div>
+</div>
+<p>Day 11 ended with a retriever that fetches most of what a question needs. Today we evaluate what the system does with that context. The method is the one used for the retriever. We list the failure modes, define one metric for each, score the component with its inputs held fixed, and then connect it to the rest of the pipeline and see what changes.</p>
+<section id="the-generator-and-its-failure-modes" class="level2">
+<h2 class="anchored" data-anchor-id="the-generator-and-its-failure-modes">12.1 The generator and its failure modes</h2>
+<p>The generator is one LLM call that maps a question and a context to an answer (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=177s">C14 2:57</a>). In the course’s question-answering bot it is a small, cheap model run at temperature 0. Its system prompt tells it to answer only from the supplied context, to add no outside knowledge, and to return a fixed fallback message when the context is insufficient (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=245s">C14 4:05</a>, <a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=280s">C14 4:40</a>). Temperature 0 lowers the variance of the output. It does not guarantee identical outputs across calls.</p>
+<p>The course starts from failure modes, as it did for the retriever (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=454s">C14 7:34</a>). The generator can fail in two ways.</p>
+<p>The first is an unfaithful answer. The generator reads the context but adds information of its own. In the course’s example a user asks whether a program includes live classes. The context lists recorded lessons, assignments, projects and weekly doubt sessions. The bot answers that there are two live classes a week, which nothing in the context supports (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=525s">C14 8:45</a>).</p>
+<p>The instructor connects this failure to the Air Canada chatbot case (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=593s">C14 9:53</a>). In <em>Moffatt v. Air Canada</em> (2024 BCCRT 149), the airline’s website chatbot told a bereaved customer that he could claim a bereavement fare retroactively. The airline’s policy did not allow this, and the tribunal held the airline responsible for what its chatbot said. Public records do not describe the bot’s architecture, so reading the case as a failure of a RAG generator is the instructor’s interpretation.</p>
+<p><strong>Definition 12.1 (Faithfulness).</strong> Faithfulness is the share of the claims in a generated answer that pass a check against the context the generator was given (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=628s">C14 10:28</a>).</p>
+<p>The second failure is an irrelevant answer. The answer is faithful, even close to verbatim, but it does not address the question. Asked about live classes, the bot lists the assignments, projects and recorded lessons and never says whether there are live classes (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=696s">C14 11:36</a>). The ideal answer is both faithful and relevant. It says that the material does not mention live classes and then says what the material does mention (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=797s">C14 13:17</a>).</p>
+<p><strong>Definition 12.2 (Answer relevancy).</strong> Answer relevancy is the share of the statements in a generated answer that help to answer the question (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=831s">C14 13:51</a>).</p>
+<p>Faithful does not mean correct. If the retriever brings the wrong passage, a good generator answers faithfully from it and is wrong. Faithfulness promises only that the answer says nothing beyond the context (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=664s">C14 11:04</a>). In the same way, relevant does not mean correct (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1929s">C14 32:09</a>). Correctness needs a reference answer, and it belongs to the application level of the evaluation.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “A RAG generator fails in two ways: it adds things the context does not say, or it stays inside the context but does not answer the question. I measure those with faithfulness and answer relevancy, and I keep correctness as a separate, reference-based check.”</p>
+</blockquote>
+</section>
+<section id="computing-faithfulness-and-answer-relevancy" class="level2">
+<h2 class="anchored" data-anchor-id="computing-faithfulness-and-answer-relevancy">12.2 Computing faithfulness and answer relevancy</h2>
+<p>Both metrics are computed by a judge model that breaks text into small units and labels each one. The course describes faithfulness in four steps (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1146s">C14 19:06</a>).</p>
+<ol type="1">
+<li>The generator answers from the question and the context.</li>
+<li>A judge model splits the generated answer into atomic claims.</li>
+<li>The judge checks each claim against the context.</li>
+<li>The score is the number of claims that pass divided by the total number of claims, averaged over questions.</li>
+</ol>
+<p>What it means for a claim to pass differs across implementations, and the difference matters.</p>
+<p><strong>Definition 12.3 (Support-based faithfulness).</strong> A claim passes only if it can be inferred from the context. This is the course’s description and the approach in RAGAS (Es et al., 2024).</p>
+<p><strong>Definition 12.4 (Contradiction-based faithfulness).</strong> The judge also extracts facts from the context, and a claim passes unless it contradicts them. This is DeepEval’s documented default. A claim on which the context is silent is not penalized unless one switches on the option that penalizes ambiguous claims (DeepEval documentation).</p>
+<p>The second definition is more lenient. It is one reason faithfulness scores in DeepEval tend to be high. A reported faithfulness number should always say which definition produced it.</p>
+<p>Answer relevancy is computed in a similar way (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1487s">C14 24:47</a>). The judge splits the generated answer into statements and labels each as helping to answer the question or not. The score is the number of relevant statements divided by the total. The metric is reference-free: the golden set supplies the questions from which answers are generated, but no reference answers (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1414s">C14 23:34</a>, <a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1556s">C14 25:56</a>). In the course’s example, an answer about benchmark saturation has three statements. Two are about saturation and one is about contamination, which is off-topic, so relevancy is 2/3 (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1591s">C14 26:31</a>). RAGAS computes its version differently. It generates questions from the answer and measures their embedding similarity to the original question. Here too the implementation should be named.</p>
+<p>A student asks whether an answer that omits a key point scores lower on relevancy, and the instructor says that it does (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1657s">C14 27:37</a>). Under the statement-ratio formula it does not. Only statements that are present get scored, so a terse answer with one relevant statement scores 1.0. Omissions are a problem of completeness, which the course itself assigns to the application level. Faithfulness and relevancy are both precision-type measures over what the answer says. Neither measures what the answer leaves out.</p>
+<p><em>Remark.</em> Faithfulness and contextual recall (Day 11) are easy to confuse, since both use claims. Contextual recall checks the claims of the ideal answer against the retrieved context. It asks whether the retriever brought what was needed. Faithfulness checks the claims of the generated answer against the given context. It asks whether the generator stayed inside that context. The direction of comparison is reversed (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1381s">C14 23:01</a>).</p>
+<p><strong>Definition 12.5 (Factuality by atomic facts).</strong> Factuality applies the same decomposition with the world as the reference. The text is split into atomic facts, each fact is verified against a knowledge source, and the verdicts are aggregated, possibly with facts weighted by importance (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3362s">S 56:02</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3507s">S 58:27</a>).</p>
+<p>Factuality differs from faithfulness only in the reference: a large external source instead of the supplied context. The approach in the Stanford lecture resembles FActScore (Min et al., 2023), which the lecture does not name.</p>
+<p><em>Example (faithfulness from claims).</em> The question is “What is benchmark contamination, and how can you detect it?” The context given to the generator says four things. Contamination is when test items appear in a model’s training data. It inflates scores. One way to detect it is to check whether a model can complete benchmark items verbatim. Canary strings can be embedded in benchmark files. The judge splits the generated answer into six claims.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Claim</th>
+<th>Verdict, support-based</th>
+<th>Verdict, contradiction-based</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Contamination means test items are in the training data</td>
+<td>supported</td>
+<td>passes</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>It inflates benchmark scores</td>
+<td>supported</td>
+<td>passes</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>You can test whether the model completes items verbatim</td>
+<td>supported</td>
+<td>passes</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Canary strings can be placed in benchmark files</td>
+<td>supported</td>
+<td>passes</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Contamination affects over half of popular benchmarks</td>
+<td>not in context</td>
+<td>passes (silent)</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Contamination lowers measured scores</td>
+<td>contradicts the context</td>
+<td>fails</td>
+</tr>
+</tbody>
+</table>
+<p>Support-based faithfulness is <span class="math inline">\(4/6 = 0.67\)</span>. Contradiction-based faithfulness, at the default leniency, is <span class="math inline">\(5/6 = 0.83\)</span>. Claim 5 is the dangerous one. It is a specific, plausible statistic that the context does not contain, and the lenient definition lets it through. If hallucinated specifics are the concern, use the support-based definition or turn on the penalty for ambiguous claims.</p>
+<p><em>Example (aggregation).</em> Suppose the answer to a second question has 10 claims, of which 9 are supported. The course averages per-question scores: <span class="math inline">\((0.67 + 0.90)/2 = 0.78\)</span>. Pooling the claims instead gives <span class="math inline">\((4 + 9)/(6 + 10) = 13/16 = 0.81\)</span>. The per-question mean weights questions equally, and the pooled ratio gives more weight to long answers. Neither is wrong. The first asks how faithful a typical answer is, and the second asks what share of all statements is supported. Switching between them can create spurious movement in a dashboard. The difference is the familiar one between a mean of ratios and a ratio of means.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Faithfulness splits the answer into claims and checks each against the context. Answer relevancy checks each statement against the question. Both are precision-type measures: they punish what the answer adds, not what it omits, and faithfulness says nothing about correctness if the context itself is wrong.”</p>
+</blockquote>
+</section>
+<section id="isolating-and-tuning-the-generator" class="level2">
+<h2 class="anchored" data-anchor-id="isolating-and-tuning-the-generator">12.3 Isolating and tuning the generator</h2>
+<p><strong>Definition 12.6 (Golden context).</strong> Golden context is the set of chunks that a person has identified as discussing the topic of a question. At the component level the generator receives the golden context instead of the retriever’s output (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=936s">C14 15:36</a>, <a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1076s">C14 17:56</a>).</p>
+<p>In the course, an LLM was given all the exported chunks and proposed one pair of question and golden context at a time. The instructor reviewed each pair, which gave fifteen items (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1997s">C14 33:17</a>). Feeding golden context removes retriever error from the generator’s scores. The logic is the same as holding inputs fixed to estimate one stage of a production function.</p>
+<p>The baseline was run in DeepEval, with the golden context passed as <code>retrieval_context</code> and a small judge model (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=2134s">C14 35:34</a>). Faithfulness was about 0.91 and answer relevancy about 0.73 (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=2374s">C14 39:34</a>). Faithfulness comes almost for free, because modern models follow an instruction to answer only from the context well. Relevancy is the harder bar (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=2443s">C14 40:43</a>).</p>
+<p>The generator has few levers: a stronger model or a better system prompt (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=2511s">C14 41:51</a>). The retriever, by contrast, has chunking, the embedding model, the re-ranker and <span class="math inline">\(k\)</span>. The instructor iterated on the prompt over three or four runs. Each time he collected the failed cases and the judge’s reasons and asked an LLM to propose new rules (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=2614s">C14 43:34</a>). Each rule that emerged targets a specific failure (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=2679s">C14 44:39</a>).</p>
+<ul>
+<li>Do not strengthen or overstate what the context says. This targets faithfulness.</li>
+<li>The context is an informal lecture transcript, so synthesize and rephrase instead of quoting.</li>
+<li>Do not require the exact wording of the question to appear in the context before answering. This rule targets false refusals of the form “I don’t have enough information”, which were pulling relevancy down.</li>
+</ul>
+<p>After these changes faithfulness was 0.96 and relevancy 0.92, with 14 of 15 cases passing (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=2747s">C14 45:47</a>).</p>
+<p>Two cautions apply to this result. The first is overfitting the prompt. The instructor warns that tuning on fifteen items can overfit, and he proposes the pipeline evaluation as the out-of-sample check (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=2813s">C14 46:53</a>). That evaluation reuses the same fifteen questions, and only the source of the context changes. It is a robustness check, not a hold-out. Prompt iteration driven by failures is a specification search, and the remedy is a held-out set of questions never seen during tuning.</p>
+<p>The second caution is that the judge is part of the measurement. The instructor compares a flawed judge to a bad cricket pitch: it affects both teams equally, so absolute scores may be off but comparisons hold (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1795s">C14 29:55</a>). In the language of measurement error, this is true only if the judge’s error is non-differential, meaning unrelated to the change being tested. Judges are known to favor longer, more confident or more fluent answers (Zheng et al., 2023; see judge biases, Day 5). A prompt change that makes answers longer or more assertive can move the judge’s error along with the true quality. The difference in scores is then no longer the difference in quality. The check is to have people label a sample of cases from both arms. The instructor’s other remedy is sound: use the strongest judge you can afford, since eval sets are small (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=1829s">C14 30:29</a>).</p>
+<p><em>Example.</em> The numbers here are illustrative, chosen to match the scale of the course’s baseline. Before the prompt change, three of fifteen answers were refusals on questions that the golden context could answer. A refusal has one statement, which the judge marks irrelevant, so each refusal scores 0 on relevancy. If the other twelve averaged 0.91, the mean is <span class="math inline">\((12 \times 0.91 + 3 \times 0)/15 = 0.73\)</span>. Remove the false refusals, with those three answers now scoring 0.90 each, and the mean becomes <span class="math inline">\((12 \times 0.91 + 3 \times 0.90)/15 = 0.91\)</span>. A single type of failure can account for almost all of a large gap in relevancy. Reading the judge’s reasons finds it faster than staring at the mean.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I evaluate the generator on golden context so retriever errors don’t contaminate its scores, then iterate on the prompt from the judge’s failure reasons. Because that is a specification search on a small set, I confirm on held-out questions and spot-check with human labels that the judge isn’t just rewarding a change in style.”</p>
+</blockquote>
+</section>
+<section id="the-rag-triad-at-the-pipeline-level" class="level2">
+<h2 class="anchored" data-anchor-id="the-rag-triad-at-the-pipeline-level">12.4 The RAG triad at the pipeline level</h2>
+<p>Connecting the parts gives the pipeline: retrieve with re-ranking, join the chunks into a context string, and generate (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=3330s">C14 55:30</a>). The pipeline has three objects, the question, the context and the answer, and so three pairwise relations, each with a metric (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1000s">C12 16:40</a>, <a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=3571s">C14 59:31</a>).</p>
+<p><strong>Definition 12.7 (RAG triad).</strong> The RAG triad is the set of three reference-free metrics on the edges between question, retrieved context and answer: context relevance, groundedness or faithfulness, and answer relevance. The framing and the name are associated with TruLens, which calls the edge between answer and context <em>groundedness</em> (TruLens documentation).</p>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+<pre class="mermaid mermaid-js">flowchart LR
+  Q[Question] -- context relevance --&gt; C[Retrieved context]
+  C -- groundedness / faithfulness --&gt; A[Answer]
+  A -- answer relevance --&gt; Q
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Edge</th>
+<th>Metric</th>
+<th>Question it asks</th>
+<th>Needs a reference?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Question to context</td>
+<td>Context relevance</td>
+<td>Is what was retrieved about the question?</td>
+<td>No</td>
+</tr>
+<tr class="even">
+<td>Context to answer</td>
+<td>Groundedness or faithfulness</td>
+<td>Is the answer supported by what was retrieved?</td>
+<td>No</td>
+</tr>
+<tr class="odd">
+<td>Answer to question</td>
+<td>Answer relevance</td>
+<td>Does the answer address the question?</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<p>All three metrics are reference-free, which is why the triad can be run on live traffic. That is also its limit. Nothing in the triad compares the answer with a known correct answer.</p>
+<p>Pipeline-level faithfulness and relevancy are computed exactly as at the component level. The context now comes from the retriever, so the scores differ (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=3708s">C14 1:01:48</a>). The gap between the component and pipeline scores is informative. It measures the effect of moving from oracle inputs to real ones.</p>
+<p><strong>Definition 12.8 (Contextual relevancy).</strong> The judge splits each retrieved chunk into statements and labels each statement as relevant to the question or not. Contextual relevancy is the number of relevant statements divided by the total number of statements across all retrieved chunks (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=3807s">C14 1:03:27</a>, <a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=3874s">C14 1:04:34</a>).</p>
+<p>With 15 statements across five chunks, of which 10 are relevant, the score is 10/15. Like the other two metrics it is reference-free (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=3943s">C14 1:05:43</a>). The triad results on the course’s bot were as follows (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=4189s">C14 1:09:49</a>).</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Metric</th>
+<th>Component level (golden context)</th>
+<th>Pipeline level (retrieved context)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Faithfulness</td>
+<td>0.96</td>
+<td>about 0.92–0.93</td>
+</tr>
+<tr class="even">
+<td>Answer relevancy</td>
+<td>0.92</td>
+<td>about 0.86</td>
+</tr>
+<tr class="odd">
+<td>Contextual relevancy</td>
+<td>n/a</td>
+<td>about 0.42–0.43</td>
+</tr>
+</tbody>
+</table>
+<p>Relevancy held up reasonably well on real context. The instructor reads this as a sign that the prompt was not badly overfit (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=4258s">C14 1:10:58</a>).</p>
+<p>A contextual relevancy of 0.42 makes the retriever look bad. Yet re-running the retriever evaluation gives contextual recall of 0.99 and contextual precision of 0.89 (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=4293s">C14 1:11:33</a>). A student suggested the resolution, which is granularity (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=4538s">C14 1:15:38</a>). Contextual precision judges at the level of the chunk, and a chunk counts as relevant if it helps at all. Contextual relevancy judges at the level of the statement, inside chunks. Take a 1,000-character chunk of informal lecture transcript that contains one useful definition and four sentences of digression. It is relevant for precision and contributes 1/5 to contextual relevancy. Recall covers whether we got what was needed, precision covers how many chunks are noise, and only contextual relevancy covers how much noise sits inside each chunk (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=4609s">C14 1:16:49</a>).</p>
+<p>Two refinements apply. First, the comparison is not like-for-like. Retriever recall and precision were measured on the retriever’s golden set, and contextual relevancy on the generator’s question set. The two sets of fifteen questions differ. Granularity remains the main explanation, but in an interview one should add that the check belongs on the same questions.</p>
+<p>Second, the fix pulls against the retriever results of Day 11. Smaller chunks raise contextual relevancy (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=4674s">C14 1:17:54</a>), but the large recall gain on Day 11 came from larger chunks. Chunk size is a single knob with opposite effects on two metrics. That is a Pareto trade-off, not an optimization with one answer (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=4746s">C14 1:19:06</a>).</p>
+<p>The instructor judges that low contextual relevancy is acceptable when faithfulness, answer relevancy, recall and precision are all good, because the final answers are good (<a href="https://www.youtube.com/watch?v=PATGn2XhmCY&amp;t=4709s">C14 1:18:29</a>). That is a reasonable product decision for this application. Noise within chunks still has costs. It adds tokens and latency to every query, and long, noisy contexts raise the risk that the generator latches onto a distractor. On long transcript chunks contextual relevancy is also mechanically low, so it is better compared across configurations than against an absolute bar.</p>
+<p><em>Example.</em> Five chunks are retrieved, and the judge splits each into five statements. The numbers of relevant statements per chunk are 3, 1, 2, 0 and 1. For contextual precision a chunk is relevant if any of its statements is, so chunks 1, 2, 3 and 5 are relevant. At positions 1, 2, 3 and 5 they give <span class="math inline">\((1/1 + 2/2 + 3/3 + 4/5)/4 = 0.95\)</span>. Contextual relevancy is <span class="math inline">\((3+1+2+0+1)/25 = 7/25 = 0.28\)</span>.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “The triad scores the three edges between question, context and answer, all without a reference. When contextual relevancy is low but chunk-level precision is high, the noise is inside the chunks. Smaller chunks help but can cost recall, so I set chunk size with both metrics in view.”</p>
+</blockquote>
+</section>
+<section id="long-context-length-and-position" class="level2">
+<h2 class="anchored" data-anchor-id="long-context-length-and-position">12.5 Long context: length and position</h2>
+<p>A large context window does not make it wise to pass everything to the generator. Stanford’s Lecture 7 argues against pasting all available material into the prompt even when it fits. Irrelevant material degrades the answer, and every token is billed (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=585s">S7 9:45</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=843s">S7 14:03</a>).</p>
+<p><strong>Definition 12.9 (Needle-in-a-haystack test).</strong> One fact is planted at a chosen depth in a filler document of a chosen length, and the model is asked to retrieve it. The result is a grid of outcomes over length and depth (Kamradt’s open-source test).</p>
+<p>The heat map shown in the lecture has retrieval failing beyond some length, at some depths more than others (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=695s">S7 11:35</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=774s">S7 12:54</a>). The lecture reads the map as showing failures concentrated in the first half of the document. That is one model on one synthetic test. The controlled study of Liu et al.&nbsp;(2024), on multi-document question answering, found a U shape instead. Accuracy was highest when the relevant passage sat at the start or the end of the context and lowest when it sat in the middle. RULER (Hsieh et al., 2024) goes beyond single-needle lookup and finds effective context lengths well short of the advertised ones. The exact pattern depends on the model and the task. What generalizes is that position and length both matter.</p>
+<p>For a RAG generator this suggests an experiment, not a rule. Hold the question and its golden chunk fixed. Add distractor chunks to vary the length of the context, and move the golden chunk across positions. That is a factorial experiment on the generator component, scored for correctness and faithfulness in each cell. It tells us how many chunks we can afford to pass and where the re-ranker’s best chunk should go. It also links the two RAG days. Retrieval precision (Day 11) is an input to the generator’s quality, not only a token cost.</p>
+<p><em>Example.</em> An illustrative design uses three context lengths, of 3, 10 and 30 chunks, and three positions for the golden chunk, first, middle and last. That gives nine cells. With 60 questions per cell the experiment needs 540 generations, each scored by the faithfulness judge and checked against a reference answer. Because every question appears in every cell, the comparison between cells is paired, and the analysis can use question fixed effects.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Long context is not free. I would hold the question and the golden chunk fixed, vary the number of distractor chunks and the position of the golden one, and score each cell. That tells me how many chunks to pass and where the best one should sit.”</p>
+</blockquote>
+</section>
+<section id="from-measurement-to-guarantee-conformal-factuality" class="level2">
+<h2 class="anchored" data-anchor-id="from-measurement-to-guarantee-conformal-factuality">12.6 From measurement to guarantee: conformal factuality</h2>
+<p>Faithfulness and factuality scores measure how much of an answer is supported. They guarantee nothing about the next answer. Mohri and Hashimoto (2024) show how to turn the same claim-level machinery into a guarantee, at a price. The videos do not cover this work.</p>
+<p>The idea rests on a trade-off. An answer that says less is more likely to be entirely correct. “She was born in the 1960s in the Midwest” is safer than “she was born on 3 May 1964 in Dayton”. Conformal factuality makes the trade explicit in four steps.</p>
+<ol type="1">
+<li>Split each output into sub-claims, as the faithfulness and factuality metrics already do, and give each sub-claim a score of how likely it is to be true. In the paper’s main results the score is frequency: how often the claim appears when the model is sampled several more times on the same prompt.</li>
+<li>For a threshold <span class="math inline">\(t\)</span>, keep only the sub-claims scoring at least <span class="math inline">\(t\)</span> and merge them back into an answer. A higher <span class="math inline">\(t\)</span> gives a shorter, safer answer.</li>
+<li>Calibrate. On <span class="math inline">\(n\)</span> calibration prompts whose claims a person has checked, record for each prompt the lowest threshold at which everything that survives is correct. Call it <span class="math inline">\(r_i\)</span>. Set <span class="math inline">\(\hat q\)</span> to the <span class="math inline">\(\lceil (n+1)(1-\alpha) \rceil\)</span>-th smallest of the <span class="math inline">\(r_i\)</span>.</li>
+<li>At test time, filter every new answer at <span class="math inline">\(\hat q\)</span>.</li>
+</ol>
+<p><strong>Proposition 12.1 (Conformal factuality guarantee).</strong> If the calibration and test prompts are exchangeable, the filtered answer is entirely correct with probability at least <span class="math inline">\(1 - \alpha\)</span>, for <span class="math inline">\(\alpha \ge 1/(n+1)\)</span> (Mohri and Hashimoto, 2024).</p>
+<p>The authors used 50 calibration examples per dataset with GPT-4. The share of fully correct outputs rose from about 30% to about 80% on FActScore biographies, from 78% to 93% on Natural Questions, and from 75% to 95% on MATH. Realized factuality tracked the target. The cost is content. At about the 80% level on biographies, roughly half the claims were dropped.</p>
+<p><em>Remark (for economists).</em> Split conformal prediction is a distribution-free order-statistic quantile with a finite-sample <span class="math inline">\((n+1)\)</span> correction, much like a nonparametric tolerance interval. Backing off claims is the same trade as widening a forecast interval: coverage is bought with informativeness. Four caveats follow from this reading. The guarantee is marginal. It holds on average over prompts drawn like the calibration set, not for each question, so hard question types can fail more often while easy ones make up the difference. Exchangeability is the identifying assumption. If production questions drift away from the calibration set, for example after a new product launch or with a new user group, the guarantee lapses, and one recalibrates on recent traffic just as one re-validates a judge. “Correct” means what the human checkers said, so labelling errors in the calibration set carry straight into the guarantee. Finally, it is a precision guarantee. As with FActScore and faithfulness, omissions are free, and a filtered answer that says almost nothing counts as correct. The share of claims retained, or a completeness metric, should be tracked alongside the guarantee, or the system will look safe by saying less.</p>
+<p>In a RAG system the same recipe could use the faithfulness judge’s support verdict, or its confidence, as the claim score, with the retrieved context as the reference. That application is an extension made in these notes, not a result from the paper. The judge’s own errors would then need validating, as in validating judges (Day 6). The calibration logic is close to that of Trust or Escalate (Jung, Brahman and Choi, 2025; Day 6): pick a threshold on a labelled calibration set so that a stated error rate holds with high probability.</p>
+<p><em>Example.</em> The numbers are illustrative. We have <span class="math inline">\(n = 50\)</span> calibration answers and want <span class="math inline">\(\alpha = 0.10\)</span>. The index is <span class="math inline">\(\lceil 51 \times 0.9 \rceil = \lceil 45.9 \rceil = 46\)</span>, so <span class="math inline">\(\hat q\)</span> is the 46th smallest of the 50 per-answer thresholds <span class="math inline">\(r_i\)</span>. Only four calibration answers needed a stricter cut-off than <span class="math inline">\(\hat q\)</span> to be fully correct. The smallest error rate we can target with 50 examples is <span class="math inline">\(1/51 \approx 0.02\)</span>. With 19 examples it is <span class="math inline">\(1/20 = 0.05\)</span>. Suppose the filtered answers on a test batch keep on average 55% of their claims. That figure belongs next to the 90% guarantee. It is the cost of the guarantee, and it tells the product team how much less the bot will say.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Conformal factuality calibrates how much of an answer to keep. I score each claim, check about 50 answers by hand, and set the threshold at a finite-sample quantile so that the remaining claims are all correct with probability <span class="math inline">\(1 - \alpha\)</span>. The guarantee is marginal, it rests on calibration and production questions being exchangeable, and it is bought with dropped content, so I report the share of claims kept alongside it.”</p>
+</blockquote>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 12.1.</em> Define faithfulness and answer relevancy, say how each is computed, and give an answer that scores high on one and low on the other.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>For faithfulness, a judge splits the answer into claims and checks each against the context. The score is the share of claims that pass. A claim passes if the context supports it, as in RAGAS, or if the context does not contradict it, as in DeepEval’s default. For answer relevancy, the judge labels each statement as addressing the question or not and takes the relevant share, as in DeepEval. RAGAS instead compares questions generated from the answer with the original question.</p>
+<p>High faithfulness with low relevancy: asked whether a course has live classes, the bot lists what the context says, such as recorded lessons and assignments, without addressing live classes. High relevancy with low faithfulness: the bot says there are two live classes a week. That addresses the question directly, but it is invented.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 12.2.</em> An answer has 8 claims. The context supports 5, contradicts 1, and says nothing about 2. Compute faithfulness under both definitions and say which you would use for a medical-policy chatbot.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Support-based faithfulness is 5/8 = 0.625. Contradiction-based faithfulness, where silent claims pass, is 7/8 = 0.875. For a medical-policy chatbot I would use the support-based definition, or turn on the penalty for ambiguous claims. Unsupported specifics, such as a dosage or an eligibility rule, are exactly the hallucinations that cause harm, and the lenient definition lets them through. I would also report the share of contradicted claims separately, since a contradiction is worse than an unsupported claim.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 12.3.</em> Your retriever shows contextual recall of 0.99 and precision of 0.89, but pipeline contextual relevancy is 0.42. Explain, and say what you would do.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The metrics work at different granularity. Contextual precision labels whole chunks, and a chunk counts as relevant if any part of it helps. Contextual relevancy labels statements inside chunks. Large chunks of informal text contain one useful passage and much digression, so nearly every chunk is relevant while most statements are not.</p>
+<p>First I would confirm on the same question set, since the retriever and pipeline evaluations may use different golden sets. Then I would try smaller chunks, or a step after retrieval that compresses chunks to their relevant sentences, and watch recall, because smaller chunks can split passages that are needed. If faithfulness and answer relevancy are already good, I might accept the low score and focus on the token cost of noisy context. I would compare contextual relevancy across configurations, not against an absolute bar.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 12.4.</em> Why evaluate the generator on golden context, and why is the pipeline evaluation not a true out-of-sample check of prompt tuning?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Golden context holds the retriever’s contribution fixed at perfect, so the generator’s scores reflect only the generator. Without it, a retrieval miss shows up as a generator failure. The pipeline evaluation changes the source of the context but reuses the questions the prompt was tuned on. Prompt iteration from failure reasons is a search over specifications on those questions, so any overfitting to their content carries over. A real out-of-sample check needs questions never seen during tuning. The pipeline evaluation is better described as a robustness check to the change from oracle to real inputs.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 12.5.</em> A team switches its dashboard from the mean of per-question faithfulness to the share of all claims that are supported, and the number rises from 0.78 to 0.81 with no change to the system. Explain.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The two numbers answer different questions. The mean of per-question scores weights every question equally and asks how faithful a typical answer is. The pooled share weights each claim equally, so long answers count for more. If long answers are more faithful than short ones, the pooled share is higher. With one answer at 4 of 6 claims supported and another at 9 of 10, the mean of ratios is 0.78 and the ratio of the totals is 13/16 = 0.81. The rise is an artifact of the change in aggregation. The dashboard should state which aggregate it shows and should not switch between them without a note.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 12.6.</em> Your generator will receive between 3 and 30 retrieved chunks. Design an experiment to decide how many chunks to pass and where to place the best one.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Take a set of questions, each with a golden chunk. For each question, build contexts of several lengths by adding distractor chunks, and place the golden chunk at several positions, such as first, middle and last. Every question appears in every cell, so the design is a paired factorial. Score each generation for correctness against a reference answer and for faithfulness. Analyze with question fixed effects and report the effect of length and of position.</p>
+<p>I would not assume the pattern from a needle-in-a-haystack chart. The lecture’s chart showed failures in the first half of one synthetic test, while Liu et al.&nbsp;(2024) found a U shape on multi-document question answering. The pattern depends on the model and the task, so it has to be measured on our own generator. The result also prices retrieval precision, since each extra distractor costs tokens and may cost accuracy.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 12.7.</em> Compliance asks for a guarantee that at least 90% of the bot’s answers contain no false statement. How could conformal factuality deliver this, what does it cost, and what does the guarantee not cover?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Split each answer into claims and score each claim’s reliability. The score could be how often the claim reappears when the model is resampled, or the support verdict of a validated judge. Have experts check the claims in about 50 to 100 answers drawn like production traffic. For each answer, find the lowest threshold at which everything kept is correct. Set the operating threshold at the <span class="math inline">\(\lceil (n+1)(0.9) \rceil\)</span>-th smallest of these values. Filtering new answers at that threshold gives answers that are entirely correct with probability at least 0.9, under exchangeability.</p>
+<p>The cost is informativeness. The bot drops or generalizes claims, sometimes about half of them, so I would also report the share of claims retained and a completeness metric. The guarantee is marginal, not per question. It lapses if traffic drifts from the calibration set. It is only as good as the human checks. It says nothing about omissions or about safety failures other than false statements. I would recalibrate on a schedule and monitor realized factuality on a labelled sample.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<p>Mohri and Hashimoto (2024), “Language Models with Conformal Factuality Guarantees”, asks whether a language model’s answer can be guaranteed correct with a chosen probability by making it less specific when necessary. Each output is split into sub-claims scored by how often they recur in resampled outputs. Claims below a threshold are dropped, and split conformal prediction sets the threshold on a small human-checked calibration set. Under exchangeability the filtered output is entirely correct with probability at least <span class="math inline">\(1-\alpha\)</span>. With 50 calibration examples per dataset, the share of fully correct outputs rose from about 30% to 80% on biographies and from 75% to 95% on MATH, at the cost of dropping many claims.</p>
+<p>Jung, Brahman and Choi (2025), “Trust or Escalate: LLM Judges with Provable Guarantees for Human Agreement”, asks whether an LLM judge can guarantee a minimum rate of agreement with people by abstaining when unsure. The judge decides only above a confidence threshold. The threshold is chosen on a few hundred human-labelled items with an exact binomial bound and a fixed testing order, and the remaining items go to stronger judges or to people. On Chatbot Arena data, a cascade guaranteed more than 80% agreement while deciding 79.1% of items, mostly with cheaper models. Faithfulness and relevancy are judge verdicts, so the same calibration gives a guaranteed accuracy for the verdicts a judge does issue. For an economist, it is a screening threshold set to guarantee a positive predictive value.</p>
+<p>Boyeau, Angelopoulos, Li, Yosef, Malik and Jordan (2025), “AutoEval Done Right: Using Synthetic Data for Model Evaluation”, asks how to use cheap AI labels to evaluate models without inheriting the labeller’s bias. The method builds on prediction-powered inference (Day 6). It scores every item with the AI labeller and corrects the average with a small random sample labelled by people, using a weight that controls how much the AI labels are trusted. Effective sample size rose by about 50% in two scientific applications and by about 20–25% for Chatbot Arena scores with GPT-4 as annotator. Here it gives a way to report an unbiased faithfulness rate from a judge plus a modest human sample. For an economist, it is the regression estimator of two-phase sampling.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[S] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 8: LLM Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: 56:02–58:27 (factuality by atomic facts).</li>
+<li>[S7] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 7: Agentic LLMs.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segments used: why not paste everything into the context, needle-in-a-haystack and cost (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=585s">9:45</a>–<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=843s">14:03</a>).</li>
+<li>[C12] CampusX (2026). <em>How to Answer “How Do You Evaluate Your RAG App?” in GenAI Interviews.</em> YouTube. https://www.youtube.com/watch?v=4zn-gSckVTQ. Segment used: 16:40 (the RAG triad).</li>
+<li>[C14] CampusX (2026). <em>Evaluating RAG: Testing the Generator &amp; Full Pipeline with the RAG Triad.</em> YouTube. https://www.youtube.com/watch?v=PATGn2XhmCY. Segments used: 2:57–1:19:06 (generator failure modes, faithfulness and relevancy, prompt tuning, triad, the contextual relevancy puzzle).</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Boyeau, P., Angelopoulos, A. N., Li, T., Yosef, N., Malik, J., &amp; Jordan, M. I. (2025). AutoEval Done Right: Using Synthetic Data for Model Evaluation. In <em>Proceedings of the 42nd International Conference on Machine Learning (ICML 2025)</em>, PMLR 267, pp.&nbsp;5276–5290. https://proceedings.mlr.press/v267/boyeau25a.html (arXiv:2403.07008)</li>
+<li>Es, S., James, J., Espinosa Anke, L., &amp; Schockaert, S. (2024). RAGAs: Automated Evaluation of Retrieval Augmented Generation. In <em>Proceedings of the 18th Conference of the European Chapter of the ACL: System Demonstrations (EACL 2024)</em>, pp.&nbsp;150–158. https://aclanthology.org/2024.eacl-demo.16/</li>
+<li>Hsieh, C.-P., Sun, S., Kriman, S., et al.&nbsp;(2024). RULER: What’s the Real Context Size of Your Long-Context Language Models? <em>Conference on Language Modeling (COLM 2024)</em>. arXiv:2404.06654. https://arxiv.org/abs/2404.06654</li>
+<li>Jung, J., Brahman, F., &amp; Choi, Y. (2025). Trust or Escalate: LLM Judges with Provable Guarantees for Human Agreement. <em>International Conference on Learning Representations (ICLR 2025)</em>, oral. arXiv:2407.18370. https://arxiv.org/abs/2407.18370</li>
+<li>Kamradt, G. Needle In A Haystack: Pressure Testing LLMs (GitHub repository). https://github.com/gkamradt/LLMTest_NeedleInAHaystack</li>
+<li>Liu, N. F., Lin, K., Hewitt, J., Paranjape, A., Bevilacqua, M., Petroni, F., &amp; Liang, P. (2024). Lost in the Middle: How Language Models Use Long Contexts. <em>Transactions of the ACL</em>, 12, 157–173. https://doi.org/10.1162/tacl_a_00638</li>
+<li>Min, S., Krishna, K., Lyu, X., et al.&nbsp;(2023). FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation. In <em>Proceedings of EMNLP 2023</em>, pp.&nbsp;12076–12100. https://aclanthology.org/2023.emnlp-main.741/</li>
+<li><em>Moffatt v. Air Canada</em>, 2024 BCCRT 149 (British Columbia Civil Resolution Tribunal, 14 February 2024). https://decisions.civilresolutionbc.ca/crt/crtd/en/525448/1/document.do</li>
+<li>Mohri, C., &amp; Hashimoto, T. (2024). Language Models with Conformal Factuality Guarantees. In <em>Proceedings of the 41st International Conference on Machine Learning (ICML 2024)</em>, PMLR 235, pp.&nbsp;36029–36047. https://proceedings.mlr.press/v235/mohri24a.html (arXiv:2402.10978)</li>
+<li>Zheng, L., Chiang, W.-L., Sheng, Y., et al.&nbsp;(2023). Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena. <em>Advances in Neural Information Processing Systems 36 (NeurIPS 2023), Datasets and Benchmarks Track</em>. https://arxiv.org/abs/2306.05685</li>
+<li>DeepEval documentation (Confident AI). https://deepeval.com/docs. Faithfulness: https://deepeval.com/docs/metrics-faithfulness.</li>
+<li>TruLens documentation, the RAG triad. https://www.trulens.org/</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day11.html" class="pagination-link" aria-label="Day 11 — Evaluating RAG I: the retriever">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day13.html" class="pagination-link" aria-label="Day 13 — Safety evaluation and red-teaming">
+        <span class="nav-page-text"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day12.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

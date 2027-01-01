@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 14 — Production I: offline and online evaluation – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day15.html" rel="next">
+<link href="./day13.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day14.html">Production and agents</a></li><li class="breadcrumb-item"><a href="./day14.html"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#offline-and-online-evaluation" id="toc-offline-and-online-evaluation" class="nav-link active" data-scroll-target="#offline-and-online-evaluation">14.1 Offline and online evaluation</a>
+  <ul class="collapse">
+  <li><a href="#measuring-quality-without-an-answer-key" id="toc-measuring-quality-without-an-answer-key" class="nav-link" data-scroll-target="#measuring-quality-without-an-answer-key">Measuring quality without an answer key</a></li>
+  </ul></li>
+  <li><a href="#how-realistic-is-the-golden-set" id="toc-how-realistic-is-the-golden-set" class="nav-link" data-scroll-target="#how-realistic-is-the-golden-set">14.2 How realistic is the golden set?</a></li>
+  <li><a href="#logging-and-online-signals" id="toc-logging-and-online-signals" class="nav-link" data-scroll-target="#logging-and-online-signals">14.3 Logging and online signals</a>
+  <ul class="collapse">
+  <li><a href="#usage-as-revealed-preference" id="toc-usage-as-revealed-preference" class="nav-link" data-scroll-target="#usage-as-revealed-preference">Usage as revealed preference</a></li>
+  </ul></li>
+  <li><a href="#sampling-and-reweighting" id="toc-sampling-and-reweighting" class="nav-link" data-scroll-target="#sampling-and-reweighting">14.4 Sampling and reweighting</a></li>
+  <li><a href="#dashboards-alerts-and-always-valid-monitoring" id="toc-dashboards-alerts-and-always-valid-monitoring" class="nav-link" data-scroll-target="#dashboards-alerts-and-always-valid-monitoring">14.5 Dashboards, alerts and always-valid monitoring</a>
+  <ul class="collapse">
+  <li><a href="#multiple-testing-over-time" id="toc-multiple-testing-over-time" class="nav-link" data-scroll-target="#multiple-testing-over-time">Multiple testing over time</a></li>
+  <li><a href="#always-valid-inference" id="toc-always-valid-inference" class="nav-link" data-scroll-target="#always-valid-inference">Always-valid inference</a></li>
+  </ul></li>
+  <li><a href="#logs-as-training-data" id="toc-logs-as-training-data" class="nav-link" data-scroll-target="#logs-as-training-data">14.6 Logs as training data</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading">Further reading</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day14.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day14.html">Production and agents</a></li><li class="breadcrumb-item"><a href="./day14.html"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Learn what can and cannot be measured once a system is live, how to log and sample live traffic, how to weight and correct the estimates, and how to monitor without drowning in false alarms. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=SahaDGzN-Bk">C6</a>, <a href="https://www.youtube.com/watch?v=wON2L2ZvKpE">C19</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM">CS336</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM">CS224N</a>, <a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I">S5</a>. <strong>Prerequisites.</strong> The judge as a misclassifying instrument (Day 6), the statistics of eval scores (Day 10), and the RAG and safety suites of Days 11 to 13.</p>
+</div>
+</div>
+</div>
+<p>Days 11 to 13 built an offline evaluation suite for a RAG chatbot: retriever metrics, generator metrics, the RAG triad, application-level quality and safety. This day and the next are about what happens around that suite after the system ships. A smaller set of metrics keeps running on live traffic, alongside the operational telemetry every software system needs. Before each release the full suite becomes a regression gate, which is the subject of Day 15.</p>
+<p>Production evaluation is mostly applied statistics. Survey weighting, misclassification, censoring, sequential testing and non-stationarity all appear, usually without being named.</p>
+<section id="offline-and-online-evaluation" class="level2">
+<h2 class="anchored" data-anchor-id="offline-and-online-evaluation">14.1 Offline and online evaluation</h2>
+<p><strong>Definition 14.1 (Offline evaluation).</strong> Offline evaluation is any evaluation run before deployment against a fixed, curated golden set, usually one with an answer key (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=216s">C6 3:36</a>).</p>
+<p>Offline evaluation does three jobs. It acts as an automated release gate in continuous integration (CI) (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=427s">C6 7:07</a>). It supports fair comparison of versions, because only one thing changes while the data and the scorer stay fixed (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=494s">C6 8:14</a>). And it protects against regressions: a fix for one behavior must not break another (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=599s">C6 9:59</a>).</p>
+<p>Offline evaluation is necessary, but it cannot cover three production risks (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=916s">C6 15:16</a>).</p>
+<ol type="1">
+<li><em>Unanticipated inputs.</em> A golden set holds a few hundred questions that someone thought of. Real users send code-mixed language, half-questions, angry rants with a question buried inside, and prompt injections.</li>
+<li><em>Emergent failures</em> that appear only at scale. A course launch can bring thousands of users at once and a latency spike with them. A slight quality gap against one user group may be visible only across thousands of conversations (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=982s">C6 16:22</a>).</li>
+<li><em>Drift.</em> Prices, policies and documents change, so the corpus changes. The day-one golden set keeps passing while users complain (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=1085s">C6 18:05</a>).</li>
+</ol>
+<p><strong>Definition 14.2 (Online evaluation).</strong> Online evaluation runs on live production traffic after deployment. Its defining feature is that there is no answer key (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=1357s">C6 22:37</a>).</p>
+<p>The lecture contrasts the two along several dimensions and insists that they are complements, not rivals (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=1424s">C6 23:44</a>, <a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=1595s">C6 26:35</a>). The table below is our version of that comparison, with two rows added for the statistics.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Dimension</th>
+<th>Offline</th>
+<th>Online</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>When</td>
+<td>Before release, on demand</td>
+<td>Continuously after release</td>
+</tr>
+<tr class="even">
+<td>Inputs</td>
+<td>A curated set of anticipated cases</td>
+<td>Whatever users send</td>
+</tr>
+<tr class="odd">
+<td>Ground truth</td>
+<td>Usually a per-item reference</td>
+<td>Usually none; sometimes delayed labels</td>
+</tr>
+<tr class="even">
+<td>Question it answers</td>
+<td>Is the new version correct, and no worse than the old one?</td>
+<td>Is the live system behaving as it did?</td>
+</tr>
+<tr class="odd">
+<td>Typical catch</td>
+<td>Regressions caused by a change</td>
+<td>Drift, surprises, scale effects, abuse</td>
+</tr>
+<tr class="even">
+<td>Decision it feeds</td>
+<td>Ship, block, or pick a version</td>
+<td>Investigate, roll back, or add cases to the golden set</td>
+</tr>
+<tr class="odd">
+<td>Cost driver</td>
+<td>Golden-set size times number of runs</td>
+<td>Traffic volume, so we sample</td>
+</tr>
+<tr class="even">
+<td>Main statistical problem</td>
+<td>Small n; paired comparison of versions</td>
+<td>Sequential monitoring; selection; non-stationarity</td>
+</tr>
+</tbody>
+</table>
+<p>The lecture’s summary is that offline evals establish correctness and online evals establish normality (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=1629s">C6 27:09</a>). The phrase is easy to remember, but we should be precise about what normality buys. A check against a baseline detects change, not error. A stable distribution can hide a stable bias that was there from day one. A shift can also have an innocent cause, which the speaker concedes when a student raises it (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=1972s">C6 32:52</a>).</p>
+<section id="measuring-quality-without-an-answer-key" class="level3">
+<h3 class="anchored" data-anchor-id="measuring-quality-without-an-answer-key">Measuring quality without an answer key</h3>
+<p>The lecture gives three routes (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2110s">C6 35:10</a>). We add a fourth.</p>
+<ol type="1">
+<li><em>Reference-free metrics.</em> Faithfulness needs only the retrieved context and the answer, so an LLM judge can score it on live traffic. The same holds for answer relevancy, contextual relevancy, style and the safety metrics.</li>
+<li><em>Comparison with a baseline distribution,</em> for metrics that would otherwise need a reference (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2146s">C6 35:46</a>).</li>
+<li><em>User behavior as a proxy:</em> thumbs-down votes, rephrased questions, requests for a human (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2213s">C6 36:53</a>).</li>
+<li><em>Delayed or purchased labels.</em> Some ground truth arrives later, as when a ticket is reopened or a refund is reversed. We can also pay experts to label a random subsample. On that subsample online evaluation becomes reference-based again. The lecture does not mention this route, but it is the only one that measures correctness directly.</li>
+</ol>
+<p>The later demo makes the rule concrete by sorting the offline suite (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=247s">C19 4:07</a>). Contextual recall, contextual precision, correctness and completeness all need an expected answer, so they stay offline (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=314s">C19 5:14</a>). The RAG triad, the safety checks and operational telemetry can run online. The resulting online suite has six metrics: contextual relevancy, faithfulness, answer relevancy, toxicity, latency and cost (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=590s">C19 9:50</a>).</p>
+<p>One more rule follows. The online evaluator must be the same instrument as the offline one, which in the demo means running the same DeepEval metrics in both places (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=3080s">C19 51:20</a>). Two libraries can implement “contextual relevancy” with different prompts and different aggregation. The same behavior might score 45 in one and 55 in the other, and then an online 38 cannot be compared with an offline 45 (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=3184s">C19 53:04</a>). The speaker flags this as a likely interview question.</p>
+<p>Swapping the judge in the middle of a series is a break in the measurement instrument, like a statistical agency changing its survey method. If the change cannot be avoided, run the old and new judges side by side for a bridge period and estimate the mapping between them.</p>
+<p><em>Example (the exam-grading app).</em> The lecture’s running case is an app that grades answers to mock civil-service exams (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=1866s">C6 31:06</a>). Offline, correctness means agreement with human examiners on a golden set. Online, a new script has no examiner mark. The speaker proposes to plot the weekly distribution of awarded marks, treat the first four weeks as a baseline, and investigate when the mass moves sharply upward in week five.</p>
+<p>We would extend the proposal in three steps. First, test the shift formally, with the drift statistics of Day 15, so that ordinary week-to-week noise does not trigger an investigation. Second, check whether the inputs moved. If answer length and topic mix are unchanged but scores rose, suspect the grader rather than the students: a prompt edit, say, or a silent update by the provider. Third, send a random sample of about 50 week-five scripts to human examiners and compare the judge–human gap with the gap on the golden set. The last step turns a normality check into a correctness estimate.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Offline evals tell me whether a version is correct and no worse than the last one before I ship it. Online evals tell me whether the live system still behaves like the one I tested. Online I can use only reference-free metrics, behavioral proxies, or labels I buy on a random subsample, and I keep the judge identical to the offline one so the numbers are comparable.”</p>
+</blockquote>
+</section>
+</section>
+<section id="how-realistic-is-the-golden-set" class="level2">
+<h2 class="anchored" data-anchor-id="how-realistic-is-the-golden-set">14.2 How realistic is the golden set?</h2>
+<p><strong>Definition 14.3 (Ecological validity).</strong> The ecological validity of an evaluation is how well it captures real use (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=3904s">CS336 1:05:04</a>).</p>
+<p>Percy Liang’s evaluation lecture names ecological validity as what a golden set most often lacks. Exam-style benchmarks score low on it. Even a public arena with real voters may sample the wrong people and the wrong uses. For a deployed system the ideal evaluation set is a random sample of its own query stream. It serves both to estimate quality and to understand errors. Privacy usually stops humans from reading that stream directly (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4113s">CS336 1:08:33</a>).</p>
+<p>One workaround he describes is to let language models read the conversations and report only aggregate patterns, such as which tasks people bring and in what proportions. No person then reads an individual conversation (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4045s">CS336 1:07:25</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4078s">CS336 1:07:58</a>). Tamkin et al.&nbsp;(2024) describe such a system, which summarizes and clusters large numbers of conversations into aggregate topics.</p>
+<p>The idea has a direct use in production. Run the aggregate analysis on traffic to get the task mix, then compare it with the golden set’s category shares. Categories that are common in traffic but thin in the golden set are where offline scores tell us least. Reweighting the golden-set categories to their traffic shares is post-stratification. It gives an offline headline number that describes our users rather than whoever wrote the test cases.</p>
+<p>Liang also calls private internal data, never posted online, the most reliable source of contamination-free evaluation (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=4325s">CS336 1:12:05</a>). A team’s own logs are exactly that, provided they stay out of training. Section 14.6 returns to this condition.</p>
+<p>Yann Dubois’s benchmarking lecture explains why deployment evaluation is held to a different standard from a research benchmark. At deployment the measure must be trustworthy, because harm done in production cannot be undone. It must also be task-specific and absolute, meaning a go/no-go threshold and not only a ranking of versions (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=215s">CS224N 3:35</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=251s">CS224N 4:11</a>). Development and model selection need only relative comparisons. This is the argument for giving blocking-tier metrics an absolute floor on top of the relative margins of the regression gate (Day 15).</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “My golden set is a convenience sample of cases someone thought of. I estimate the real task mix from traffic, in aggregate so nobody reads private conversations, and reweight the golden-set categories to those shares before I quote a headline number.”</p>
+</blockquote>
+</section>
+<section id="logging-and-online-signals" class="level2">
+<h2 class="anchored" data-anchor-id="logging-and-online-signals">14.3 Logging and online signals</h2>
+<p>Online evaluation starts with logging: a structured, replayable record of every turn of every conversation. Anything not logged cannot be evaluated (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2495s">C6 41:35</a>). A useful record has four parts (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2561s">C6 42:41</a>):</p>
+<ul>
+<li>identifiers: conversation, turn, user and session IDs, and a timestamp;</li>
+<li>content: the query, the retrieved context and the output;</li>
+<li>operations: latency, prompt and completion tokens, cost and errors;</li>
+<li>behavior signals: votes, escalations and rephrasings.</li>
+</ul>
+<p>The lecture names four engineering properties of a good logging layer.</p>
+<ol type="1">
+<li><em>Non-blocking.</em> Logging runs asynchronously and must not add latency that the user feels (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2698s">C6 44:58</a>). Tracing SDKs are mostly asynchronous, but there is some client-side overhead, and short-lived scripts may have to wait for buffered logs to flush.</li>
+<li><em>Durable and queryable,</em> in a warehouse or an observability store (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2733s">C6 45:33</a>).</li>
+<li><em>Late signals attach to the original trace.</em> A complaint email that arrives the next day is joined back by conversation ID (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2766s">C6 46:06</a>).</li>
+<li><em>Personal data is masked before storage,</em> including phone numbers, addresses, card numbers and national ID numbers (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2801s">C6 46:41</a>).</li>
+</ol>
+<p>Two consequences are worth adding. Late signals make recent windows look better than they are, because a conversation from ten minutes ago has not yet had time to produce a complaint. This is right-censoring of the outcome, so windows should be compared only once their labels have matured. Redaction can also remove exactly what a PII-leakage evaluator needs to see. Run that evaluator before redaction inside a restricted environment, or replace values with typed placeholders such as <code>&lt;PHONE&gt;</code>.</p>
+<p><strong>Definition 14.4 (Trace and span).</strong> In tracing tools a request is a trace. A trace is made of nested spans, one for each step: retrieval, reranking, the LLM call, parsing.</p>
+<p>Framework components are often traced automatically. Custom code, such as a hand-written retriever, may need an explicit decorator (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=1116s">C19 18:36</a>). Once it has one, it appears as a child span under one root (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=1223s">C19 20:23</a>). Without the retrieval span we cannot tell whether a slow or failed request was held up by the retriever or the generator.</p>
+<p><strong>Definition 14.5 (Captured and computed signals).</strong> A captured signal already exists and needs only to be stored: latency, token counts, cost, errors, votes. A computed signal needs an evaluator, usually an LLM judge: faithfulness, relevancy, hallucination, toxicity, bias (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=2939s">C6 48:59</a>).</p>
+<p>Captured signals are complete, since every request has them. They are cheap, and most are generic software metrics (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=3113s">C6 51:53</a>). Latency and cost arrive automatically once tracing is switched on (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=980s">C19 16:20</a>). Each computed signal costs money to produce, so computed signals are evaluated on a sample.</p>
+<p>Votes deserve a warning. They are a voluntary-response sample. Few users vote, mostly when annoyed, and a vote mixes tone with accuracy. A thumbs-down rate works as an alarm but gives a biased measure of quality. It also jumps whenever the interface changes how votes are collected.</p>
+<section id="usage-as-revealed-preference" class="level3">
+<h3 class="anchored" data-anchor-id="usage-as-revealed-preference">Usage as revealed preference</h3>
+<p>Liang lists four rival definitions of a good model. The last is the economist’s: a model is good if people choose to use it and pay for it. A routing service that sends traffic to many models publishes which ones are used most (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=246s">CS336 4:06</a>). He adds at once that its users are not representative of all usage (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=279s">CS336 4:39</a>).</p>
+<p>The same logic and the same caveat apply inside a product. Retention, repeat use, completed tasks and upgrades to a paid tier are revealed-preference signals. They are harder to fake than a thumbs-up and closer to value. But they are selected, because only retained users keep generating data. They are slow to arrive, and they are confounded by everything else that changed in the product. Use them as outcomes in randomized A/B tests (Day 17), not in a before-and-after comparison on a dashboard.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I log every turn asynchronously with stable IDs so late signals can be joined, and I mask personal data. Captured signals like latency and cost go straight to dashboards. Judged signals run on a sample, and I treat votes as an alarm, not a measure of quality.”</p>
+</blockquote>
+</section>
+</section>
+<section id="sampling-and-reweighting" class="level2">
+<h2 class="anchored" data-anchor-id="sampling-and-reweighting">14.4 Sampling and reweighting</h2>
+<p>Judging every conversation can roughly double inference spend, so we sample (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=3744s">C6 1:02:24</a>). The demo shows a sampling-rate setting on a built-in online evaluator. The rate is set by budget, for example a random 30% of traces (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=2632s">C19 43:52</a>).</p>
+<p>The lecture then improves on simple random sampling with stratified sampling. It oversamples risky strata: thumbs-down conversations, abrupt endings, escalations, repeated rephrasing, and money topics such as refunds and fees (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=3987s">C6 1:06:27</a>). Assigning conversations to strata may itself need a small classifier (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=4058s">C6 1:07:38</a>).</p>
+<p>Oversampling is the right way to find failures. The lecture never says, however, that a rate estimated from such a sample must be reweighted. Without weights, the dashboard’s hallucination rate is the rate in an artificially risky sample, not in our traffic.</p>
+<p><strong>Definition 14.6 (Horvitz–Thompson estimator).</strong> Let stratum <span class="math inline">\(h\)</span> contain <span class="math inline">\(N_h\)</span> conversations, of which <span class="math inline">\(n_h\)</span> are judged, and let <span class="math inline">\(N = \sum_h N_h\)</span>. Each judged conversation <span class="math inline">\(i\)</span> has inclusion probability <span class="math inline">\(\pi_i = n_h / N_h\)</span> and outcome <span class="math inline">\(y_i \in \{0,1\}\)</span>, where 1 means the judge flags a failure. The Horvitz–Thompson estimator of the population rate weights each judged conversation by <span class="math inline">\(1/\pi_i\)</span> (Horvitz and Thompson, 1952):</p>
+<p><span class="math display">\[
+\hat p_{HT} = \frac{1}{N}\sum_{i \in s} \frac{y_i}{\pi_i} = \sum_h \frac{N_h}{N}\,\hat p_h,
+\qquad
+\widehat{\operatorname{Var}}(\hat p_{HT}) = \sum_h \left(\frac{N_h}{N}\right)^2 \left(1-\frac{n_h}{N_h}\right)\frac{\hat p_h(1-\hat p_h)}{n_h-1}.
+\]</span></p>
+<p><em>Example (a hallucination rate off by a factor of 2.6).</em> The numbers are illustrative. A support bot handles 50,000 conversations a day. A rule flags 5,000 of them as risky because of a thumbs-down, an escalation or a money topic, and leaves 45,000 as normal. The budget allows 1,000 judge calls, split 500 and 500.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Stratum</th>
+<th><span class="math inline">\(N_h\)</span></th>
+<th><span class="math inline">\(n_h\)</span></th>
+<th>Weight <span class="math inline">\(N_h/n_h\)</span></th>
+<th>Flagged</th>
+<th><span class="math inline">\(\hat p_h\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Risky</td>
+<td>5,000</td>
+<td>500</td>
+<td>10</td>
+<td>80</td>
+<td>16.0%</td>
+</tr>
+<tr class="even">
+<td>Normal</td>
+<td>45,000</td>
+<td>500</td>
+<td>90</td>
+<td>10</td>
+<td>2.0%</td>
+</tr>
+<tr class="odd">
+<td>Pooled, unweighted</td>
+<td></td>
+<td>1,000</td>
+<td></td>
+<td>90</td>
+<td>9.0%</td>
+</tr>
+<tr class="even">
+<td>Weighted (HT)</td>
+<td>50,000</td>
+<td></td>
+<td></td>
+<td>1,700 estimated</td>
+<td>3.4% (SE 0.58 pp)</td>
+</tr>
+</tbody>
+</table>
+<p>The unweighted rate overstates the truth by a factor of 2.6. Worse, it moves whenever the share of risky traffic changes, even when quality within each stratum is unchanged. A new feedback button or a pricing announcement is enough. That is a pure composition effect, and it will trigger false alerts.</p>
+<p>Two refinements follow. First, the allocation that best serves discovery is not the one that best serves the estimate. For the overall rate, Neyman allocation sets <span class="math inline">\(n_h \propto N_h S_h\)</span>, where <span class="math inline">\(S_h\)</span> is the standard deviation within stratum <span class="math inline">\(h\)</span>. Here it would put about 23% of the judge budget in the risky stratum, not 50%. A practical design is a small uniform random sample for the headline rate plus a targeted sample for finding failures, both weighted. Second, store <span class="math inline">\(\pi_i\)</span> with every judged trace. Strata must be defined from information available before the judge runs. If they are, misassigning a conversation to the wrong stratum costs only efficiency, not bias.</p>
+<p><em>Remark (for economists).</em> The judge is a misclassifying instrument. If it has sensitivity <span class="math inline">\(\text{se}\)</span> and specificity <span class="math inline">\(\text{sp}\)</span> against human labels, the observed rate is <span class="math inline">\(q = \text{se}\cdot p + (1-\text{sp})(1-p)\)</span>, so</p>
+<p><span class="math display">\[
+p = \frac{q + \text{sp} - 1}{\text{se} + \text{sp} - 1}.
+\]</span></p>
+<p>With se = 0.90, sp = 0.99 and <span class="math inline">\(q = 3.4\%\)</span>, the corrected rate is about 2.7%. When failures are rare, specificity dominates, because one percentage point of false positives is a large share of a 3% rate. Estimate se and sp on a human-labeled subsample, as in Day 6, and report the corrected rate with its uncertainty.</p>
+<p>Two more habits come from survey practice. The first is to seed the judge’s stream with gold items. Dubois describes how annotation teams monitor crowdworkers. They mix known-answer items into every batch and track accuracy on them, along with the time spent per item (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=2541s">CS224N 42:21</a>). The same works for an online LLM judge. Insert a few dozen labeled traces each day. If the judge’s accuracy on them drops, the measuring instrument has broken, and we can tell that apart from a change in the system. The gold items also keep se and sp up to date for the correction above.</p>
+<p>The second habit is to decide whether every conversation should count equally. Dubois criticizes benchmarks for weighting all examples alike, when agent-written code headed for production matters more than a casual recommendation (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=4368s">CS224N 1:12:48</a>). In production the stakes can be made explicit. Report the plain rate, with weights <span class="math inline">\(1/\pi_i\)</span>, alongside a stakes-weighted rate with weights <span class="math inline">\(v_i/\pi_i\)</span>. Here <span class="math inline">\(v_i\)</span> is a value or risk score, such as the refund amount. The two rates answer different questions, and both are legitimate if they are labeled.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I oversample risky conversations to find failures, but I estimate rates with inverse-probability weights, and I correct for the judge’s own error rates, measured against human labels and kept current with gold items in the stream.”</p>
+</blockquote>
+</section>
+<section id="dashboards-alerts-and-always-valid-monitoring" class="level2">
+<h2 class="anchored" data-anchor-id="dashboards-alerts-and-always-valid-monitoring">14.5 Dashboards, alerts and always-valid monitoring</h2>
+<p>Dashboards show aggregates over time windows. The latency of one conversation is noise, while a rising hourly average is a problem with the system (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=3393s">C6 56:33</a>). Typical charts are P95 latency and average cost per query over selectable windows, plus judge scores stored as feedback on traces (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=1837s">C19 30:37</a>).</p>
+<p>Nobody watches dashboards around the clock, so alerts fire when a metric crosses a threshold within a window. They notify a channel such as Slack or a pager (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=3287s">C6 54:47</a>, <a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=1974s">C19 32:54</a>). Thresholds and windows come top-down from service-level objectives (SLOs) and the business use case, not from an engineer’s taste (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=2325s">C19 38:45</a>). The baseline for a quality metric usually comes from offline evaluation. With a faithfulness baseline of 85, a reading of 87 is fine, and a 24-hour slide to 75 should alert (<a href="https://www.youtube.com/watch?v=SahaDGzN-Bk&amp;t=4638s">C6 1:17:18</a>).</p>
+<p>In the demo the class found that the tool’s alert builder offered average latency rather than P95. The speaker guessed that tails are too much of an outlier to alert on (<a href="https://www.youtube.com/watch?v=wON2L2ZvKpE&amp;t=2086s">C19 34:46</a>). Standard site-reliability practice does the opposite and alerts on P95 or P99 latency against an SLO. Check what the tool currently supports instead of building on that guess.</p>
+<p>Window length is a bias–variance trade-off. A five-minute window with 40 judged traces gives a rate with a huge standard error and frequent false alarms. A 24-hour window is precise but detects a problem a day late.</p>
+<section id="multiple-testing-over-time" class="level3">
+<h3 class="anchored" data-anchor-id="multiple-testing-over-time">Multiple testing over time</h3>
+<p>Most dashboards ignore this problem. Monitor 10 metrics hourly at <span class="math inline">\(\alpha = 0.05\)</span> and we run 240 tests a day, so about 12 false alarms a day even when nothing is wrong. Within a week the team mutes the channel. Three-sigma limits, with <span class="math inline">\(\alpha \approx 0.0027\)</span>, bring this down to about 0.65 a day, which is still one false alarm every day and a half. In control-chart terms, the in-control average run length (ARL) of a single Shewhart chart is about 370 checks. Control charts themselves are covered with drift detection in Day 15.</p>
+<p>The practical fixes are these:</p>
+<ul>
+<li>choose thresholds from an explicit false-alarm budget, say one page a week;</li>
+<li>require persistence, such as two of three consecutive windows;</li>
+<li>use sequential methods such as CUSUM that accumulate evidence;</li>
+<li>tier alerts by severity, with a page for safety and a ticket for style;</li>
+<li>compare against a seasonally matched baseline, such as the same hour last week.</li>
+</ul>
+<p>The last fix matters because traffic and question mix have daily, weekly and academic-calendar cycles. Monitoring is repeated testing for structural breaks in a non-stationary series. Economists know that repeated Chow tests at a fixed size overstate significance, and that seasonality must be removed before a break can be read. The same discipline applies here.</p>
+</section>
+<section id="always-valid-inference" class="level3">
+<h3 class="anchored" data-anchor-id="always-valid-inference">Always-valid inference</h3>
+<p>The multiple-testing problem has a twin that appears whenever we compare two versions online: an A/B test of a new prompt, or a stream of pairwise preferences between models. A fixed-sample test is valid only if we decide <span class="math inline">\(n\)</span> in advance and look once. Teams do not work that way. They check the dashboard every morning and stop the experiment when it looks significant. Each look is another chance for noise to cross the threshold, so the error rate compounds over time, as it compounds over metrics.</p>
+<p>Our own illustration, not taken from the papers below, shows the size of the effect. With no true difference, checking a 5% z-test after each of ten equal batches and stopping at the first rejection gives a false-positive rate of about 19%. Checking after every observation from 10 to 1,000 gives about 46%. With unlimited looks the rate tends to one.</p>
+<p><strong>Definition 14.7 (Always-valid p-value).</strong> A sequence of p-values <span class="math inline">\((p_t)\)</span> is always valid if <span class="math inline">\(\Pr(p_T \le \alpha) \le \alpha\)</span> for any stopping time <span class="math inline">\(T\)</span>, including one chosen by looking at the data.</p>
+<p>Johari, Koomen, Pekelis and Walsh (2022) formalize this fix for A/B testing platforms. With always-valid p-values, users can monitor continuously and stop whenever they like without inflating the type I error. The construction is a mixture sequential probability ratio test, the modern form of Wald’s sequential analysis. The price is power. Against a fixed-horizon test whose horizon was chosen well, the always-valid version needs more data to reject. In return it removes both the need to fix <span class="math inline">\(n\)</span> in advance and the temptation to peek.</p>
+<p><strong>Definition 14.8 (E-process).</strong> An e-process is a nonnegative statistic <span class="math inline">\(E_t\)</span>, built like a running likelihood ratio, whose expectation is at most one under the null at every stopping time.</p>
+<p>Ville’s inequality then gives <span class="math inline">\(\Pr(\sup_t E_t \ge 1/\alpha) \le \alpha\)</span>. Rejecting the first time <span class="math inline">\(E_t\)</span> reaches <span class="math inline">\(1/\alpha\)</span> therefore controls the error over the whole monitoring period, not only at one look. One way to read <span class="math inline">\(E_t\)</span> is as the wealth of a gambler who bets against the null at fair odds. Under the null the gambler cannot expect to multiply the stake by <span class="math inline">\(1/\alpha\)</span>.</p>
+<p>Gu, Sun, Gang and Xia (2026) apply this machinery to ranking LLMs from pairwise preferences that arrive one at a time, which is how an arena or an internal side-by-side tool collects them. Their method, SERPANT, runs an e-process for each ordered pair of models <span class="math inline">\((j, k)\)</span>. It tests whether <span class="math inline">\(j\)</span> is not preferred to <span class="math inline">\(k\)</span>, meaning a win probability of at most one half. With <span class="math inline">\(m\)</span> models it rejects a pair when its e-value exceeds <span class="math inline">\(m(m-1)/\alpha\)</span>. This Bonferroni-style threshold controls the family-wise error rate across all pairs at every monitoring time. Resolved pairs are retired, transitivity prunes comparisons already implied, and new comparisons go to pairs still unresolved. An optional Bradley–Terry model on prompt features shapes the e-process to gain power, but validity does not depend on it.</p>
+<p>In their simulations with 10 to 20 models, the family-wise error stayed at the nominal 0.1 at every time point. On prompts from the Databricks-Dolly dataset, SERPANT made 0 or 1 false discoveries, against 4 to 6 for a naive ranking by empirical win rate. The cost was that it resolved fewer pairs: 71% against 91% after 4,000 comparisons.</p>
+<p>The alerting problem above is multiplicity over metrics and over time. Always-valid inference handles the time dimension, and the Bonferroni step over pairs handles the metric or pair dimension. CUSUM is a close relative. It accumulates a log-likelihood ratio and fires when it crosses a threshold, but the threshold is set by the in-control average run length rather than by a probability bound.</p>
+<p>Two cautions apply. Always-valid tests assume that the null itself is fixed. For a metric that drifts with traffic mix or seasonality, first compare against a seasonally matched baseline, as above. And these tests are the right tool for decisions with a stopping rule, such as an A/B test, a canary rollout or an online ranking. A dashboard that runs forever still needs an explicit false-alarm budget.</p>
+<p>Economists meet the same sequential-analysis problem in clinical trials with interim analyses, and in critiques of optional stopping in experiments. A pre-analysis plan solves it by fixing <span class="math inline">\(n\)</span>. Always-valid inference solves it by making the test valid under any stopping rule, which suits a product team that will peek whatever the plan says.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I alert on SLO-derived thresholds over windows long enough to be precise, against a seasonally matched baseline, and I set the false-alarm rate deliberately. For online A/B tests that people will peek at, I use always-valid p-values or an e-process, so stopping early does not inflate the error rate.”</p>
+</blockquote>
+</section>
+</section>
+<section id="logs-as-training-data" class="level2">
+<h2 class="anchored" data-anchor-id="logs-as-training-data">14.6 Logs as training data</h2>
+<p>Production logs feed the evaluation set, as Day 15 describes under the data flywheel. Many teams also feed logs into training. Stanford’s lecture on LLM tuning describes the standard route. Prompts for preference data should follow the distribution of real user queries, for example by drawing them from logs (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=877s">S5 14:37</a>). A person can rewrite a bad response found in the logs into a good one, which yields a preference pair (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=1017s">S5 16:57</a>). The pairs train a reward model, the reward model drives preference tuning, and the next release ships.</p>
+<p>Three points from the same lecture explain why such a release needs the regression gate more than most.</p>
+<ol type="1">
+<li><em>Preference tuning is meant to change style, not knowledge.</em> In the lecture’s example the tuned model gives the same factual advice in a gentler tone (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=6322s">S5 1:45:22</a>). The tuning objective penalizes divergence from the starting model, partly so that the model does not forget what it already knew (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=2975s">S5 49:35</a>). The gate checks whether that worked: factual and policy categories should stay flat while tone metrics move. Per-category regression testing is the right instrument for that check.</li>
+<li><em>The training metric is not an evaluation.</em> Average reward is a poor monitor of progress because, unlike a cross-entropy loss, it does not track the goal directly (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=4688s">S5 1:18:08</a>). A rising proxy reward is also exactly what reward hacking looks like. Gao, Schulman and Hilton (2023) show that as a policy optimizes a learned reward, the true reward first rises and then falls. Only a held-out evaluation, scored by an instrument the training never optimized against, shows that the release is better.</li>
+<li><em>Errors in the learned scorer propagate.</em> If the reward model turns out to be flawed, both stages have to be redone (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=4581s">S5 1:16:21</a>). Validate it against held-out human preferences before tuning, as we would validate an online judge. RewardBench (Lambert et al., 2025) offers a public check of how often a reward model prefers the better of two responses, but a team’s own held-out pairs are the test that matters.</li>
+</ol>
+<p>Two rules follow for the evaluation team. First, keep the gate’s items out of the training pool. If a failed conversation enters both the regression set and the preference data, the next release passes that item because it was trained on it. The gate then measures memory rather than improvement. Assign conversations to training or evaluation before either use, and split by user if users repeat questions. Second, do not let the online judge and the reward model be the same model. Otherwise the release is optimized against the instrument that monitors it, which is Goodhart’s law (Day 8) in its purest form.</p>
+<p>After a release trained on logs, also re-establish the online baselines of Section 14.5. The new policy changes how users behave, so a baseline estimated under the old policy is the wrong reference.</p>
+<p><em>Remark (for economists).</em> The last point is the Lucas critique in miniature. Lucas (1976) argued that relationships estimated from past data break down when policy changes, because people adjust their behavior to the new policy. Perdomo, Zrnic, Mendler-Dünner and Hardt (2020) give the machine-learning version, which they call performative prediction: a deployed model can change the outcomes it is trying to predict. They define when repeated retraining on data collected under the deployed model settles at a stable point and when it does not. A log-trained release is an instance of the loop they study. The logs used for the next round were generated by users reacting to the current model, so training data, user behavior and online baselines all move together. The paper’s convergence results rest on assumptions about how the data distribution responds to the model, which a team cannot easily check, so we take the connection as a framing, not as a guarantee. Day 8 treats both ideas more fully, for benchmarks. Links: Perdomo et al.&nbsp;on <a href="https://arxiv.org/abs/2002.06673">arXiv</a> (free), and Lucas at the <a href="https://doi.org/10.1016/S0167-2231(76)80003-6">publisher</a>.</p>
+<p>A dictionary of the problems in this day, in terms an economist already uses:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Production-eval problem</th>
+<th>What economists call it</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Oversampled risky traffic</td>
+<td>Unequal-probability survey design</td>
+<td>Horvitz–Thompson weights; Neyman allocation for the headline rate</td>
+</tr>
+<tr class="even">
+<td>Judge errors</td>
+<td>Misclassification</td>
+<td>Validate on human labels; correct with sensitivity and specificity</td>
+</tr>
+<tr class="odd">
+<td>Votes as a quality signal</td>
+<td>Voluntary-response selection</td>
+<td>Use as an alarm, not a measure</td>
+</tr>
+<tr class="even">
+<td>Late complaints</td>
+<td>Right-censored outcomes</td>
+<td>Compare windows only after labels mature</td>
+</tr>
+<tr class="odd">
+<td>Many alerts checked hourly</td>
+<td>Multiple testing over time</td>
+<td>False-alarm budget; ARL; persistence rules</td>
+</tr>
+<tr class="even">
+<td>Changing judge or library</td>
+<td>Break in the measurement instrument</td>
+<td>Bridge period with both instruments</td>
+</tr>
+<tr class="odd">
+<td>Retraining on logs</td>
+<td>Lucas critique; performative prediction</td>
+<td>Separate training and evaluation items; re-baseline after release</td>
+</tr>
+</tbody>
+</table>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “If we train on our logs, I split conversations into training and evaluation before either use, I never let the reward model double as the online judge, and I re-establish the online baselines after release, because the new model changes how users behave.”</p>
+</blockquote>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 14.1.</em> What is the difference between offline and online evaluation, and why do we need both?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Offline evaluation runs before release on a curated golden set, usually with reference answers. It gates releases, compares versions on fixed data and catches regressions. Online evaluation runs on live traffic after release, where there is usually no answer key. It catches what the golden set could not anticipate: new kinds of input, failures that appear only at scale, and drift as the business, the documents or the upstream models change. Offline answers “is this version correct and no worse?” Online answers “is the live system still behaving like the one we tested?” A stable online distribution can hide a stable error, so I also buy expert labels on a random sample of traffic to measure correctness directly.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 14.2.</em> Design an online evaluation for a customer-support RAG bot that handles 50,000 conversations a day, with a budget of about 2,000 judge calls a day.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p><em>Logging.</em> Asynchronous traces with conversation and user IDs, retrieved context, output, tokens, cost, latency, errors, votes and escalations. Personal data is masked, and late signals such as reopened tickets are joined by ID.</p>
+<p><em>Captured signals.</em> P50, P95 and P99 latency, time to first token, cost per query, error and timeout rates, and escalation rate, all on dashboards with SLO thresholds.</p>
+<p><em>Computed signals.</em> Faithfulness, answer relevancy, contextual relevancy and a safety check, using the same judge and prompts as offline.</p>
+<p><em>Sampling.</em> About 600 uniform random conversations for headline rates, plus about 1,400 targeted at risky strata for discovery: thumbs-down, escalations, refund and fee topics. Inclusion probabilities are logged and rates are computed with inverse-probability weights.</p>
+<p><em>Validation.</em> A monthly human-labeled subsample to estimate the judge’s sensitivity and specificity.</p>
+<p><em>Alerts.</em> Control-chart limits against a same-hour-last-week baseline, persistence rules and a false-alarm budget. Safety alerts page someone, and quality alerts open a ticket.</p>
+<p><em>Flywheel.</em> Confirmed failures go to the regression set with expert references, and a random sample is kept separately as the representative set.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 14.3.</em> Your dashboard says the hallucination rate is 9%, up from an offline baseline of 3%. The online judge runs on a sample that is 50% thumbs-down conversations. What do you tell the product manager?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>That 9% is probably not a population rate. If thumbs-down conversations are, say, 10% of traffic but half the judged sample, the sample is heavily enriched for failures. Weighting each stratum by its population share, as Horvitz–Thompson does, might give something like 3.4%, consistent with the baseline. I would recompute the weighted rate with a standard error. I would check whether the share of thumbs-down traffic changed, since a composition shift moves the naive rate with no change in quality. I would also correct for the judge’s false-positive rate, which matters a great deal when failures are rare. Only if the weighted, corrected rate is outside its control limits would I escalate.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 14.4.</em> Why must the online quality evaluator be the same as the offline one?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Because the offline score is the baseline the online score is compared with. Two libraries that implement a metric with the same name differ in prompts, claim extraction and aggregation, so the same behavior can score 45 in one and 55 in the other. If the instruments differ, a gap between online and offline mixes a real change with an instrument difference, and the two cannot be separated. If a change of instrument is unavoidable, run both for a bridge period and estimate the mapping, the way a statistical agency splices a series after a change of method.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 14.5.</em> Your PM runs an online A/B test of a new prompt, checks the dashboard every morning, and wants to ship as soon as the p-value for resolution rate drops below 0.05. What is the problem, and what would you set up instead?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>A fixed-sample p-value is valid only at a sample size chosen in advance. Checking it daily and stopping at the first value below 0.05 gives noise many chances to cross the line, so the false-positive rate is far above 5%. With ten looks at no true difference it is around 19%, and with continuous monitoring it tends to one.</p>
+<p>There are two fixes. Either fix the sample size from a power calculation and look once, or, since the team will look anyway, use always-valid inference. An always-valid p-value or e-process (Johari et al., 2022) keeps its error guarantee at any stopping time, so the PM can stop whenever the evidence is strong. The cost is some power relative to a well-planned fixed-horizon test.</p>
+<p>I would also pre-register the primary metric and the guardrails, such as safety and latency, adjust for those multiple metrics, and compare against a seasonally matched baseline so that a weekday effect is not mistaken for the prompt. If we were ranking several prompt variants by pairwise preference, I would use an anytime-valid ranking procedure such as SERPANT, which controls the family-wise error across all pairs at every look.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 14.6.</em> Your team wants to take thumbs-down production conversations, have support staff rewrite the bad answers, and use the pairs for the next round of preference tuning. What changes in your evaluation setup?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Four things.</p>
+<p><em>Data separation.</em> Assign conversations, or users, to training or evaluation before anything else, so that no item in the regression set or the representative set ever appears in the preference data. Otherwise the gate rewards memorization.</p>
+<p><em>Sampling frame.</em> Thumbs-down conversations are a voluntary, failure-enriched sample, so the reward model learns preferences for that population. I would add randomly sampled traffic to the training pool and judge the release on the representative set, not only on the failure set.</p>
+<p><em>Gate design.</em> Preference tuning should change tone, not facts. The registry therefore needs per-category factual and policy metrics with tight non-inferiority margins, and tone metrics that are expected to move. If a factual category regresses, the constraint meant to prevent forgetting did not hold.</p>
+<p><em>Instruments.</em> I would not treat the reward model’s average score as evidence of improvement, since a rising proxy reward is also what reward hacking looks like. I would not use the reward model as the online judge either, and I would validate it against held-out human preferences before tuning. After release I would re-establish the online baselines, because the new model changes user behavior and the old baseline no longer applies.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<p><em>Johari, Koomen, Pekelis and Walsh (2022), “Always Valid Inference: Continuous Monitoring of A/B Tests.”</em> The source of the always-valid p-values in Section 14.5. Read it for the mixture sequential probability ratio test and for the argument that a platform should give users p-values that stay valid however often they look. For an economist, this is sequential analysis designed for how people behave rather than how a pre-analysis plan says they should.</p>
+<p><em>Gu, Sun, Gang and Xia (2026), “Anytime-Valid Inference for Online Ranking of Large Language Models.”</em> The SERPANT procedure of Section 14.5. Read it for the construction of the pairwise e-processes, the use of transitivity to retire comparisons, and the simulations. For an economist, it combines Wald’s sequential testing with a multiple-comparison correction.</p>
+<p><em>Gligorić, Zrnic, Lee, Candès and Jurafsky (2025), “Can Unconfident LLM Annotations Be Used for Confident Conclusions?”</em> The paper bears on the question of Section 14.4: which production traces should go to human reviewers. If an LLM annotator reports its confidence, can that guide which items get human labels while keeping confidence intervals valid? The method samples each item for human review with a known probability, higher where the LLM is likely to be wrong. It then combines LLM and human labels with inverse-probability weights, so the estimate is unbiased however poor the LLM is. A tuned weight ensures it is never worse than humans alone. With GPT-4o and 500 human labels, effective sample size rose by about 30% to 319% across tasks, coverage was 91–97% at a 90% target, and the method needed at least 25% fewer human annotations. For an economist this is Neyman allocation plus Horvitz–Thompson weighting.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[C6] CampusX (2026). <em>Offline Evals Vs Online Evals.</em> YouTube. https://www.youtube.com/watch?v=SahaDGzN-Bk. Segments used: definitions and benefits of offline evals (3:36–9:59), production risks (15:16–18:05), online evals and the comparison (22:37–27:09), the grading-app example (31:06–32:52), routes without an answer key (35:10–36:53), logging (41:35–46:41), captured and computed signals (48:59–51:53), dashboards and alerts (54:47–56:33), judge sampling and stratification (1:02:24–1:07:38), baselines (1:17:18).</li>
+<li>[C19] CampusX (2026). <em>Online RAG Evaluation: Monitoring Production LLMs with LangSmith with Code Demo.</em> YouTube. https://www.youtube.com/watch?v=wON2L2ZvKpE. Segments used: the reference constraint and the online suite (4:07–9:50), tracing (16:20–20:23), dashboards and alerts (30:37–38:45), sampling rate (43:52), the consistency principle (51:20–53:04).</li>
+<li>[CS336] Liang, P. (2026). <em>Stanford CS336 Language Modeling from Scratch, Lecture 12: Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: revealed preference through usage (4:06–4:39), ecological validity and real usage data (1:05:04–1:08:33), private data as a contamination-free source (1:12:05).</li>
+<li>[CS224N] Dubois, Y. (2024). <em>Stanford CS224N NLP with Deep Learning, Lecture 11: Benchmarking.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: deployment-stage requirements (3:35–4:11), gold items for monitoring annotators (42:21), equal weighting of examples (1:12:48).</li>
+<li>[S5] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 5: LLM Tuning.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=PmW_TMQ3l0I. Segments used: prompts drawn from logs (14:37), rewriting bad responses into preference pairs (16:57), the divergence penalty against forgetting (49:35), the two-stage dependency on the reward model (1:16:21), average reward as a weak monitor (1:18:08), style rather than facts (1:45:22).</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Gao, L., Schulman, J., &amp; Hilton, J. (2023). Scaling Laws for Reward Model Overoptimization. <em>Proceedings of the 40th International Conference on Machine Learning (ICML 2023)</em>, PMLR 202, 10835–10866. https://proceedings.mlr.press/v202/gao23h.html</li>
+<li>Gligorić, K., Zrnic, T., Lee, C., Candès, E., &amp; Jurafsky, D. (2025). Can Unconfident LLM Annotations Be Used for Confident Conclusions? <em>Proceedings of NAACL 2025 (Long Papers)</em>, 3514–3533. arXiv:2408.15204. https://aclanthology.org/2025.naacl-long.179/</li>
+<li>Gu, R., Sun, W., Gang, B., &amp; Xia, X. (2026). Anytime-Valid Inference for Online Ranking of Large Language Models. <em>Proceedings of the 43rd International Conference on Machine Learning (ICML 2026)</em>, PMLR 306, 37229–37260. https://proceedings.mlr.press/v306/gu26l.html. Code: https://github.com/ranzer30/serpant_python</li>
+<li>Horvitz, D. G., &amp; Thompson, D. J. (1952). A Generalization of Sampling Without Replacement from a Finite Universe. <em>Journal of the American Statistical Association</em>, 47(260), 663–685. https://doi.org/10.1080/01621459.1952.10483446</li>
+<li>Johari, R., Koomen, P., Pekelis, L., &amp; Walsh, D. (2022). Always Valid Inference: Continuous Monitoring of A/B Tests. <em>Operations Research</em>, 70(3), 1806–1821. https://doi.org/10.1287/opre.2021.2135</li>
+<li>Lambert, N., Pyatkin, V., Morrison, J., et al.&nbsp;(2025). RewardBench: Evaluating Reward Models for Language Modeling. <em>Findings of the Association for Computational Linguistics: NAACL 2025</em>, 1755–1797. https://aclanthology.org/2025.findings-naacl.96/</li>
+<li>Lucas, R. E., Jr.&nbsp;(1976). Econometric Policy Evaluation: A Critique. <em>Carnegie-Rochester Conference Series on Public Policy</em>, 1, 19–46. https://doi.org/10.1016/S0167-2231(76)80003-6</li>
+<li>Perdomo, J. C., Zrnic, T., Mendler-Dünner, C., &amp; Hardt, M. (2020). Performative Prediction. <em>Proceedings of the 37th International Conference on Machine Learning (ICML 2020)</em>. arXiv:2002.06673. https://arxiv.org/abs/2002.06673</li>
+<li>Tamkin, A., McCain, M., Handa, K., et al.&nbsp;(2024). Clio: Privacy-Preserving Insights into Real-World AI Use. arXiv:2412.13678. https://arxiv.org/abs/2412.13678</li>
+<li>DeepEval documentation. Confident AI. https://deepeval.com/docs</li>
+<li>LangSmith documentation. LangChain. https://docs.smith.langchain.com/</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day13.html" class="pagination-link" aria-label="Day 13 — Safety evaluation and red-teaming">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day15.html" class="pagination-link" aria-label="Day 15 — Production II: operations and regression gates">
+        <span class="nav-page-text"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day14.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

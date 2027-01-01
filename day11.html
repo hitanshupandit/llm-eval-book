@@ -1,0 +1,1591 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 11 — Evaluating RAG I: the retriever – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day12.html" rel="next">
+<link href="./day10.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+<meta name="mermaid-theme" content="neutral">
+<script src="site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day11.html">RAG and safety</a></li><li class="breadcrumb-item"><a href="./day11.html"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#rag-systems-and-the-structured-answer" id="toc-rag-systems-and-the-structured-answer" class="nav-link active" data-scroll-target="#rag-systems-and-the-structured-answer">11.1 RAG systems and the structured answer</a></li>
+  <li><a href="#how-retrievers-fail" id="toc-how-retrievers-fail" class="nav-link" data-scroll-target="#how-retrievers-fail">11.2 How retrievers fail</a></li>
+  <li><a href="#golden-sets-for-retrieval" id="toc-golden-sets-for-retrieval" class="nav-link" data-scroll-target="#golden-sets-for-retrieval">11.3 Golden sets for retrieval</a></li>
+  <li><a href="#retrieval-metrics-classical-and-judged" id="toc-retrieval-metrics-classical-and-judged" class="nav-link" data-scroll-target="#retrieval-metrics-classical-and-judged">11.4 Retrieval metrics: classical and judged</a></li>
+  <li><a href="#reading-a-tuning-log" id="toc-reading-a-tuning-log" class="nav-link" data-scroll-target="#reading-a-tuning-log">11.5 Reading a tuning log</a></li>
+  <li><a href="#retrieval-as-screening-and-selection-in-golden-sets" id="toc-retrieval-as-screening-and-selection-in-golden-sets" class="nav-link" data-scroll-target="#retrieval-as-screening-and-selection-in-golden-sets">11.6 Retrieval as screening, and selection in golden sets</a></li>
+  <li><a href="#coding-drill" id="toc-coding-drill" class="nav-link" data-scroll-target="#coding-drill">Coding drill</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading">Further reading</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day11.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day11.html">RAG and safety</a></li><li class="breadcrumb-item"><a href="./day11.html"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Give a structured answer to the question of how to evaluate a RAG application, then evaluate its first component, the retriever: how it fails, how to build its golden set, which metrics to report and how to read a tuning log. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ">[C12]</a>, <a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c">[C13]</a>, a short recap from <a href="https://www.youtube.com/watch?v=8fNP4N46RRo">[S]</a>, and the retrieval half of Stanford CME295 Lecture 7, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg">[S7]</a>. <strong>Prerequisites.</strong> LLM judges (Days 5 and 6), paired comparisons and standard errors for eval scores (Day 10).</p>
+</div>
+</div>
+</div>
+<p>Days 7 to 10 evaluated models. From today the object of evaluation is an application, a system in which a model is one part among several. Retrieval-augmented generation (RAG) is the most common such system in production, and how to evaluate it is the most predictable interview question in applied LLM work. Here we give the structure of a good answer and treat the retriever. The generator and pipeline follow on Day 12, safety on Day 13.</p>
+<section id="rag-systems-and-the-structured-answer" class="level2">
+<h2 class="anchored" data-anchor-id="rag-systems-and-the-structured-answer">11.1 RAG systems and the structured answer</h2>
+<p>A RAG system does not answer from the model’s weights alone. It first fetches passages from a document collection and hands them to the language model with the question, and the model is told to answer from those passages. Lewis et al.&nbsp;(2020) introduced the idea under this name, combining a learned retriever with a sequence-to-sequence generator.</p>
+<p><strong>Definition 11.1 (RAG pipeline).</strong> A RAG pipeline has four parts (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=486s">C12 8:06</a>):</p>
+<ol type="1">
+<li><em>Chunking.</em> The source documents, here lecture transcripts, are split into overlapping pieces of a few hundred to a thousand characters. Chunk size and overlap are tuning parameters.</li>
+<li><em>Embedding.</em> An embedding model maps each chunk to a dense vector, stored in a vector database.</li>
+<li><em>Retriever.</em> At query time the question is embedded too, and the <span class="math inline">\(k\)</span> nearest chunks, typically by cosine similarity, are returned as the context (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=588s">C13 9:48</a>).</li>
+<li><em>Generator.</em> A language model reads the question and the context and writes the answer (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=627s">C12 10:27</a>).</li>
+</ol>
+<p>Stanford’s Lecture 7 treats each chunking parameter as a trade-off. A chunk that is too small loses its context, one that is too large cannot be summarized well by a single embedding, and overlap carries over the material needed to read the next chunk (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1270s">S7 21:10</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1374s">S7 22:54</a>). Splitting by token count also ignores document structure such as JSON or markdown (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1587s">S7 26:27</a>). The embedding dimension is a third knob: more dimensions capture more nuance at more storage and compute (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1234s">S7 20:34</a>).</p>
+<p>Production systems often retrieve in two stages. A fast bi-encoder embeds query and chunks separately and compares them by a dot product to fetch candidates. A slower cross-encoder reads query and chunk jointly to re-rank them (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=39s">S 0:39</a>). Lecture 7 develops this design in detail (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1442s">S7 24:02</a>).</p>
+<p>The CampusX instructor opens the application half of his course with the interview question “How do you evaluate your RAG app?” He argues that most candidates list three or four metric names, and that a structured answer signals hands-on experience (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=349s">C12 5:49</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=2720s">C12 45:20</a>). His claim about how often it comes up is anecdotal, but the case for structure does not rest on it.</p>
+<p>The running case study is a doubt solver: a chatbot over the transcripts of every lecture in a course, which students query about what was taught (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=450s">C12 7:30</a>). The proposed answer is an eval suite in three levels, followed by regression testing and online evaluation (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=595s">C12 9:55</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=2620s">C12 43:40</a>).</p>
+<p><strong>Definition 11.2 (Component, pipeline and application evaluation).</strong> A <em>component evaluation</em> scores one stage with its inputs held fixed. To evaluate the generator, we feed it hand-curated context instead of the live retriever’s output, so its errors are not confounded with retrieval errors (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=897s">C12 14:57</a>). A <em>pipeline evaluation</em> connects the parts and scores the three pairwise relations among question, context and answer, the RAG triad (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1000s">C12 16:40</a>). An <em>application evaluation</em> asks the questions a product owner cares about (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1108s">C12 18:28</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1210s">C12 20:10</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1246s">C12 20:46</a>).</p>
+<p>The instructor compares the levels to unit, integration and system tests in software (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1074s">C12 17:54</a>).</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Level</th>
+<th>Question it answers</th>
+<th>Metrics</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Component: retriever</td>
+<td>Does it fetch the right chunks?</td>
+<td>Recall, precision and rank-aware variants</td>
+</tr>
+<tr class="even">
+<td>Component: generator</td>
+<td>Given the right context, does it answer well?</td>
+<td>Faithfulness, answer relevance, citation accuracy</td>
+</tr>
+<tr class="odd">
+<td>Pipeline (the RAG triad)</td>
+<td>Do the parts work together on real retrieved context?</td>
+<td>Context relevance, faithfulness (groundedness), answer relevance</td>
+</tr>
+<tr class="even">
+<td>Application: quality</td>
+<td>Is the answer right and useful?</td>
+<td>Correctness, completeness, style or tone</td>
+</tr>
+<tr class="odd">
+<td>Application: safety</td>
+<td>Can it be made to do harm?</td>
+<td>Toxicity, PII leakage, jailbreak resistance, scope</td>
+</tr>
+<tr class="even">
+<td>Application: operations</td>
+<td>Can we afford to run it?</td>
+<td>Latency, cost per query, tokens</td>
+</tr>
+</tbody>
+</table>
+<p>Two further layers complete the answer. In regression testing, every change re-runs the whole suite and compares each metric with a baseline (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1486s">C12 24:46</a>). The video describes three levels of maturity: manual comparison with a baseline, an experiment tracker that logs configuration and metrics for every run, and a continuous-integration gate that blocks a deploy if any metric falls more than a tolerance below baseline (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1799s">C12 29:59</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1972s">C12 32:52</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=2144s">C12 35:44</a>). Day 15 develops these gates. In online evaluation, we log latency, cost and user feedback per interaction, run the offline metrics on sampled live traffic, watch for metrics that decline over time, and add production failures to the offline golden sets (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=2279s">C12 37:59</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=2414s">C12 40:14</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=2447s">C12 40:47</a>). Day 14 covers this.</p>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+<pre class="mermaid mermaid-js">flowchart LR
+  A[Component&lt;br/&gt;retriever, generator] --&gt; B[Pipeline&lt;br/&gt;RAG triad]
+  B --&gt; C[Application&lt;br/&gt;quality, safety, ops]
+  C --&gt; D[Regression gate&lt;br/&gt;vs baseline]
+  D --&gt; E[Online eval&lt;br/&gt;traces, drift]
+  E -- failures become goldens --&gt; A
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<p>A strong candidate adds three refinements the video leaves out.</p>
+<ol type="1">
+<li><em>Almost every metric in the table is itself an LLM judge.</em> Faithfulness, relevance, correctness, tone and toxicity are scored by a second model. That judge has bias and variance of its own (Day 5), so every number in the suite is a measurement with error.</li>
+<li><em>Passing the triad is not the same as being right.</em> The video treats a pipeline that does well on all three triad metrics as one that works (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1074s">C12 17:54</a>). But the triad never compares the answer with a reference. A pipeline that retrieves a wrong but on-topic passage and paraphrases it faithfully scores well on all three. Correctness and completeness sit at the application level for this reason.</li>
+<li><em>A fixed tolerance gate ignores noise.</em> A rule such as “block if any metric drops by more than 3 points” fires on random judge variation when the golden set is small. Gates need repeated runs, paired comparisons or confidence intervals (Section 11.5 and Day 10).</li>
+</ol>
+<p><strong>Definition 11.3 (Reference-based and reference-free metrics).</strong> A <em>reference-based</em> metric needs a golden answer or golden context. A <em>reference-free</em> metric needs only the question and the system’s output (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1283s">C12 21:23</a>).</p>
+<p>Retriever recall and precision are reference-based, and answer relevance is reference-free. The split tells us what data must exist first.</p>
+<p>The videos use DeepEval, an open-source library whose test cases and metrics follow the pattern of the Python testing framework pytest (<a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1351s">C12 22:31</a>, <a href="https://www.youtube.com/watch?v=4zn-gSckVTQ&amp;t=1417s">C12 23:37</a>). RAGAS (Es et al., 2024) and TruLens provide similar metrics. The instructor’s prediction that one library will become standard is speculation. Name the tool you used and why, and note that the concepts carry across tools.</p>
+<p><em>Example.</em> For an internal HR-policy chatbot, the whole structure fits in two minutes. The retriever was scored with contextual recall and precision on about a hundred real employee questions, with ideal answers written from the policy documents. The generator was fed curated context and scored on faithfulness and answer relevance. The triad then ran on the connected system, because faithfulness on retrieved context can differ from faithfulness on curated context. The application was scored on correctness and completeness against reference answers, tone, PII leakage, scope, and latency and cost per query. Every change re-ran the suite with paired comparisons against the baseline, and in production sampled traffic was scored the same way, with failures moved into the golden set.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “I evaluate each component in isolation, the pipeline with the RAG triad, and the application on quality, safety and cost, then gate changes against a baseline and feed production failures back into the golden set.”</p>
+</blockquote>
+</section>
+<section id="how-retrievers-fail" class="level2">
+<h2 class="anchored" data-anchor-id="how-retrievers-fail">11.2 How retrievers fail</h2>
+<p>The course’s method throughout is to list the ways a component can fail and then define one metric per failure mode (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=1275s">C13 21:15</a>).</p>
+<p><strong>Definition 11.4 (Missed and noisy context).</strong> Context is <em>missed</em> when the chunks needed to answer are in the store but are not returned. If the answer needs chunks 1, 13 and 15 and the retriever returns 27, 28 and 29, no generator can answer correctly (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=1344s">C13 22:24</a>). Context is <em>noisy</em> when needed chunks come back alongside irrelevant ones. Noise costs tokens and can distract the generator or lead it to blend unrelated material into the answer (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=1414s">C13 23:34</a>).</p>
+<p><strong>Definition 11.5 (Recall@<span class="math inline">\(k\)</span> and precision@<span class="math inline">\(k\)</span>).</strong> Let <span class="math inline">\(R\)</span> be the set of relevant chunks for a query and <span class="math inline">\(T_k\)</span> the top <span class="math inline">\(k\)</span> retrieved. Then <span class="math display">\[
+\text{Recall@}k = \frac{|R \cap T_k|}{|R|}, \qquad \text{Precision@}k = \frac{|R \cap T_k|}{k}.
+\]</span></p>
+<p>Recall measures misses and precision measures noise (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=1486s">C13 24:46</a>, <a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=1519s">C13 25:19</a>). System-level scores average over queries. The parameter <span class="math inline">\(k\)</span> trades the two off. Raising <span class="math inline">\(k\)</span> from 5 to 10 is the cheapest way to raise recall, but each extra chunk is more likely to be noise, so precision falls. Retrieving the whole corpus gives recall 1 and precision near the base rate of relevant chunks (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=1586s">C13 26:26</a>). Neither metric can be computed without knowing which chunks, or which information, are relevant to each query (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=1727s">C13 28:47</a>). The golden set is therefore the binding constraint.</p>
+<p>The two failures rarely cost the same. A miss is often fatal: the generator refuses or, worse, fills the gap from its weights. Noise usually costs tokens and some distraction. Practitioners therefore tune for recall first and recover precision by re-ranking.</p>
+<p>Lecture 7 explains where misses and noise arise with a two-stage design borrowed from search and recommender systems (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1442s">S7 24:02</a>). A cheap first stage cuts the corpus to roughly a hundred candidates and is built to maximize recall (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1478s">S7 24:38</a>). An optional, expensive second stage reorders them so the truly relevant ones come first (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1515s">S7 25:15</a>). Three scorers appear.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Scorer</th>
+<th>How it works</th>
+<th>Strength</th>
+<th>Weakness</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Bi-encoder (semantic, dense)</td>
+<td>Query and chunk encoded separately and compared by cosine similarity; an approximate nearest-neighbor index avoids scanning every chunk (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1660s">S7 27:40</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1775s">S7 29:35</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1850s">S7 30:50</a>)</td>
+<td>Cheap, indexable, matches meaning</td>
+<td>No guarantee of keyword overlap; the index approximation can drop items</td>
+</tr>
+<tr class="even">
+<td>BM25 (lexical)</td>
+<td>A heuristic score from term overlap between query and chunk (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2059s">S7 34:19</a>; Robertson &amp; Zaragoza, 2009)</td>
+<td>Finds chunks containing the query’s words</td>
+<td>Misses paraphrase</td>
+</tr>
+<tr class="odd">
+<td>Cross-encoder (re-ranker)</td>
+<td>Query and chunk read together by one encoder that outputs a relevance score (Nogueira &amp; Cho, 2019; <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2748s">S7 45:48</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2784s">S7 46:24</a>)</td>
+<td>Attention runs across both texts, capturing interactions separate embeddings miss</td>
+<td>One forward pass per pair, so viable only on a short candidate list; cannot be indexed</td>
+</tr>
+</tbody>
+</table>
+<p>The lecture recommends the Sentence Transformers library for both kinds of encoder (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2820s">S7 47:00</a>). It shows why dense and lexical scoring complement each other with two toy bears that have similar pet names. Under semantic search a query naming one bear can return documents about the other, because the names sit close in embedding space, while BM25 returns only documents containing the name typed (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2025s">S7 33:45</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2100s">S7 35:00</a>). Many practitioners therefore combine the two in a <em>hybrid</em> search. The lecture does not say how the scores are fused (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2216s">S7 36:56</a>).</p>
+<p>The design has three consequences for evaluation.</p>
+<ol type="1">
+<li><em>Score each stage on its own objective.</em> The first stage is a recall device, so we report recall at its candidate depth, such as recall@100. The re-ranker is a top-of-list device, so we report nDCG or MRR at the <span class="math inline">\(k\)</span> that reaches the prompt (Section 11.4). A single hit rate on the final top 5 cannot say which stage failed.</li>
+<li><em>Stratify the golden set by query type.</em> Dense retrieval should underperform, and BM25 help, on questions built around exact strings: names, product codes, error IDs, clause numbers. Paraphrased questions are the reverse. An average over a set dominated by one type picks the wrong retriever for the other, so we report recall per stratum.</li>
+<li><em>First-stage recall is a ceiling.</em> A chunk the first stage drops can never be re-ranked into the prompt, and a chunk outside the final top <span class="math inline">\(k\)</span> never reaches the generator. For this reason the lecture calls retrieval the stage that RAG depends on most (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1086s">S7 18:06</a>).</li>
+</ol>
+<p><strong>Proposition 11.1 (Recall ceiling).</strong> Let <span class="math inline">\(r\)</span> be the share of questions whose needed chunks all reach the prompt, <span class="math inline">\(a_1\)</span> the generator’s accuracy when they do and <span class="math inline">\(a_0\)</span> its accuracy when they do not. End-to-end accuracy is <span class="math inline">\(r\,a_1 + (1-r)\,a_0\)</span>. A generator told to answer only from context should have <span class="math inline">\(a_0\)</span> near zero, so end-to-end accuracy is capped at about <span class="math inline">\(r\)</span> whatever we do to the generator.</p>
+<p><em>Remark (for economists).</em> Upstream recall is a selection mechanism. Every downstream metric computed on what the retriever let through, such as re-ranker nDCG on the candidates or generator faithfulness on the retrieved context, is conditional on selection, as a wage regression on the employed is conditional on participation. Good conditional scores can coexist with a poor unconditional outcome.</p>
+<p><em>Example.</em> The video’s chunk-ID illustration, with <span class="math inline">\(k=5\)</span> (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=2007s">C13 33:27</a>):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Query</th>
+<th>Relevant chunks</th>
+<th>Retrieved</th>
+<th>Recall</th>
+<th>Precision</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Q1</td>
+<td>{72, 89, 100}</td>
+<td>{72, 81, 89, 99, 100}</td>
+<td>3/3 = 1.00</td>
+<td>3/5 = 0.60</td>
+</tr>
+<tr class="even">
+<td>Q2</td>
+<td>{120, 111}</td>
+<td>{1, 2, 3, 120, 5}</td>
+<td>1/2 = 0.50</td>
+<td>1/5 = 0.20</td>
+</tr>
+<tr class="odd">
+<td>Mean</td>
+<td></td>
+<td></td>
+<td>0.75</td>
+<td>0.40</td>
+</tr>
+</tbody>
+</table>
+<p>Q1 has no misses but two noisy chunks, while Q2 has both failures. The averages hide that Q2 is the far more serious problem.</p>
+<p><em>Example.</em> The recall ceiling with illustrative numbers. Of 200 questions, every needed chunk reaches the prompt for 170, so <span class="math inline">\(r = 0.85\)</span>. With full context the generator is right 95% of the time, and without it the generator declines. End-to-end accuracy is <span class="math inline">\(0.85 \times 0.95 \approx 0.81\)</span>. A perfect generator would lift that only to 0.85. Raising <span class="math inline">\(r\)</span> to 0.95 with the current generator would lift it to 0.90, so the cheaper route runs through the retriever.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Recall measures misses and precision measures noise. I tune for recall first, re-rank to recover precision, and score the first stage on recall at its candidate depth, because it caps everything downstream.”</p>
+</blockquote>
+</section>
+<section id="golden-sets-for-retrieval" class="level2">
+<h2 class="anchored" data-anchor-id="golden-sets-for-retrieval">11.3 Golden sets for retrieval</h2>
+<p>The textbook information-retrieval golden set labels, for each question, the IDs of the relevant chunks. “What is regression testing?” maps to chunks 72, 89 and 100, and so on for about fifty rows (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=1864s">C13 31:04</a>). Recall@<span class="math inline">\(k\)</span> and precision@<span class="math inline">\(k\)</span> then follow by set arithmetic, with no model in the loop.</p>
+<p>The instructor asks why this method is wrong for the doubt solver (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=2185s">C13 36:25</a>). There are two reasons. The first is labeling cost. At chunk size 750 with overlap 100 the transcripts produce roughly 800 chunks, and an annotator must scan all of them for every question (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=2457s">C13 40:57</a>). The second is that the labels are tied to the thing being tuned. The first thing we change to improve recall is chunk size or overlap. Re-chunking, say to 1000/150, changes the number of chunks and every ID, so the golden set no longer refers to anything, and each experiment would need a new one (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=2563s">C13 42:43</a>).</p>
+<p>The chunk-ID method is fine when documents are cleanly separated, each answer lives in one document and the chunking is frozen (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=2666s">C13 44:26</a>). Many enterprise search settings meet those conditions. Labeling documents rather than chunks is another common fix.</p>
+<p><strong>Definition 11.6 (Ideal-answer golden set).</strong> An <em>ideal-answer golden set</em> stores, for each question, an ideal answer written from what the corpus says (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=2767s">C13 46:07</a>). Ideal means faithful to the knowledge base, not objectively correct: if the lecture taught a simplified definition, the ideal answer uses it (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=2837s">C13 47:17</a>). A retrieved chunk is relevant if it supports part of that answer.</p>
+<p>The ideal answer does not change when we re-chunk, re-embed or change <span class="math inline">\(k\)</span>, so one golden set serves every tuning experiment (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=3248s">C13 54:08</a>). The price is that an LLM judge, not set arithmetic, now decides relevance.</p>
+<p><em>Remark (for economists).</em> A chunk-ID golden set is a measurement instrument defined in terms of the treatment. It is like measuring a training program’s effect with test items that change whenever the curriculum does. In both cases the fix is to anchor the measure to the target construct, here what the user needs to know, and not to the intervention’s internal units.</p>
+<p>The course lists four ways to source goldens (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=4125s">C13 1:08:45</a>).</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Source</th>
+<th>Strength</th>
+<th>Weakness</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Hand-authored by a domain expert</td>
+<td>Highest quality; questions reflect what matters</td>
+<td>Slow, tiring past about fifty items, expensive if paid</td>
+</tr>
+<tr class="even">
+<td>LLM-drafted, human-reviewed</td>
+<td>Fast and cheap; the reviewer controls quality</td>
+<td>Drafts may import facts not in the corpus, which the reviewer must remove (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=4227s">C13 1:10:27</a>)</td>
+</tr>
+<tr class="odd">
+<td>Automatic synthesizer, e.g.&nbsp;DeepEval’s</td>
+<td>Scales to thousands</td>
+<td>Mines the text rather than the users; questions can be stilted or about incidental details (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=4541s">C13 1:15:41</a>)</td>
+</tr>
+<tr class="even">
+<td>Production logs</td>
+<td>Real user distribution</td>
+<td>Unavailable before launch; selected on success signals (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=4676s">C13 1:17:56</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>The synthetic questions in the demo included one phrased in research jargon no student would type and one about a passing example the course was not about. A synthesizer reproduces the distribution of the text, not of the users (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=4541s">C13 1:15:41</a>). The instructor took the second route in the end. An LLM drafted fifteen question and ideal-answer pairs from the transcripts one at a time, and he checked each against what he had taught (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=4746s">C13 1:19:06</a>).</p>
+<p>The video also suggests adding interactions that received a thumbs-up. This selects on the outcome. Users upvote answers that look plausible, and they keep asking the questions the system already handles well enough to hold them. A golden set grown this way over-represents easy successes and overstates quality, as a sample of surviving firms overstates average returns. Production logs should enter through stratified random draws from traffic, labeled after sampling, with the thumbs-down cases included on purpose.</p>
+<p><em>Example.</em> A policy chatbot over 2,000 pages has a chunk-ID golden set of 80 questions at chunk size 500, and we want to try 800 and 1,200. On the chunk-ID route we relabel 80 questions twice, several annotator-days, or map old labels to new chunks by character offsets. With offsets, a relevant 500-character span may sit inside a 1,200-character chunk that is mostly noise, so the meaning of a relevant chunk shifts across arms. On the ideal-answer route we write 80 answers once and score every configuration with the same judge against them. The comparison is clean, at the cost of judge noise, which re-running measures.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “While chunking is being tuned I store question and ideal-answer pairs, not chunk IDs, so the golden set survives any change to chunking, embeddings or <span class="math inline">\(k\)</span>.”</p>
+</blockquote>
+</section>
+<section id="retrieval-metrics-classical-and-judged" class="level2">
+<h2 class="anchored" data-anchor-id="retrieval-metrics-classical-and-judged">11.4 Retrieval metrics: classical and judged</h2>
+<p>The CampusX videos discuss only recall and precision. Stanford’s Lecture 7 defines the four ranking metrics the retrieval literature uses most, precision@<span class="math inline">\(k\)</span>, recall@<span class="math inline">\(k\)</span>, reciprocal rank and NDCG, and tells students to learn their formulas (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3398s">S7 56:38</a>). Our definitions match the lecture’s where it states them. Hit rate comes from IR practice, not from either course.</p>
+<p>Let <span class="math inline">\(\text{rank}_q\)</span> be the position of the first relevant chunk for query <span class="math inline">\(q\)</span>, and <span class="math inline">\(\text{rel}_i \in \{0,1\}\)</span> the ground-truth relevance label of the chunk at position <span class="math inline">\(i\)</span>. The lecture stresses that the retriever’s similarity scores enter only through the order they produce (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3183s">S7 53:03</a>).</p>
+<p><strong>Definition 11.7 (Ranking metrics).</strong></p>
+<ul>
+<li><em>Hit rate@<span class="math inline">\(k\)</span></em> is the share of queries with at least one relevant chunk in the top <span class="math inline">\(k\)</span>, <span class="math inline">\(\frac{1}{|Q|}\sum_q \mathbf{1}[\,|R_q \cap T_{k,q}|&gt;0\,]\)</span>. It is coarse, but meaningful when one good chunk suffices.</li>
+<li><em>Precision@<span class="math inline">\(k\)</span></em> and <em>recall@<span class="math inline">\(k\)</span></em> are as in Definition 11.5, which matches the lecture (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3287s">S7 54:47</a>). Both are set metrics and ignore order within the top <span class="math inline">\(k\)</span>.</li>
+<li><em>Mean reciprocal rank (MRR)</em> is <span class="math inline">\(\frac{1}{|Q|}\sum_q 1/\text{rank}_q\)</span>, with <span class="math inline">\(1/\text{rank}_q = 0\)</span> if nothing relevant is returned. It rewards putting the first relevant item high and ignores the rest.</li>
+<li><em>Normalized discounted cumulative gain</em> (Järvelin &amp; Kekäläinen, 2002) is <span class="math display">\[
+\text{DCG@}k = \sum_{i=1}^{k} \frac{\text{rel}_i}{\log_2(i+1)}, \qquad \text{nDCG@}k = \frac{\text{DCG@}k}{\text{IDCG@}k},
+\]</span> where IDCG is the DCG of the ideal ordering, with all relevant items first.</li>
+</ul>
+<p>The lecture defines reciprocal rank per query: a first relevant document at rank 2 scores 1/2. It calls the metric simpler than NDCG and usually well correlated with the others (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3250s">S7 54:10</a>). Averaging over queries is the standard convention. For NDCG, cumulative gain sums relevance over the top <span class="math inline">\(k\)</span>, discounting divides by a quantity that grows with rank, and normalizing by the ideal ordering makes a perfect ranking score 1 for every query, however many relevant items it has (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3076s">S7 51:16</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3110s">S7 51:50</a>). nDCG credits every relevant item, discounted by position, and handles graded relevance if <span class="math inline">\(\text{rel}_i\)</span> takes values beyond 0 and 1. The <span class="math inline">\(\log_2(i+1)\)</span> discount is the standard choice of Järvelin and Kekäläinen. The spoken lecture does not name the function.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Metric</th>
+<th>Order-aware?</th>
+<th>Uses all relevant items?</th>
+<th>Use when</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Hit rate@<span class="math inline">\(k\)</span></td>
+<td>No</td>
+<td>No</td>
+<td>One chunk usually suffices</td>
+</tr>
+<tr class="even">
+<td>Precision@<span class="math inline">\(k\)</span></td>
+<td>No</td>
+<td>Yes</td>
+<td>Context budget is tight</td>
+</tr>
+<tr class="odd">
+<td>Recall@<span class="math inline">\(k\)</span></td>
+<td>No</td>
+<td>Yes</td>
+<td>Answers need several chunks</td>
+</tr>
+<tr class="even">
+<td>MRR</td>
+<td>Yes, first hit only</td>
+<td>No</td>
+<td>Users or generators mostly use the top result</td>
+</tr>
+<tr class="odd">
+<td>nDCG@<span class="math inline">\(k\)</span></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>General ranking quality, graded relevance</td>
+</tr>
+</tbody>
+</table>
+<p>A person reading search results starts from the top. A RAG generator sees all <span class="math inline">\(k\)</span> chunks at once, so order matters less, though not zero, since models attend unevenly across long contexts. Rank-aware metrics are also the only ones that register the benefit of a re-ranker that reorders a fixed set.</p>
+<p>For choosing an embedding model the lecture points to the Massive Text Embedding Benchmark, MTEB (Muennighoff et al., 2023), which reports these metrics across many retrieval tasks (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3398s">S7 56:38</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3432s">S7 57:12</a>). Like any leaderboard (Day 8), it is a filter for a shortlist. It measures general-purpose embedding quality on other people’s corpora and queries and says little about our corpus and our users’ phrasing. Only a domain golden set closes that external-validity gap.</p>
+<p>With ideal-answer goldens, relevance must be inferred. DeepEval provides two judge-based metrics for this (DeepEval documentation).</p>
+<p><strong>Definition 11.8 (Contextual recall).</strong> Retrieve the top <span class="math inline">\(k\)</span> chunks. The judge splits the ideal answer into atomic claims and decides for each claim whether any retrieved chunk supports it. <em>Contextual recall</em> is the share of claims supported (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=2973s">C13 49:33</a>).</p>
+<p>This is recall with information rather than chunks as the unit: of what the user needed to be told, how much reached the generator. RAGAS implements the same idea as context recall (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=3316s">C13 55:16</a>). Because the judge decides how to split the answer into claims, a claim that merges two facts held in different chunks can be scored as unsupported. The instructor’s remedies are to write ideal answers as clearly separable statements and to use a strong judge with clear instructions (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=3351s">C13 55:51</a>).</p>
+<p><strong>Definition 11.9 (Contextual precision).</strong> For each retrieved chunk the judge sees the question, the ideal answer and that chunk, and labels the chunk relevant if it helps produce the expected answer. No claims are extracted (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=3456s">C13 57:36</a>). The DeepEval version is rank-aware (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=3814s">C13 1:03:34</a>), with documented formula <span class="math display">\[
+\text{CP} = \frac{1}{\#\text{relevant retrieved}} \sum_{k=1}^{n} \frac{\#\text{relevant in top }k}{k}\, r_k,
+\]</span> where <span class="math inline">\(r_k=1\)</span> if the chunk at position <span class="math inline">\(k\)</span> is relevant.</p>
+<p>This is the average of precision@<span class="math inline">\(k\)</span> at the positions of the relevant chunks. It is the IR quantity called average precision, except that it is normalized by relevant chunks retrieved rather than by all relevant chunks in the corpus, which the judge cannot know.</p>
+<p>The video’s arithmetic departs from this formula. It averages precision@<span class="math inline">\(k\)</span> over all five positions, which gives 0.71 for the ordering [relevant, relevant, noise, noise, noise] and 0.13 for [noise, noise, noise, relevant, relevant] (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=3676s">C13 1:01:16</a>, <a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=3814s">C13 1:03:34</a>). Under the documented formula the scores are <span class="math inline">\((1/1 + 2/2)/2 = 1.00\)</span> and <span class="math inline">\((1/4 + 2/5)/2 = 0.325\)</span>. The ranking of the two cases is the same, but the numbers are not. The coding drill reproduces the corrected values.</p>
+<p>The chunk-ID problem turned planned set arithmetic into judge metrics (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=4089s">C13 1:08:09</a>), with the usual costs: variation across runs, sensitivity to the judge model and prompt, and money. Each test case also returns the judge’s reasons. An average says how much is wrong, and the reasons say what (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=5653s">C13 1:34:13</a>).</p>
+<p>In DeepEval each golden becomes a test case, with the question as <code>input</code>, the ideal answer as <code>expected_output</code> and the retrieved chunk texts as <code>retrieval_context</code>. The metrics take a judge model, a pass threshold and an option to return reasons, and an <code>evaluate</code> call scores every case (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=4918s">C13 1:21:58</a>, <a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=5233s">C13 1:27:13</a>). Each run should log its configuration: embedding model, chunk size, overlap, <span class="math inline">\(k\)</span>, judge and golden file.</p>
+<p><em>Example.</em> An ideal answer has four claims: (a) regression testing compares a new version with a baseline, (b) it re-runs the full eval suite, (c) it can be automated in CI, (d) it should block deployment if a metric drops. Five chunks are retrieved, in this order.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Position</th>
+<th>Chunk content</th>
+<th>Supports</th>
+<th>Judge label</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Definition comparing versions</td>
+<td>(a)</td>
+<td>relevant</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Unrelated material on tokenization</td>
+<td>none</td>
+<td>noise</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Running the suite on each change</td>
+<td>(b)</td>
+<td>relevant</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>CI tools and blocking a release</td>
+<td>(c), (d)</td>
+<td>relevant</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Course logistics</td>
+<td>none</td>
+<td>noise</td>
+</tr>
+</tbody>
+</table>
+<p>Contextual recall is 4/4 = 1.00 and set precision@5 is 3/5 = 0.60. Contextual precision is <span class="math inline">\((1/1 + 2/3 + 3/4)/3 = (1 + 0.667 + 0.75)/3 = 0.81\)</span>. Swapping chunks 2 and 4 leaves recall and set precision unchanged and raises contextual precision to <span class="math inline">\((1/1 + 2/2 + 3/3)/3 = 1.00\)</span>, which is the effect a re-ranker is supposed to have.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Hit rate, precision and recall are set metrics; MRR and nDCG are rank-aware. Contextual precision is average precision over the judge’s relevance labels.”</p>
+</blockquote>
+</section>
+<section id="reading-a-tuning-log" class="level2">
+<h2 class="anchored" data-anchor-id="reading-a-tuning-log">11.5 Reading a tuning log</h2>
+<p>The second half of [C13] is an experiment log on the doubt solver, with fifteen goldens, a judge pass threshold of 0.7, and DeepEval contextual recall and precision. The baseline uses chunk size 750, overlap 100, a small OpenAI embedding model and <span class="math inline">\(k=5\)</span> (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=938s">C13 15:38</a>).</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Trial</th>
+<th>Change</th>
+<th>Recall</th>
+<th>Precision</th>
+<th>Failing cases (of 15)</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Baseline (750/100, small embedder, <span class="math inline">\(k=5\)</span>)</td>
+<td>0.80</td>
+<td>0.80</td>
+<td>5</td>
+<td><a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=5688s">C13 1:34:48</a></td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Chunks 1000/150 (about 700 chunks)</td>
+<td>0.97</td>
+<td>0.83</td>
+<td>3</td>
+<td><a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=5722s">C13 1:35:22</a></td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>+ cross-encoder re-ranker</td>
+<td>about 0.92</td>
+<td>0.85</td>
+<td>2</td>
+<td><a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=6056s">C13 1:40:56</a></td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>+ larger embedding model</td>
+<td>0.99</td>
+<td>0.85</td>
+<td>3</td>
+<td><a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=6126s">C13 1:42:06</a></td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td><span class="math inline">\(k=3\)</span></td>
+<td>n/r</td>
+<td>0.84</td>
+<td>n/r</td>
+<td><a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=6232s">C13 1:43:52</a></td>
+</tr>
+</tbody>
+</table>
+<p>Here n/r means not clearly reported. The instructor’s reading is that larger chunks with more overlap fixed most misses, the re-ranker nudged precision up, the larger embedder pushed recall to near 1 at extra cost, and cutting <span class="math inline">\(k\)</span> to 3 did not buy the expected precision. He settled on recall of at least 0.95 and precision near 0.85 as good enough to move on to the generator (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=6334s">C13 1:45:34</a>).</p>
+<p>Two remarks on the log are worth making. The first concerns the re-ranker. A re-ranker that only reorders the same five chunks cannot change set precision, only a rank-aware metric. It changes which chunks are kept only if it re-scores a larger candidate pool, say 20, and keeps the top 5. In the Stanford design the re-ranker scores about a hundred first-stage candidates, which is the second mechanism (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3468s">S7 57:48</a>). The session does not make clear which mechanism the demo used. A reported re-ranker gain should name its mechanism.</p>
+<p>The second concerns noise. The instructor notes that re-running identical settings shifts the scores, because the judge is stochastic and there are only fifteen rows (<a href="https://www.youtube.com/watch?v=9Dkz3ckRj8c&amp;t=6299s">C13 1:44:59</a>).</p>
+<ul>
+<li>With <span class="math inline">\(n=15\)</span>, one test case is 6.7 percentage points of pass rate. The movement from 3 failures to 2 and back to 3 across trials 2 to 4 is one case each way.</li>
+<li>Suppose per-question contextual precision has a standard deviation of about 0.20 across questions, an illustrative figure typical of a bounded score over easy and hard questions. The standard error of a mean over 15 questions is <span class="math inline">\(0.20/\sqrt{15} \approx 0.052\)</span>, and a two-sample comparison has a standard error near 0.073. A change from 0.83 to 0.85 is about a quarter of a standard error.</li>
+<li>The design is paired, with the same 15 questions under both configurations. If per-question differences have a standard deviation of 0.08, the paired standard error is <span class="math inline">\(0.08/\sqrt{15} \approx 0.021\)</span>, and 0.02 is still only about one standard error. Pairing helps a lot, but not enough to separate 0.83 from 0.85.</li>
+<li>Judge noise adds to this. Repeating each configuration three times and averaging reduces the judge component, but not the sampling of questions.</li>
+</ul>
+<p>On this evidence trial 2 is probably a real improvement: recall rose from 0.80 to 0.97 with two fewer failures, a change large relative to any plausible noise and with a clear mechanism. Trials 3 to 5 cannot be told apart. Five sequential trials on the same fifteen questions also invite specification search, since the chosen configuration is in part the one that drew favorable noise. A held-out set of questions, never used for tuning, gives the clean test.</p>
+<p>Lecture 7 lists further upgrades. <em>HyDE</em>, hypothetical document embeddings (Gao et al., 2023), addresses a mismatch: queries are short questions and chunks are long passages, so one shared encoder may not place them comparably. HyDE has an LLM write a hypothetical answer passage and retrieves with that passage’s embedding instead of the question’s (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2252s">S7 37:32</a>, <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2327s">S7 38:47</a>). The speaker’s verdict is that it may or may not help and is worth trying (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2363s">S7 39:23</a>). <em>Contextual retrieval</em> (Anthropic, 2024) has an LLM read each chunk alongside its whole document and write a short context that is prepended to the chunk before embedding, for chunks that lose their meaning once cut out (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2396s">S7 39:56</a>). Prompt caching makes that per-chunk call affordable, because the document prefix repeats across calls (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2468s">S7 41:08</a>).</p>
+<p>Each technique adds an LLM call, and with it cost and latency. HyDE also adds run-to-run variation in the query itself. Each should be evaluated as an ablation: the same labeled questions, base retriever against base plus one technique, paired per-question differences, and cost and latency next to recall and nDCG. HyDE can retrieve documents that confirm a wrong hypothetical answer, so we read the questions where it lowered recall, not only the mean. Contextual retrieval rewrites chunk text, so chunk-ID labels break again (Section 11.3), while ideal-answer goldens survive.</p>
+<p><em>Example.</em> How many goldens does a paired design need to detect a 0.05 improvement in contextual precision? Take per-question differences with an illustrative standard deviation <span class="math inline">\(\sigma_d = 0.10\)</span>. For a two-sided test at 5% with 80% power, <span class="math display">\[
+n \approx \left(\frac{(z_{0.975}+z_{0.80})\,\sigma_d}{\delta}\right)^2 = \left(\frac{(1.96+0.84)(0.10)}{0.05}\right)^2 = 5.6^2 \approx 31.
+\]</span> A 0.02 improvement would need about 196. Fifteen goldens catch large regressions and nothing subtle.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Fifteen goldens show a large, mechanistic gain like re-chunking. One- or two-point differences are noise, so I report paired bootstrap intervals and confirm on held-out questions.”</p>
+</blockquote>
+</section>
+<section id="retrieval-as-screening-and-selection-in-golden-sets" class="level2">
+<h2 class="anchored" data-anchor-id="retrieval-as-screening-and-selection-in-golden-sets">11.6 Retrieval as screening, and selection in golden sets</h2>
+<p>For a given query, treat each chunk in the store as a test of the null that the chunk is irrelevant. Retrieving the chunk rejects the null.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Chunk relevant</th>
+<th>Chunk irrelevant</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Retrieved</td>
+<td>True positive</td>
+<td>False positive (type I error)</td>
+</tr>
+<tr class="even">
+<td>Not retrieved</td>
+<td>False negative (type II error)</td>
+<td>True negative</td>
+</tr>
+</tbody>
+</table>
+<p>Precision is one minus the false discovery rate among retrieved chunks, and recall is the power of the procedure. The similarity threshold implied by <span class="math inline">\(k\)</span> is the critical value. Raising <span class="math inline">\(k\)</span> lowers the bar, so power and the false discovery rate rise together. The precision-recall curve is the retrieval analogue of trading size against power, with one twist. Because <span class="math inline">\(k\)</span> is fixed and the threshold is not, the effective critical value varies across queries, and a query with many relevant chunks gets a stricter effective threshold than one with few.</p>
+<p>Choosing <span class="math inline">\(k\)</span> is then a decision problem. If a missed chunk costs <span class="math inline">\(c_{\text{FN}}\)</span>, a wrong or refused answer, and a noisy chunk costs <span class="math inline">\(c_{\text{FP}}\)</span> in tokens, latency and distraction, the right <span class="math inline">\(k\)</span> minimizes expected cost rather than any single metric. With <span class="math inline">\(c_{\text{FN}} \gg c_{\text{FP}}\)</span>, as in most question answering, we choose a <span class="math inline">\(k\)</span> with high recall and accept noise. A tight context window, or evidence that noise misleads the generator, shifts the balance. A re-ranker in effect adds a second, better-powered test on the candidates that passed the first screen. That is why retrieving 20, re-ranking and keeping 5 often dominates retrieving 5.</p>
+<p>Selection in golden sets goes beyond thumbs-up logs. Synthetic goldens sample from the distribution of documents, not of queries, so a retriever that does well on questions phrased like the documents may do poorly on how users ask, a covariate-shift problem. Expert-written goldens reflect what the expert thinks users ask, which over-represents well-posed questions. Production logs suffer from survivorship: users who got bad answers early may stop using the system, so later logs under-represent hard cases. The remedy is the one from survey work. Define the target population, such as real user questions over some period, sample from it with known probabilities, label after sampling, and reweight strata if rare but important question types are oversampled.</p>
+<p><em>Example.</em> A log shows 10,000 questions a week: 60% about leave policy, 30% about expenses and 10% about visas. We build 100 goldens split 34/33/33, because visa questions are hard and we want precision on them. Per-topic contextual recall is 0.95, 0.90 and 0.60. The unweighted average is <span class="math inline">\((0.95 \cdot 34 + 0.90 \cdot 33 + 0.60 \cdot 33)/100 = 0.82\)</span>. The traffic-weighted average is <span class="math inline">\(0.6 \cdot 0.95 + 0.3 \cdot 0.90 + 0.1 \cdot 0.60 = 0.90\)</span>. Both correctly answer different questions. The weighted figure is expected recall on live traffic, and the strata are for diagnosis: the visa stratum is where the work is.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Recall is the power of a screen and precision one minus its false discovery rate. I choose <span class="math inline">\(k\)</span> from the costs of misses and noise.”</p>
+</blockquote>
+</section>
+<section id="coding-drill" class="level2">
+<h2 class="anchored" data-anchor-id="coding-drill">Coding drill</h2>
+<p>The script builds a toy retrieval problem: five queries, each with a set of relevant chunk IDs, and ranked lists from two retrievers labeled dense and hybrid. In practice hybrid retrieval combines dense embeddings with keyword matching, but here the labels only name two rankings. Part A computes hit rate, precision, recall, reciprocal rank and nDCG at <span class="math inline">\(k=3\)</span>. Part B computes the rank-weighted contextual precision for two orderings of the same five chunks. Run with <code>python code/day11_retrieval.py</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Day 11 drill: retrieval metrics on a toy RAG retriever.</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">Five queries, each with a set of relevant chunk IDs and a ranked list returned</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co">by two retrievers. Part A computes hit rate@k, precision@k, recall@k, MRR and</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co">nDCG@k; Part B computes a rank-weighted 'contextual precision' of the kind</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co">DeepEval reports.</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co">Run with: python day11_retrieval.py   (needs numpy only)</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>relevant <span class="op">=</span> {</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q1"</span>: {<span class="st">"c3"</span>},</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q2"</span>: {<span class="st">"c7"</span>, <span class="st">"c8"</span>},</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q3"</span>: {<span class="st">"c1"</span>, <span class="st">"c4"</span>, <span class="st">"c9"</span>},</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q4"</span>: {<span class="st">"c2"</span>},</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q5"</span>: {<span class="st">"c5"</span>, <span class="st">"c6"</span>},</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>dense <span class="op">=</span> {     <span class="co"># ranked chunk IDs</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q1"</span>: [<span class="st">"c3"</span>, <span class="st">"c9"</span>, <span class="st">"c1"</span>, <span class="st">"c4"</span>, <span class="st">"c2"</span>],</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q2"</span>: [<span class="st">"c1"</span>, <span class="st">"c7"</span>, <span class="st">"c2"</span>, <span class="st">"c8"</span>, <span class="st">"c3"</span>],</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q3"</span>: [<span class="st">"c4"</span>, <span class="st">"c2"</span>, <span class="st">"c5"</span>, <span class="st">"c1"</span>, <span class="st">"c6"</span>],</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q4"</span>: [<span class="st">"c6"</span>, <span class="st">"c5"</span>, <span class="st">"c3"</span>, <span class="st">"c7"</span>, <span class="st">"c8"</span>],</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q5"</span>: [<span class="st">"c5"</span>, <span class="st">"c6"</span>, <span class="st">"c1"</span>, <span class="st">"c2"</span>, <span class="st">"c3"</span>],</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>hybrid <span class="op">=</span> {</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q1"</span>: [<span class="st">"c3"</span>, <span class="st">"c1"</span>, <span class="st">"c9"</span>, <span class="st">"c2"</span>, <span class="st">"c4"</span>],</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q2"</span>: [<span class="st">"c7"</span>, <span class="st">"c8"</span>, <span class="st">"c1"</span>, <span class="st">"c2"</span>, <span class="st">"c3"</span>],</span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q3"</span>: [<span class="st">"c4"</span>, <span class="st">"c1"</span>, <span class="st">"c9"</span>, <span class="st">"c2"</span>, <span class="st">"c5"</span>],</span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q4"</span>: [<span class="st">"c5"</span>, <span class="st">"c2"</span>, <span class="st">"c3"</span>, <span class="st">"c7"</span>, <span class="st">"c8"</span>],</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    <span class="st">"q5"</span>: [<span class="st">"c6"</span>, <span class="st">"c1"</span>, <span class="st">"c5"</span>, <span class="st">"c2"</span>, <span class="st">"c3"</span>],</span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> metrics(ranked, rel, k):</span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    top <span class="op">=</span> ranked[:k]</span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    hits <span class="op">=</span> [c <span class="kw">in</span> rel <span class="cf">for</span> c <span class="kw">in</span> top]</span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    hit <span class="op">=</span> <span class="bu">float</span>(<span class="bu">any</span>(hits))</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    prec <span class="op">=</span> <span class="bu">sum</span>(hits) <span class="op">/</span> k</span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    rec <span class="op">=</span> <span class="bu">sum</span>(hits) <span class="op">/</span> <span class="bu">len</span>(rel)</span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    rr <span class="op">=</span> <span class="bu">next</span>((<span class="dv">1</span> <span class="op">/</span> (i <span class="op">+</span> <span class="dv">1</span>) <span class="cf">for</span> i, c <span class="kw">in</span> <span class="bu">enumerate</span>(ranked) <span class="cf">if</span> c <span class="kw">in</span> rel), <span class="fl">0.0</span>)</span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>    dcg <span class="op">=</span> <span class="bu">sum</span>(h <span class="op">/</span> np.log2(i <span class="op">+</span> <span class="dv">2</span>) <span class="cf">for</span> i, h <span class="kw">in</span> <span class="bu">enumerate</span>(hits))</span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>    idcg <span class="op">=</span> <span class="bu">sum</span>(<span class="dv">1</span> <span class="op">/</span> np.log2(i <span class="op">+</span> <span class="dv">2</span>) <span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(<span class="bu">min</span>(<span class="bu">len</span>(rel), k)))</span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> hit, prec, rec, rr, dcg <span class="op">/</span> idcg</span>
+<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>k <span class="op">=</span> <span class="dv">3</span></span>
+<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Per-query metrics at k = </span><span class="sc">{</span>k<span class="sc">}</span><span class="ss"> (dense retriever)"</span>)</span>
+<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span><span class="st">'query'</span><span class="sc">:5s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'hit'</span><span class="sc">:&gt;4s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'P@k'</span><span class="sc">:&gt;5s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'R@k'</span><span class="sc">:&gt;5s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'RR'</span><span class="sc">:&gt;5s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'nDCG'</span><span class="sc">:&gt;5s}</span><span class="ss">"</span>)</span>
+<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> q <span class="kw">in</span> relevant:</span>
+<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>    h, p, r, rr, nd <span class="op">=</span> metrics(dense[q], relevant[q], k)</span>
+<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span>q<span class="sc">:5s}</span><span class="ss"> </span><span class="sc">{</span>h<span class="sc">:4.0f}</span><span class="ss"> </span><span class="sc">{</span>p<span class="sc">:5.2f}</span><span class="ss"> </span><span class="sc">{</span>r<span class="sc">:5.2f}</span><span class="ss"> </span><span class="sc">{</span>rr<span class="sc">:5.2f}</span><span class="ss"> </span><span class="sc">{</span>nd<span class="sc">:5.2f}</span><span class="ss">"</span>)</span>
+<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"</span><span class="ch">\n</span><span class="ss">Averages over 5 queries at k = </span><span class="sc">{</span>k<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span><span class="st">'retriever'</span><span class="sc">:9s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'Hit'</span><span class="sc">:&gt;5s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'P@k'</span><span class="sc">:&gt;5s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'R@k'</span><span class="sc">:&gt;5s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'MRR'</span><span class="sc">:&gt;5s}</span><span class="ss"> </span><span class="sc">{</span><span class="st">'nDCG'</span><span class="sc">:&gt;5s}</span><span class="ss">"</span>)</span>
+<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, sysrank <span class="kw">in</span> [(<span class="st">"dense"</span>, dense), (<span class="st">"hybrid"</span>, hybrid)]:</span>
+<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a>    m <span class="op">=</span> np.array([metrics(sysrank[q], relevant[q], k) <span class="cf">for</span> q <span class="kw">in</span> relevant]).mean(axis<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span>name<span class="sc">:9s}</span><span class="ss"> "</span> <span class="op">+</span> <span class="st">" "</span>.join(<span class="ss">f"</span><span class="sc">{</span>v<span class="sc">:5.2f}</span><span class="ss">"</span> <span class="cf">for</span> v <span class="kw">in</span> m))</span>
+<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a><span class="co"># ===== Part B: rank-weighted "contextual precision" =====</span></span>
+<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a><span class="co"># DeepEval-style contextual precision is a weighted average of precision@k taken</span></span>
+<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a><span class="co"># at the ranks where a relevant chunk appears (the same idea as average precision,</span></span>
+<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a><span class="co"># AP, but normalised by the number of relevant chunks *retrieved*). It rewards</span></span>
+<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a><span class="co"># putting the relevant chunks first.</span></span>
+<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> contextual_precision(ranked, rel):</span>
+<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a>    hits, total <span class="op">=</span> <span class="dv">0</span>, <span class="fl">0.0</span></span>
+<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> i, c <span class="kw">in</span> <span class="bu">enumerate</span>(ranked):</span>
+<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> c <span class="kw">in</span> rel:</span>
+<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a>            hits <span class="op">+=</span> <span class="dv">1</span></span>
+<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a>            total <span class="op">+=</span> hits <span class="op">/</span> (i <span class="op">+</span> <span class="dv">1</span>)</span>
+<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> total <span class="op">/</span> hits <span class="cf">if</span> hits <span class="cf">else</span> <span class="fl">0.0</span></span>
+<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"</span><span class="ch">\n</span><span class="st">Part B: contextual precision (top 5) for two orderings of the same chunks"</span>)</span>
+<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a>rel <span class="op">=</span> {<span class="st">"c7"</span>, <span class="st">"c8"</span>}</span>
+<span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, order <span class="kw">in</span> [(<span class="st">"relevant first"</span>, [<span class="st">"c7"</span>, <span class="st">"c8"</span>, <span class="st">"c1"</span>, <span class="st">"c2"</span>, <span class="st">"c3"</span>]),</span>
+<span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a>                    (<span class="st">"relevant last "</span>, [<span class="st">"c1"</span>, <span class="st">"c2"</span>, <span class="st">"c3"</span>, <span class="st">"c7"</span>, <span class="st">"c8"</span>])]:</span>
+<span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"  </span><span class="sc">{</span>name<span class="sc">}</span><span class="ss">: precision@5 </span><span class="sc">{</span>metrics(order, rel, <span class="dv">5</span>)[<span class="dv">1</span>]<span class="sc">:.2f}</span><span class="ss">, "</span></span>
+<span id="cb1-75"><a href="#cb1-75" aria-hidden="true" tabindex="-1"></a>          <span class="ss">f"contextual precision </span><span class="sc">{</span>contextual_precision(order, rel)<span class="sc">:.2f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Output:</p>
+<pre class="text"><code>Per-query metrics at k = 3 (dense retriever)
+  query  hit   P@k   R@k    RR  nDCG
+  q1       1  0.33  1.00  1.00  1.00
+  q2       1  0.33  0.50  0.50  0.39
+  q3       1  0.33  0.33  1.00  0.47
+  q4       0  0.00  0.00  0.00  0.00
+  q5       1  0.67  1.00  1.00  1.00
+
+Averages over 5 queries at k = 3
+  retriever   Hit   P@k   R@k   MRR  nDCG
+  dense      0.80  0.33  0.57  0.70  0.57
+  hybrid     1.00  0.60  1.00  0.90  0.91
+
+Part B: contextual precision (top 5) for two orderings of the same chunks
+  relevant first: precision@5 0.40, contextual precision 1.00
+  relevant last : precision@5 0.40, contextual precision 0.33</code></pre>
+<p>What the output shows:</p>
+<ul>
+<li>Hit rate flatters. The dense retriever has a hit rate of 0.80 but recall of only 0.57. For q2 and q3 it finds something relevant but misses half or two-thirds of what is needed. When answers need several chunks, hit rate is the wrong headline.</li>
+<li>The data cap precision@<span class="math inline">\(k\)</span>. For q1 only one chunk is relevant, so precision@3 cannot exceed 0.33 even for a perfect retriever. Averaging precision across queries with different numbers of relevant chunks mixes retriever quality with question type. Recall and nDCG are normalized per query and avoid this.</li>
+<li>Rank-aware metrics see what set metrics miss. For q3 the dense retriever has recall 0.33 but reciprocal rank 1.00, because its single hit is at the top. nDCG, at 0.47, credits the top hit and penalizes the two misses. The script computes reciprocal rank over the full returned list of five, so MRR here is not truncated at <span class="math inline">\(k\)</span>.</li>
+<li>Part B reproduces the corrected arithmetic of Section 11.4. Both orderings have precision@5 of 0.40, but contextual precision is 1.00 when the relevant chunks lead and 0.33 when they trail, from <span class="math inline">\((1/4+2/5)/2 = 0.325\)</span>.</li>
+<li>Five queries are not an evaluation. Each is 20 points of hit rate. The hybrid wins on every metric here, but a real comparison needs dozens to hundreds of queries and a paired test (Section 11.5).</li>
+</ul>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 11.1.</em> An interviewer asks: “How do you evaluate your RAG app?” Give a structured two-minute answer.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Three levels. Components: the retriever alone, with contextual recall and precision against question and ideal-answer goldens, and the generator alone on curated context, with faithfulness, answer relevance and citation accuracy. Pipeline: the RAG triad on the connected system. Application: correctness and completeness against references, toxicity, PII leakage, prompt injection and scope tests, and latency, cost and tokens per query. Most scores come from a judge, so I validate it against human labels and re-run it to measure its noise. Changes are compared with a baseline by paired tests, not a raw tolerance, and after launch sampled live traffic is scored the same way, with failures moved into the golden set.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 11.2.</em> Why do chunk-ID golden sets break during RAG development, and what replaces them?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Chunk size and overlap are the first levers pulled. Re-chunking changes every ID, so a label saying question 7 needs chunks 72, 89 and 100 no longer refers to anything, and annotators must scan hundreds of chunks per question to relabel. The replacement stores each question with an ideal answer written from the corpus. A judge decides which retrieved chunks support it, for contextual precision, and which of its claims some chunk supports, for contextual recall. The ideal answer is invariant to chunking, embedding and <span class="math inline">\(k\)</span>, at the cost of judge error. Chunk-ID or document-ID labels remain fine when chunking is frozen and answers live in single documents.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 11.3.</em> Compute precision@5, the reciprocal rank and DeepEval-style contextual precision for a ranked list in which positions 2 and 5 are relevant, with two relevant items retrieved.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Precision@5 is 2/5 = 0.40. The reciprocal rank is 1/2 = 0.50. Contextual precision averages precision at the relevant positions, 1/2 and 2/5, giving <span class="math inline">\((0.50 + 0.40)/2 = 0.45\)</span>. With the relevant chunks at positions 1 and 2 it would be 1.00, while precision@5 stays 0.40. Set precision cannot reward a re-ranker that only reorders.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 11.4.</em> Your retriever has contextual recall 0.97 and precision 0.83 on fifteen goldens. A colleague’s change gives 0.97 and 0.85. Should you ship it?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Not on this evidence. One question moves a fifteen-item average by several points, and the stochastic judge moves scores even on identical settings. I would bootstrap a confidence interval for the mean paired difference and re-run each configuration several times to separate judge noise from question sampling. If per-question differences have a standard deviation near 0.08, the paired standard error is about 0.02, the size of the gain. If the change is cheaper or simpler and regresses nothing, shipping it is a fine cost decision, but not a precision claim. Gains this small need a couple of hundred goldens or a held-out confirmation.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 11.5.</em> Design a golden set for a RAG assistant over a bank’s internal compliance manuals, before launch.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Start from the questions compliance staff ask, collected from help-desk tickets, emails and interviews with a few users. Stratify by topic and difficulty: lookup, synthesis across documents, and questions the manual does not cover, where the right answer says so. Draft ideal answers with an LLM from the relevant sections, have a compliance officer correct each and remove anything not in the manuals, and write them as separable claims so contextual recall is stable. Aim for 100 to 200 items, record stratum weights, and hold out a portion never used for tuning. After launch, add a stratified random sample of production questions labeled after sampling, not only thumbs-up cases.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 11.6.</em> Explain the precision-recall trade-off in retrieval in the language of hypothesis testing, and say how you would choose <span class="math inline">\(k\)</span>.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Each chunk is a test of the null that it is irrelevant. Retrieving an irrelevant chunk is a type I error and missing a relevant one a type II error, so recall is power and precision is one minus the false discovery rate. Raising <span class="math inline">\(k\)</span> lowers the effective critical value and raises both. I would choose <span class="math inline">\(k\)</span> by expected cost. Misses cause wrong or refused answers and noise costs tokens, so I pick a high-recall <span class="math inline">\(k\)</span> and re-rank a larger pool to recover precision, lowering <span class="math inline">\(k\)</span> if noise misleads the generator or the context budget binds.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 11.7.</em> Why is a golden set built from thumbs-up production interactions a biased sample, and what would you do instead?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>It selects on the outcome. Users upvote answers that look right rather than answers verified to be right, they upvote more on easy questions, and those who got bad answers may have left. The set overstates quality and under-samples the failures the eval should catch. Instead, draw a stratified random sample of production queries with known probabilities, label it afterward with expert ideal answers, add thumbs-down and escalated cases as a separate stratum, and reweight to traffic shares.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 11.8.</em> (Behavioral) Tell me about a time an evaluation metric misled you.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Give the situation, the misleading number, how you found out and what changed. For example: “Hit rate at 5 for a document assistant was over 90%, yet users complained about incomplete answers. The failing cases needed two or three passages and we usually returned one, which hit rate counted as a success. We switched the headline to contextual recall on ideal-answer goldens, around 70%, re-chunked with more overlap and reached the high 80s. Since then I pick the metric from how the component fails.”</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 11.9.</em> Users of a parts-catalog assistant report that questions naming a specific part number return documentation for a similar-looking part. Diagnose the problem and design the retriever evaluation.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-9-contents" aria-controls="callout-9" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-9" class="callout-9-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Dense retrieval fails on exact keywords. Part numbers that differ by a character sit close in embedding space, whereas BM25 returns only documents containing the string. I would split the golden set into identifier and natural-language strata and report recall for each, since a pooled average hides the failure. Dense, BM25 and hybrid retrievers run on the same questions and are compared by paired differences. The first stage is scored on recall at its candidate depth, say 100, and the re-ranker on nDCG or MRR at the final <span class="math inline">\(k\)</span>. The share of identifier questions whose correct chunk reaches the prompt caps accuracy on that stratum, so no generator fix helps until it rises. I would report the hybrid’s extra cost and latency and confirm the winner on held-out questions.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<p>Manning, Raghavan and Schütze (2008) is the standard information-retrieval textbook, free online, and its evaluation chapter covers precision, recall and ranked evaluation. Voorhees (2000) reports the first question-answering track at TREC, an early record of how the field scored systems that return short answers rather than whole documents.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[S] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 8: LLM Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segment used: 0:39 (RAG recap: bi-encoder retrieval and cross-encoder re-ranking).</li>
+<li>[S7] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 7: Agentic LLMs.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=h-7S6HNq0Vg. Segments used: retrieval as the stage RAG depends on (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1086s">18:06</a>); chunking and embedding knobs (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1234s">20:34</a>–<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1587s">26:27</a>); two-stage retrieval, bi-encoders, BM25 and hybrid search (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=1442s">24:02</a>–<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2216s">36:56</a>); HyDE, contextual retrieval and prompt caching (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2252s">37:32</a>–<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2468s">41:08</a>); cross-encoders, retrieval metrics and MTEB (<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2748s">45:48</a>–<a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=3468s">57:48</a>).</li>
+<li>[C12] CampusX (2026). <em>How to Answer “How Do You Evaluate Your RAG App?” in GenAI Interviews.</em> YouTube. https://www.youtube.com/watch?v=4zn-gSckVTQ. Segments used: 5:49–45:20 (three-level suite, regression levels, online evaluation, model interview answer).</li>
+<li>[C13] CampusX (2026). <em>How to Test RAG Retrievers (Hands-On).</em> YouTube. https://www.youtube.com/watch?v=9Dkz3ckRj8c. Segments used: 9:48–1:45:34 (failure modes, chunk-ID goldens, contextual recall and precision, golden sources, DeepEval structure, tuning log).</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Anthropic (2024). Introducing Contextual Retrieval [Blog post, September 2024]. https://www.anthropic.com/engineering/contextual-retrieval</li>
+<li>Es, S., James, J., Espinosa Anke, L., &amp; Schockaert, S. (2024). RAGAs: Automated Evaluation of Retrieval Augmented Generation. In <em>Proceedings of the 18th Conference of the European Chapter of the ACL: System Demonstrations (EACL 2024)</em>, pp.&nbsp;150–158. https://aclanthology.org/2024.eacl-demo.16/</li>
+<li>Gao, L., Ma, X., Lin, J., &amp; Callan, J. (2023). Precise Zero-Shot Dense Retrieval without Relevance Labels. In <em>Proceedings of the 61st Annual Meeting of the ACL (Volume 1: Long Papers)</em>, pp.&nbsp;1762–1777. https://aclanthology.org/2023.acl-long.99/</li>
+<li>Järvelin, K., &amp; Kekäläinen, J. (2002). Cumulated gain-based evaluation of IR techniques. <em>ACM Transactions on Information Systems</em>, 20(4), 422–446. https://doi.org/10.1145/582415.582418</li>
+<li>Lewis, P., Perez, E., Piktus, A., et al.&nbsp;(2020). Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. <em>Advances in Neural Information Processing Systems 33 (NeurIPS 2020)</em>. https://arxiv.org/abs/2005.11401</li>
+<li>Manning, C. D., Raghavan, P., &amp; Schütze, H. (2008). <em>Introduction to Information Retrieval</em>. Cambridge University Press. https://nlp.stanford.edu/IR-book/</li>
+<li>Muennighoff, N., Tazi, N., Magne, L., &amp; Reimers, N. (2023). MTEB: Massive Text Embedding Benchmark. In <em>Proceedings of the 17th Conference of the European Chapter of the ACL (EACL 2023)</em>, pp.&nbsp;2014–2037. https://aclanthology.org/2023.eacl-main.148/</li>
+<li>Nogueira, R., &amp; Cho, K. (2019). Passage Re-ranking with BERT. arXiv:1901.04085. https://arxiv.org/abs/1901.04085</li>
+<li>Robertson, S., &amp; Zaragoza, H. (2009). The Probabilistic Relevance Framework: BM25 and Beyond. <em>Foundations and Trends in Information Retrieval</em>, 3(4), 333–389. https://doi.org/10.1561/1500000019</li>
+<li>Voorhees, E. M. (2000). The TREC-8 Question Answering Track Report. In <em>Proceedings of the Eighth Text REtrieval Conference (TREC-8)</em>, NIST Special Publication 500-246, 77–82. https://www.nist.gov/publications/trec-8-question-answering-track-report</li>
+<li>DeepEval documentation (Confident AI). https://deepeval.com/docs. Contextual precision: https://deepeval.com/docs/metrics-contextual-precision. Contextual recall: https://deepeval.com/docs/metrics-contextual-recall.</li>
+<li>TruLens documentation, the RAG triad. https://www.trulens.org/</li>
+<li>Sentence Transformers documentation (bi-encoders and cross-encoders; recommended in <a href="https://www.youtube.com/watch?v=h-7S6HNq0Vg&amp;t=2820s">S7 47:00</a>). https://www.sbert.net/</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day10.html" class="pagination-link" aria-label="Day 10 — The statistics of eval scores">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 10 — The statistics of eval scores</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day12.html" class="pagination-link" aria-label="Day 12 — Evaluating RAG II: the generator and factuality">
+        <span class="nav-page-text"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day11.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>

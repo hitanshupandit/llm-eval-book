@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Day 5 — LLM judges: design and biases – LLM Evaluation for Economist Interviews</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./day06.html" rel="next">
+<link href="./day04.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-457bc3246ce13ac315f8e8ebea2aa899.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-8a231ba4ffd1d8bd13e5179c52f9fe0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>html{ scroll-behavior: smooth; }</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day05.html">LLM judges</a></li><li class="breadcrumb-item"><a href="./day05.html"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">LLM Evaluation for Economist Interviews</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://github.com/hitanshupandit/llm-eval-book" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-github"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">About this book</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Foundations</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day01.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 1 — Why evaluate LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day02.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 2 — Model evals, application evals and the evaluation loop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day03.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 3 — Reference-based metrics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day04.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 4 — Human raters and agreement</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
+ <span class="menu-text">LLM judges</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day05.html" class="sidebar-item-text sidebar-link active"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day06.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
+ <span class="menu-text">Evaluating models</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day07.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 7 — Benchmarks: anatomy and families</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day08.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 8 — Benchmark validity and leaderboards</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day09.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 9 — Choosing a model</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day10.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 10 — The statistics of eval scores</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
+ <span class="menu-text">RAG and safety</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day11.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 11 — Evaluating RAG I: the retriever</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day12.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 12 — Evaluating RAG II: the generator and factuality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day13.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 13 — Safety evaluation and red-teaming</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
+ <span class="menu-text">Production and agents</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day14.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 14 — Production I: offline and online evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day15.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 15 — Production II: operations and regression gates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day16.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 16 — Evaluating agents</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Interviews</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./day17.html" class="sidebar-item-text sidebar-link"><span class="chapter-title">Day 17 — The interview playbook</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#setting-up-a-judge" id="toc-setting-up-a-judge" class="nav-link active" data-scroll-target="#setting-up-a-judge">5.1 Setting up a judge</a></li>
+  <li><a href="#pointwise-pairwise-and-reference-guided-judging" id="toc-pointwise-pairwise-and-reference-guided-judging" class="nav-link" data-scroll-target="#pointwise-pairwise-and-reference-guided-judging">5.2 Pointwise, pairwise and reference-guided judging</a></li>
+  <li><a href="#judge-biases-and-their-mitigations" id="toc-judge-biases-and-their-mitigations" class="nav-link" data-scroll-target="#judge-biases-and-their-mitigations">5.3 Judge biases and their mitigations</a></li>
+  <li><a href="#best-practices-and-the-proxy-warning" id="toc-best-practices-and-the-proxy-warning" class="nav-link" data-scroll-target="#best-practices-and-the-proxy-warning">5.4 Best practices and the proxy warning</a></li>
+  <li><a href="#factuality-via-atomic-facts" id="toc-factuality-via-atomic-facts" class="nav-link" data-scroll-target="#factuality-via-atomic-facts">5.5 Factuality via atomic facts</a></li>
+  <li><a href="#when-the-judge-becomes-the-training-target" id="toc-when-the-judge-becomes-the-training-target" class="nav-link" data-scroll-target="#when-the-judge-becomes-the-training-target">5.6 When the judge becomes the training target</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises">Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading">Further reading</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a>
+  <ul class="collapse">
+  <li><a href="#videos" id="toc-videos" class="nav-link" data-scroll-target="#videos">Videos</a></li>
+  <li><a href="#papers-and-tools" id="toc-papers-and-tools" class="nav-link" data-scroll-target="#papers-and-tools">Papers and tools</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day05.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./day05.html">LLM judges</a></li><li class="breadcrumb-item"><a href="./day05.html"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-title">Day 5 — LLM judges: design and biases</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Aim.</strong> Build an LLM judge, choose between pointwise, pairwise and reference-guided designs, know its main biases and their fixes, score factuality claim by claim, and see what changes when a judge becomes a training target. <strong>Sources.</strong> <a href="https://www.youtube.com/watch?v=8fNP4N46RRo">[S]</a> (28:18 to 59:38), <a href="https://www.youtube.com/watch?v=uQFLY8rQVYA">[C5]</a> (29:54 to 48:41), <a href="https://www.youtube.com/watch?v=nlyxlKD5cvU">[C15]</a> (6:11 to 12:31); for second viewpoints, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM">[CS224N]</a> (40:43 to 54:39), <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM">[CS336]</a> (38:26 to 43:04), <a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I">[S5]</a> and <a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo">[S6]</a>. <strong>Prerequisites.</strong> Day 3 (reference-based metrics and the airline example), Day 4 (human raters and agreement).</p>
+</div>
+</div>
+</div>
+<p>Days 3 and 4 left a gap. Code checks cannot score open-ended quality, and humans cannot score it at scale. An LLM judge fills the gap: a second model reads the output and applies a rubric (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=1794s">C5 29:54</a>). C5 claims that most real pipelines are model-graded. That is plausible for subjective criteria, but the video does not establish it (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=1828s">C5 30:28</a>). Either way, the judge is a measuring instrument, a cheap and biased proxy for an expensive label. Today covers how to build one, how it goes wrong, and what happens when a system is trained against it. Day 6 covers how to validate the judge and how to correct estimates for its errors.</p>
+<section id="setting-up-a-judge" class="level2">
+<h2 class="anchored" data-anchor-id="setting-up-a-judge">5.1 Setting up a judge</h2>
+<p>The case for a judge rests on how LLMs are trained. They are pretrained on large corpora and then tuned towards human preferences, so they carry some approximation of what people would judge good (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=1698s">S 28:18</a>).</p>
+<p><strong>Definition 5.1 (LLM judge).</strong> An LLM judge is a language model prompted to grade an output. Its inputs are the prompt that produced the response, the response, and the criteria to grade against, with an optional reference answer or extra context such as retrieved documents or a policy text (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=1733s">S 28:53</a>). Its outputs are a score, often binary pass/fail, and a rationale (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=1772s">S 29:32</a>).</p>
+<p>The rationale is something rule-based metrics never give: a reason we can read when a score looks wrong. The optional reference produces the reference-guided judge of Section 5.2.</p>
+<p><em>Example (C5’s essay grader).</em> C5 shows a complete judge prompt. A tutoring business wants to replace the experts who grade answers to civil-service (UPSC) essay questions with an LLM. It first needs to know whether the LLM grades as the experts do (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=1861s">C5 31:01</a>, <a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=2169s">C5 36:09</a>). An expert writes a rubric with five dimensions for each question (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=2237s">C5 37:17</a>). The judge prompt then has six parts: the role, the question, the maximum marks, the rubric for that question, the candidate’s answer, and grading rules with an output format (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=2547s">C5 42:27</a>). The rules tell the judge to decide for each dimension whether the answer addresses it, to ignore verbosity and keyword stuffing, and to output the dimensions covered, the marks and a justification. Three features are worth copying. The judge decides per criterion first and aggregates second, and it is told explicitly about the failure modes to avoid. Day 6 returns to this case to compare the judge’s marks with the expert’s.</p>
+<p>Two further choices concern the output.</p>
+<p><em>Rationale before score.</em> Asking the judge to write its reasoning before the verdict improves results in practice (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=1880s">S 31:20</a>). The mechanism is the one behind chain-of-thought prompting (Wei et al.&nbsp;2022). The score token is then conditioned on the analysis, instead of being produced first and rationalized afterwards (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=1917s">S 31:57</a>).</p>
+<p><em>Structured outputs.</em> A prompt that asks for a rationale and then a score in JSON does not guarantee output we can parse, because decoding is sampling (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=1951s">S 32:31</a>).</p>
+<p><strong>Definition 5.2 (Constrained decoding).</strong> Constrained decoding allows, at each step of generation, only the tokens that keep the output valid under a target grammar such as a JSON schema (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2022s">S 33:42</a>).</p>
+<p>Major API providers expose constrained decoding as structured output. We declare a schema with, say, a <code>rationale</code> string field followed by a <code>score</code> field restricted to an enum, and the response is guaranteed to fit the schema (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2057s">S 34:17</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2096s">S 34:56</a>). The rationale field should come first in the schema, so that the reasoning is still generated before the score.</p>
+<p>The lecture stresses two benefits of a judge. No references or human labels are needed to start scoring, and the rationale makes each score interpretable (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2133s">S 35:33</a>). The first benefit is also a trap. We still need human labels to know whether to trust the judge, and that is the subject of Day 6.</p>
+<p><em>Example (a policy judge for the airline bot).</em> The airline customer-support bot of Day 3 needs a judge for policy correctness. An illustrative design:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Prompt part</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Role</td>
+<td>You grade customer-support replies for factual agreement with airline policy.</td>
+</tr>
+<tr class="even">
+<td>Criteria</td>
+<td>PASS if every policy statement in the reply agrees with the policy excerpt. FAIL if any statement contradicts it or adds a condition it does not contain. Omissions alone are not a FAIL. Length, tone and formatting are irrelevant.</td>
+</tr>
+<tr class="odd">
+<td>Few-shot</td>
+<td>One short PASS, one long FAIL (to counter length bias), one PASS that omits a detail.</td>
+</tr>
+<tr class="even">
+<td>Inputs</td>
+<td>User question; policy excerpt; bot reply.</td>
+</tr>
+<tr class="odd">
+<td>Output schema</td>
+<td><code>{"rationale": string, "verdict": "PASS" or "FAIL"}</code>, rationale first.</td>
+</tr>
+<tr class="even">
+<td>Decoding</td>
+<td>Low temperature; structured output.</td>
+</tr>
+</tbody>
+</table>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “A judge takes the prompt, the response and explicit criteria, and returns a rationale followed by a score, enforced with a structured-output schema. I write the criteria as a decision for each dimension and tell the judge explicitly what to ignore, such as length.”</p>
+</blockquote>
+</section>
+<section id="pointwise-pairwise-and-reference-guided-judging" class="level2">
+<h2 class="anchored" data-anchor-id="pointwise-pairwise-and-reference-guided-judging">5.2 Pointwise, pairwise and reference-guided judging</h2>
+<p><strong>Definition 5.3 (Pointwise judging).</strong> A pointwise judge scores one response at a time, as pass/fail or on a scale such as 1 to 5 (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2206s">S 36:46</a>).</p>
+<p>Pointwise scores are absolute numbers that we can track over time and set thresholds on, and the cost grows linearly in the number of outputs. The weakness is calibration. A score of 4 out of 5 drifts with the judge model and with the prompt.</p>
+<p><strong>Definition 5.4 (Pairwise judging).</strong> A pairwise judge sees two responses to the same prompt and says which is better (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2242s">S 37:22</a>).</p>
+<p>Relative judgments are usually easier than absolute ones. Pairwise judging is the natural design for comparing two versions of a system. It is also how synthetic preference labels are produced to train reward models in preference tuning (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2242s">S 37:22</a>). Pairwise verdicts can be aggregated into ratings with a Bradley–Terry model (Bradley and Terry 1952), the logit model <span class="math inline">\(P(i \succ j) = \Lambda(\theta_i - \theta_j)\)</span>, as public preference leaderboards do (Chiang et al.&nbsp;2024). Day 8 treats those leaderboards. The design has three costs. The number of possible comparisons grows quadratically in the number of systems. There is no absolute level, so the outcome that both answers are wrong is invisible unless we allow it as a verdict. And position bias appears (Section 5.3).</p>
+<p>Two other Stanford lectures support the pairwise design. Lecture 5 of CME295 gives the cognitive argument: picking the better of two answers is far easier than scoring one on an absolute scale, which is why preference data is collected in pairs (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=441s">S5 7:21</a>). Liang adds that an absolute score of 7 against one of 8 carries much less signal than a pairwise verdict. He also argues that open-ended judging becomes well defined only once a rubric or a checklist for each prompt scopes it, as WildBench does (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2584s">CS336 43:04</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2548s">CS336 42:28</a>).</p>
+<p><strong>Definition 5.5 (Reference-guided judging).</strong> A reference-guided judge is given a reference answer, or the points a correct answer must contain, and is asked to compare the response with it.</p>
+<p>This is the judge version of C5’s reference-based evaluation (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=2921s">C5 48:41</a>). C15’s correctness metric is a worked case. The judge sees the question, the expected answer and the bot’s answer, and it scores their factual agreement (<a href="https://www.youtube.com/watch?v=nlyxlKD5cvU&amp;t=751s">C15 12:31</a>). The design combines an anchor for correctness with a judge’s tolerance of paraphrase. It is the safest way to judge factual or mathematical answers, where an unaided judge may share the generator’s mistake. The Stanford lecture frames the judge as reference-free and does not discuss this variant.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Variant</th>
+<th>Inputs</th>
+<th>Best for</th>
+<th>Main risk</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pointwise, reference-free</td>
+<td>prompt, response, rubric</td>
+<td>Tone, safety, faithfulness to given context; online monitoring</td>
+<td>Score drift, leniency</td>
+</tr>
+<tr class="even">
+<td>Pointwise, reference-guided</td>
+<td>+ reference answer</td>
+<td>Correctness against an answer key</td>
+<td>Penalizing valid answers that differ from the reference; references go stale</td>
+</tr>
+<tr class="odd">
+<td>Pairwise</td>
+<td>prompt, two responses, rubric</td>
+<td>A/B comparison of versions; preference data</td>
+<td>Position bias; no absolute level</td>
+</tr>
+</tbody>
+</table>
+<p><em>Remark (whole-answer judgment and counting).</em> C15 contrasts a judge with count-based metrics such as faithfulness, which split an answer into claims and compute a ratio. Some properties, such as a teaching style, exist only at the level of the whole answer, and checks on single claims make no sense for them (<a href="https://www.youtube.com/watch?v=nlyxlKD5cvU&amp;t=371s">C15 6:11</a>). Correctness can also fail under claim counting. An analogy inside a correct answer is not in the reference, so a check at the level of claims would wrongly penalize it (<a href="https://www.youtube.com/watch?v=nlyxlKD5cvU&amp;t=509s">C15 8:29</a>). The count-based metrics also use an LLM to judge each claim, however. The real split is between a judge whose verdicts on parts are aggregated by a formula and a judge that gives one score for the whole answer. Section 5.5 treats one of the first kind, factuality over atomic facts, and Day 6 one of the second, G-Eval.</p>
+<p><em>Example.</em> We compare two prompts for the airline bot on the same 300 questions. Pointwise, we score both versions’ replies PASS or FAIL and compare the pass rates with a paired test. Pairwise, we show both replies in both orders and record wins, losses, and ties that depend on the order. Pairwise judging is usually more sensitive to small differences. It cannot tell us that both versions fail 20% of the time.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “Pointwise judging gives me absolute scores I can track. Pairwise judging is more sensitive when I compare two versions, but it needs position-swapping and says nothing about absolute quality. Reference-guided judging anchors correctness to an answer key and still tolerates paraphrase.”</p>
+</blockquote>
+</section>
+<section id="judge-biases-and-their-mitigations" class="level2">
+<h2 class="anchored" data-anchor-id="judge-biases-and-their-mitigations">5.3 Judge biases and their mitigations</h2>
+<p>The lecture names three biases (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2311s">S 38:31</a> to <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2632s">S 43:52</a>). All three were catalogued in the MT-Bench paper that popularized LLM-as-a-judge (Zheng et al.&nbsp;2023).</p>
+<p><strong>Definition 5.6 (Position bias).</strong> In pairwise judging, position bias is a preference for a response because of where it appears, often in first place (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2311s">S 38:31</a>).</p>
+<p>The mitigation is to run both orders. If the verdict flips, we treat the pair as a tie or as unreliable. Otherwise we keep the consistent verdict, or average the two probabilities (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2346s">S 39:06</a>). Wang et al.&nbsp;(2024) show how far a ranking can move from order alone and propose the same swap-and-combine logic. Swapping doubles the cost, but it is the standard default. Research methods that modify position embeddings are not available off the shelf (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2382s">S 39:42</a>).</p>
+<p><strong>Definition 5.7 (Verbosity bias).</strong> Verbosity or length bias is a judge’s preference for longer, more detailed answers because they are long, not because they are better (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2415s">S 40:15</a>).</p>
+<p>Verbosity bias is harder to remove. The lecture gives three mitigations. We can state in the criteria that length is not a merit, include few-shot examples in which the shorter answer wins, or score pointwise and apply a length penalty (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2449s">S 40:49</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2485s">S 41:25</a>, <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2518s">S 41:58</a>). A more principled version regresses length out. We model the judge’s preference as a function of quality and of the length difference, and then report the preference at zero length difference. That is the idea behind length-controlled win rates (Dubois et al.&nbsp;2024). To an economist it is controlling for a confounder.</p>
+<p>The clearest evidence comes from AlpacaEval (Li et al.&nbsp;2023), described in CS224N by one of its authors. The evaluated model and a fixed baseline each answer an instruction. The judge returns the probability that it prefers the evaluated model’s answer, and the average of these probabilities is a win rate (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3078s">CS224N 51:18</a>). Dubois’s sensitivity test prompted one strong model to be more detailed. Its win rate rose from 50%, its unprompted score, to 64.3%. Prompting the same model to be concise dropped it to 22.9% (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3179s">CS224N 52:59</a>). A benchmark should not reorder models because of a one-line style instruction. After length adjustment the verbose score sits close to the default (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3213s">CS224N 53:33</a>). Dubois calls the adjustment a reweighting, but the published method is the regression described above. AlpacaEval has more than one version, so a quoted number should name its version.</p>
+<p>AlpacaEval was itself validated by the correlation of its system rankings with those of Chatbot Arena, which both lecturers put at about 0.98 (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3043s">CS224N 50:43</a>, <a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2406s">CS336 40:06</a>). Check which version a quoted figure refers to. The validation is weaker than it looks. MMLU, which uses no judge, also correlates highly with Arena (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3145s">CS224N 52:25</a>). The correlation was estimated on a given set of models and may fail for models stronger than the judge (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2446s">CS336 40:46</a>). And it is circular if Arena is not the ground truth. Day 6 takes up the validation of judges against human labels.</p>
+<p>Liang tells the same story from outside: once the bias was known, models fine-tuned to answer at length climbed the leaderboard (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2371s">CS336 39:31</a>). Humans share the bias. Crowdworkers paid by the piece worked fast and preferred the longer output about 70% of the time (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=2443s">CS224N 40:43</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=2944s">CS224N 49:04</a>). A judge tuned on human preferences inherits the bias from them.</p>
+<p><strong>Definition 5.8 (Self-preference bias).</strong> Self-preference, or self-enhancement, bias is a judge’s preference for outputs that it generated itself (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2518s">S 41:58</a>).</p>
+<p>The intuition is that the model produced that text because it assigned the text high probability, so the text looks right to it (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2591s">S 43:11</a>). Panickssery et al.&nbsp;(2024) find that models can recognize their own outputs and that this self-recognition is linked to self-preference. The mitigation is to use a judge that is a different model from the generator (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2591s">S 43:11</a>). Independence is never complete, because frontier models are trained on overlapping data (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2632s">S 43:52</a>). A judge from a different model can still prefer outputs that resemble its own style (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2760s">S 46:00</a>). Common practice is a judge from another model family that is at least as strong, often a reasoning model (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2793s">S 46:33</a>). Liang suggests an ensemble of several judges (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2339s">CS336 38:59</a>).</p>
+<p>How much self-preference matters depends on the estimand. Dubois shows a matrix of evaluated models against judge models. An open-weights judge rates its own outputs well above what other judges give them. It still ranks two stronger models above itself, and the ordering is almost the same whichever judge is used (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3246s">CS224N 54:06</a>). Self-preference shifts levels more than ranks. That is reassuring for a leaderboard and not for a pass rate.</p>
+<p>The list of three is not exhaustive (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2714s">S 45:14</a>). Other biases to know are leniency, which the simulated judge in the Day 6 drill shows, and sensitivity to the wording of the prompt and to the score scale. A judge can also follow instructions embedded in the text it is judging. That is a prompt-injection risk whenever users control the content.</p>
+<p><em>Example.</em> A pairwise judge compares a new answer style X with the current style Y on 500 questions. X is always shown first, and X wins 66% of the time. With the order swapped, X wins only 48%, so the order effect is as large as any quality effect. We keep the pairs whose verdict survives the swap and report the pairs that depend on the order as ties. The win rate is then computed among decided pairs, with an interval clustered by question. Part C of the Day 6 drill simulates this design and shows how much accuracy the swap recovers.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “The three classic judge biases are position, verbosity and self-preference. I swap orders and treat flips as ties, control for length in the rubric or statistically, and use a judge from a different model family. Then I validate the debiased judge against human labels, because the list of biases is never complete.”</p>
+</blockquote>
+</section>
+<section id="best-practices-and-the-proxy-warning" class="level2">
+<h2 class="anchored" data-anchor-id="best-practices-and-the-proxy-warning">5.4 Best practices and the proxy warning</h2>
+<p>The lecture ends its treatment of judges with a list of best practices (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2826s">S 47:06</a> to <a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3109s">S 51:49</a>). We give the list with comments.</p>
+<ol type="1">
+<li>Crisp guidelines. Spell out what counts as good and what does not (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2826s">S 47:06</a>).</li>
+<li>Binary pass/fail rather than graded scales (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2858s">S 47:38</a>). The reasons given are that two options are easier for the judge and for the humans it is validated against, and that finer scales add more noise than signal (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2892s">S 48:12</a>). This is a judgment call, not settled fact. Binary labels throw information away, and the lecture itself makes an exception for factuality (Section 5.5). A reasonable compromise is several binary criteria rather than one score from 1 to 10.</li>
+<li>Rationale before score (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2927s">S 48:47</a>).</li>
+<li>Mitigate the known biases, with the fixes of Section 5.3.</li>
+<li>Calibrate against human ratings (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2996s">S 49:56</a>). Label a sample, score it with the judge, measure agreement, and use the misses to improve the judge prompt. Day 6 makes this step precise.</li>
+<li>Low temperature, for reproducibility. Values around 0.1 to 0.2 are common (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3031s">S 50:31</a>). Low temperature lowers variance, but it does not guarantee identical outputs. Nondeterminism on the provider’s side and silent model updates also move scores. We therefore pin the version of the judge model and re-validate when it changes.</li>
+</ol>
+<p>The lecture closes with its most important warning. The judge score only approximates human ratings, and if we optimize a system against it, the two can drift apart (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3109s">S 51:49</a>). This is Goodhart’s law applied to evaluation (Goodhart 1975), in the form popularized by Strathern (1997): a measure that becomes a target ceases to be a good measure. The warning applies on two scales. On a small scale, an engineer can edit the judge until the numbers look right, which the G-Eval demonstration in Day 6 shows. On a large scale, a model can be trained against the judge, which Section 5.6 covers.</p>
+<p>The practices also fit together. Crisp guidelines and binary criteria make the judge easier to validate, because humans agree more on them. The rationale makes errors visible during validation. Low temperature and a pinned model version make the error rates measured in validation stay valid for the scores that follow.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “My defaults are crisp criteria, several binary checks rather than one 1-to-10 score, a rationale before the score, the known bias fixes, low temperature with a pinned model version, and a human-labelled sample to calibrate against. And I never optimize a system hard against the same judge I report with.”</p>
+</blockquote>
+</section>
+<section id="factuality-via-atomic-facts" class="level2">
+<h2 class="anchored" data-anchor-id="factuality-via-atomic-facts">5.5 Factuality via atomic facts</h2>
+<p>Factuality needs more machinery than other criteria (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3219s">S 53:39</a>). It is the lecture’s exception to the advice to prefer binary scores. A long text with one small error should not be marked as wrong outright, because we want to know how wrong it is (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3292s">S 54:52</a>). The method has three steps.</p>
+<ol type="1">
+<li>Decompose the text into atomic facts, each a short self-contained claim, with one LLM call (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3362s">S 56:02</a>).</li>
+<li>Verify each fact as supported or not (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3438s">S 57:18</a>), by retrieval against a knowledge base or web search, with an LLM call to judge support (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3473s">S 57:53</a>).</li>
+<li>Aggregate with importance weights <span class="math inline">\(\alpha_i\)</span>, because some facts matter more than others (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3507s">S 58:27</a>).</li>
+</ol>
+<p><strong>Definition 5.9 (Weighted factuality score).</strong></p>
+<p><span class="math display">\[
+\text{Factuality} = \frac{\sum_i \alpha_i\,\mathbb{1}[\text{fact}_i \text{ supported}]}{\sum_i \alpha_i}.
+\]</span></p>
+<p>With equal weights this is the share of supported atomic facts, the FActScore metric (Min et al.&nbsp;2023). The lecture does not name the paper or give the exact formula, and the normalized form above is the natural reading.</p>
+<p><em>Remark.</em> Four properties follow.</p>
+<ul>
+<li>It is a precision over the claims made and does not penalize omissions. A one-sentence answer with one true fact scores 1.0. When coverage matters, pair it with a completeness or recall metric against a reference.</li>
+<li>Every step is a judge with its own error rates. Decomposition can split claims differently across runs, which changes the denominator, and a true fact that the knowledge source does not cover counts as unsupported.</li>
+<li>The weights are a design choice. Report them, or the equal-weight version alongside.</li>
+<li>The same pattern is the faithfulness metric of RAG evaluation (Day 12), with the retrieved context in place of the knowledge base.</li>
+</ul>
+<p><em>Example.</em> The lecture’s example is a short paragraph about the origin of the teddy bear with two planted errors, the decade and what the president did on the hunt (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3255s">S 54:15</a>). It decomposes into four facts, two of them supported, and the lecture reports a weighted score of 0.6 (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3578s">S 59:38</a>). With equal weights, two of four would give 0.5, so the 0.6 implies that the correct facts carry more weight. For example, weights of 1, 2, 1 and 1 on facts 1 to 4, with facts 2 and 3 correct, give <span class="math inline">\((2 + 1)/5 = 0.6\)</span>.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “For factuality I split the answer into atomic claims, verify each against a trusted source, and report the share supported, optionally weighted. It is a precision metric, so I pair it with a completeness check, and I validate both the decomposition and the verifier against human judgments, as for any judge (Day 6).”</p>
+</blockquote>
+</section>
+<section id="when-the-judge-becomes-the-training-target" class="level2">
+<h2 class="anchored" data-anchor-id="when-the-judge-becomes-the-training-target">5.6 When the judge becomes the training target</h2>
+<p>Lectures 5 and 6 of CME295 show the proxy warning at industrial scale.</p>
+<p><strong>Definition 5.10 (Reward model).</strong> In preference tuning, a reward model is a learned judge. It is trained on pairs of responses with the Bradley–Terry likelihood and then used pointwise to score a single response (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=1575s">S5 26:15</a>, <a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=2309s">S5 38:29</a>).</p>
+<p>A reward model needs its own meta-evaluation, and benchmarks such as RewardBench (Lambert et al.&nbsp;2025) exist for it (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=2450s">S5 40:50</a>). When an LLM judge rather than people labels the pairs, the method is called RLAIF, reinforcement learning from AI feedback (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=1686s">S5 28:06</a>), as in Constitutional AI (Bai et al.&nbsp;2022). Lee et al.&nbsp;(2024) found that AI-labelled preferences gave results comparable to human ones on summarization and dialogue. The AlpacaFarm team (Dubois et al.&nbsp;2023) used its judge in the same way (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=2844s">CS224N 47:24</a>).</p>
+<p>The difference from evaluation is that the policy is then optimized against the judge.</p>
+<p><strong>Definition 5.11 (Reward hacking).</strong> Reward hacking is a rise in the proxy reward that is not matched by a rise in the quality the reward was meant to measure.</p>
+<p>The lecture’s example is a lecturer rewarded by applause, who learns that jokes get applause. The proxy rises while the goal, an informative lecture, is missed (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=3077s">S5 51:17</a>). The standard defense is a KL penalty that keeps the tuned model close to the starting model (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=2893s">S5 48:13</a>). To an economist it is a trust region. It stops the policy from extrapolating outside the support on which the proxy was estimated.</p>
+<p>Two corollaries for evaluation follow. A rising training reward is exactly what hacking looks like, so we monitor with a different, held-out instrument (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=4688s">S5 1:18:08</a>). And best-of-N sampling, which returns the highest-scoring of N samples, is the judge used as a selector at inference time (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=5004s">S5 1:23:24</a>).</p>
+<p>Lecture 6 covers the other end of the range. Reasoning models are trained on verifiable rewards with no reward model: a format check, which asks whether the reasoning tags are present, and a correctness check, which asks whether the tests pass or the parsed answer matches the key (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3086s">S6 51:26</a>). Rules are not immune to Goodhart’s law. In the example the lecture follows, scores rose while the reasoning chains mixed languages and became hard to read (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=5661s">S6 1:34:21</a>). The same pipeline used a judge to keep only high-quality generated responses for further training (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=5996s">S6 1:39:56</a>). A judge used as a data filter turns its errors into selection bias in the training set. The pipeline also scored harmlessness over the whole output, including the reasoning, but scored helpfulness only on the final answer (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=6104s">S6 1:41:44</a>). That split is a useful rubric pattern.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Evaluator</th>
+<th>Example</th>
+<th>Typical errors</th>
+<th>When optimized against</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Deterministic check</td>
+<td>Unit tests, exact match on a parsed answer</td>
+<td>Weak tests, parser misses</td>
+<td>Passes the check, not the task</td>
+</tr>
+<tr class="even">
+<td>Heuristic score</td>
+<td>Format tags, share of tokens in one language</td>
+<td>Measures surface form</td>
+<td>Satisfies the form</td>
+</tr>
+<tr class="odd">
+<td>Prompted LLM judge</td>
+<td>Sections 5.1 to 5.5</td>
+<td>Position, length, self-preference</td>
+<td>Learns the judge’s taste</td>
+</tr>
+<tr class="even">
+<td>Learned reward model</td>
+<td>Preference tuning, best-of-N</td>
+<td>Noise in labels, errors outside the training support</td>
+<td>Reward hacking, hence the KL penalty</td>
+</tr>
+</tbody>
+</table>
+<p><em>Remark (for economists).</em> Holmström and Milgrom (1991) give a formal version of this problem in their multitask principal–agent model. An agent divides effort across several tasks, and the principal can measure only some of them. Strong rewards on the measured tasks pull effort away from the unmeasured ones. When the neglected tasks matter, the best contract can use weak incentives, or none at all. Read the policy being tuned as the agent and the judge or reward model as the performance measure. The judge sees some dimensions of quality well, such as format and apparent thoroughness, and sees others poorly, such as accuracy on hard items. Optimization moves the policy toward the dimensions the judge sees. The KL penalty then plays the part of a lower-powered incentive: it limits how far the policy can move in pursuit of the measured reward.</p>
+<p>The mapping is an analogy, not a theorem about language models. A model has no cost of effort and no preferences, and the paper’s results on optimal contracts do not carry over directly. What carries over is the prediction that strong optimization on an incomplete measure degrades what the measure leaves out, and the advice that follows from it: measure the neglected dimensions separately, and weaken the incentive when they cannot be measured. Holmström’s Nobel lecture discusses the model in plain terms (<a href="https://www.nobelprize.org/uploads/2018/06/holmstrom-lecture.pdf">free PDF</a>). The paper is at <a href="https://doi.org/10.1093/jleo/7.special_issue.24">doi.org/10.1093/jleo/7.special_issue.24</a>.</p>
+<blockquote class="blockquote">
+<p><strong>In an interview.</strong> “A reward model is a judge that the policy is optimized against, so its errors get amplified rather than averaged. I keep the policy close to the starting model with a KL penalty, and I monitor quality with an instrument the policy never saw, such as fresh human labels or a judge from another family. A rising training reward on its own tells me nothing.”</p>
+</blockquote>
+</section>
+<section id="exercises" class="level2">
+<h2 class="anchored" data-anchor-id="exercises">Exercises</h2>
+<p><em>Exercise 5.1.</em> What are the inputs and outputs of an LLM judge, and why put the rationale before the score?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The inputs are the prompt, the response, the criteria, and optionally a reference answer or context. The outputs are a score, often binary, and a rationale. With the rationale first, the score is generated conditional on an explicit analysis, as in chain-of-thought prompting. With the score first, the rationale is a justification written after the fact. I enforce the order with a structured-output schema whose first field is the rationale.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 5.2.</em> Name three biases of LLM judges and one mitigation for each.</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Position bias in pairwise judging: run both orders and treat inconsistent verdicts as ties. Verbosity bias: state in the rubric that length is not a merit, add few-shot examples where the shorter answer wins, or control for length statistically, as length-controlled win rates do. Self-preference: use a judge from a different model family from the generator.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 5.3.</em> A colleague compares a new prompt X with the current prompt Y using a pairwise judge on 500 questions, always showing X’s answer first. X wins 66% of the time. What is wrong with the design, and what would you do?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Order is confounded with the treatment. Judges often favour the first-shown answer, so part or all of the 66% may be position bias. I would rerun every pair with the order swapped. Pairs whose verdict survives the swap count as decided, and pairs whose verdict flips count as ties. I would report the win rate among decided pairs together with the share of ties, with an interval clustered by question. If X’s win rate falls to about 48% in the swapped order, the order effect is as large as any quality effect, and the original 66% says little about X.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 5.4.</em> You need (a) a weekly dashboard of answer quality for a live product and (b) a decision between two candidate prompts. Which judging design would you use for each, and why?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>For the dashboard I would use a pointwise judge, ideally with several binary criteria. It gives an absolute level that can be tracked over time and given thresholds, and its cost grows linearly with traffic. For the choice between prompts I would use a pairwise judge with both orders, because relative judgments are easier and more sensitive to small differences. I would add a pointwise pass rate for both prompts as well, since a pairwise win says nothing about whether either prompt is good enough. If correctness against known answers matters, I would make either design reference-guided.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 5.5.</em> A model’s win rate on a judge-based leaderboard rises from 50% to 64.3% when it is told to give more detailed answers, and falls to 22.9% when told to be concise. What does this show, and how would you fix the leaderboard?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>It shows verbosity bias: the judge rewards length, so a one-line style instruction reorders models without any change in their capability. These are Dubois’s AlpacaEval numbers. The fix is to control for length. One way is to model the judge’s preference as a function of quality and the length difference and report the predicted preference at zero length difference, as length-controlled AlpacaEval does. After that adjustment the verbose model’s score sits close to its default. I would also state in the judge’s rubric that length is not a merit, and I would check whether models have been tuned to answer at length.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 5.6.</em> Your team uses the same model to generate answers and to judge them, and reports an 85% pass rate. Should you trust the number? Would you trust a ranking of three models made the same way?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>I would not trust the level. A judge tends to favour its own outputs, so the pass rate is likely inflated. I would switch to a judge from a different model family that is at least as strong, and validate it on human labels. A ranking is more robust to this bias. In Dubois’s matrix of models and judges, a judge rated its own outputs well above what other judges gave them, but the ordering of models was almost the same whichever judge was used. Self-preference shifts levels more than ranks. I would still check the ranking with a second judge, or an ensemble of judges, before relying on it.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 5.7.</em> A team proposes to use its LLM judge as the reward for fine-tuning. What can go wrong, and which safeguards would you ask for?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>The policy will be optimized against the judge’s errors as well as its signal. That is reward hacking: the reward rises while the quality it stands for does not, as with a lecturer who learns that jokes get applause. In multitask principal–agent terms, the judge measures some dimensions of quality well and others poorly, and strong optimization moves the model toward what is measured. Safeguards: a KL penalty that keeps the tuned model close to the starting model; monitoring with a different, held-out instrument, such as fresh human labels or a judge from another family, rather than the training reward; separate measures for the dimensions the judge sees poorly; and re-validation of the judge on the tuned model’s outputs, which lie outside the distribution it was validated on. If the judge also filters training data, its errors become selection bias in that data, so I would audit a sample of what it keeps and drops.</p>
+</div>
+</div>
+</div>
+<p><em>Exercise 5.8.</em> (Behavioral) Tell me about a time a metric you relied on turned out to be misleading. What did you change?</p>
+<div class="callout callout-style-simple callout-tip callout-titled" title="Model answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Model answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Keep it to situation, signal, diagnosis and change. An economist might use an administrative outcome whose definition changed during the sample, or a survey measure with misreporting that differed by treatment arm. Name the mechanism and the check that revealed it, such as a validation subsample or a placebo outcome. Make the change structural, such as a standing validation sample. Then connect it: “That is why I never ship a judge-based metric without a human-labelled sample to estimate its error rates.”</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level2">
+<h2 class="anchored" data-anchor-id="further-reading">Further reading</h2>
+<p>Zheng et al.&nbsp;(2023) is the MT-Bench paper that popularized LLM-as-a-judge. It catalogued the position, verbosity and self-enhancement biases of Section 5.3, and it is the usual citation for all three.</p>
+<p>Dubois et al.&nbsp;(2024) give the length-controlled version of AlpacaEval. The paper is a short and clear example of debiasing a judge by regression: the judge’s preference is modelled with a length term, and the reported win rate sets that term to zero.</p>
+<p>Holmström and Milgrom (1991) is the multitask principal–agent paper behind the Remark in Section 5.6. Holmström’s Nobel lecture is the easiest way in (<a href="https://www.nobelprize.org/uploads/2018/06/holmstrom-lecture.pdf">free PDF</a>).</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="videos" class="level3">
+<h3 class="anchored" data-anchor-id="videos">Videos</h3>
+<ul>
+<li>[S] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 8: LLM Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=8fNP4N46RRo. Segments used: LLM-as-a-judge set-up and structured outputs (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=1698s">28:18</a>–<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2133s">35:33</a>); pointwise and pairwise variants (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2206s">36:46</a>–<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2242s">37:22</a>); biases and mitigations (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2311s">38:31</a>–<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2793s">46:33</a>); best practices and the proxy warning (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=2826s">47:06</a>–<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3109s">51:49</a>); factuality (<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3219s">53:39</a>–<a href="https://www.youtube.com/watch?v=8fNP4N46RRo&amp;t=3578s">59:38</a>).</li>
+<li>[C5] CampusX (2026). <em>LLM Eval Methods: LLM-as-a-Judge, Reference-Based vs Reference-Free Evals.</em> YouTube. https://www.youtube.com/watch?v=uQFLY8rQVYA. Segments used: the case for LLM judges and the UPSC grader’s prompt (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=1794s">29:54</a>–<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=2547s">42:27</a>); reference-based evaluation (<a href="https://www.youtube.com/watch?v=uQFLY8rQVYA&amp;t=2921s">48:41</a>).</li>
+<li>[C15] CampusX (2026). <em>Mastering G-Eval: The Deterministic LLM-as-a-Judge Framework Explained.</em> YouTube. https://www.youtube.com/watch?v=nlyxlKD5cvU. Segments used: count-based versus judgment-based metrics and the correctness metric (<a href="https://www.youtube.com/watch?v=nlyxlKD5cvU&amp;t=371s">6:11</a>–<a href="https://www.youtube.com/watch?v=nlyxlKD5cvU&amp;t=751s">12:31</a>).</li>
+<li>[CS224N] Dubois, Y. (2024). <em>Stanford CS224N NLP with Deep Learning, Spring 2024, Lecture 11: Benchmarking.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=TO0CqzqiArM. Segments used: crowdworker incentives and length preference (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=2443s">40:43</a>, <a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=2944s">49:04</a>); AlpacaFarm’s judge used for training (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=2844s">47:24</a>); AlpacaEval mechanics, correlation with Arena and MMLU, length sensitivity and the self-bias matrix (<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3043s">50:43</a>–<a href="https://www.youtube.com/watch?v=TO0CqzqiArM&amp;t=3279s">54:39</a>).</li>
+<li>[CS336] Liang, P. (2026). <em>Stanford CS336 Language Modeling from Scratch, Spring 2026, Lecture 12: Evaluation.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=JpAxdTWQJxM. Segments used: AlpacaEval, judge ensembles, length gaming and correlation with Arena (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2306s">38:26</a>–<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2446s">40:46</a>); WildBench checklists and pairwise versus absolute judging (<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2548s">42:28</a>–<a href="https://www.youtube.com/watch?v=JpAxdTWQJxM&amp;t=2584s">43:04</a>).</li>
+<li>[S5] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 5: LLM Tuning.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=PmW_TMQ3l0I. Segments used: why pairwise preferences (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=441s">7:21</a>); RLHF, RLAIF and the reward model (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=1575s">26:15</a>–<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=2450s">40:50</a>); KL penalty and reward hacking (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=2893s">48:13</a>–<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=3077s">51:17</a>); average reward as a monitor (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=4688s">1:18:08</a>); best-of-N (<a href="https://www.youtube.com/watch?v=PmW_TMQ3l0I&amp;t=5004s">1:23:24</a>).</li>
+<li>[S6] Amidi, A. &amp; Amidi, S. (2025). <em>Stanford CME295 Transformers &amp; LLMs, Lecture 6: LLM Reasoning.</em> Stanford Online, YouTube. https://www.youtube.com/watch?v=k5Fh-UgTuCo. Segments used: verifiable rewards (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=3086s">51:26</a>); unreadable chains, judge-filtered data and chain-level versus answer-level rewards (<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=5661s">1:34:21</a>–<a href="https://www.youtube.com/watch?v=k5Fh-UgTuCo&amp;t=6104s">1:41:44</a>).</li>
+</ul>
+</section>
+<section id="papers-and-tools" class="level3">
+<h3 class="anchored" data-anchor-id="papers-and-tools">Papers and tools</h3>
+<ul>
+<li>Bai, Y., Kadavath, S., Kundu, S., et al.&nbsp;(2022). Constitutional AI: Harmlessness from AI Feedback. arXiv:2212.08073. https://arxiv.org/abs/2212.08073</li>
+<li>Bradley, R. A., &amp; Terry, M. E. (1952). Rank Analysis of Incomplete Block Designs: I. The Method of Paired Comparisons. <em>Biometrika</em>, 39(3/4), 324–345. https://doi.org/10.2307/2334029</li>
+<li>Chiang, W.-L., Zheng, L., Sheng, Y., et al.&nbsp;(2024). Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference. In <em>Proceedings of the 41st International Conference on Machine Learning (ICML 2024)</em>, PMLR 235, pp.&nbsp;8359–8388. https://proceedings.mlr.press/v235/chiang24b.html</li>
+<li>Dubois, Y., Galambosi, B., Liang, P., &amp; Hashimoto, T. B. (2024). Length-Controlled AlpacaEval: A Simple Way to Debias Automatic Evaluators. <em>First Conference on Language Modeling (COLM 2024)</em>. https://arxiv.org/abs/2404.04475</li>
+<li>Dubois, Y., Li, X., Taori, R., et al.&nbsp;(2023). AlpacaFarm: A Simulation Framework for Methods that Learn from Human Feedback. <em>Advances in Neural Information Processing Systems 36 (NeurIPS 2023)</em>. arXiv:2305.14387. https://arxiv.org/abs/2305.14387</li>
+<li>Goodhart, C. A. E. (1975). Problems of Monetary Management: The U.K. Experience. <em>Papers in Monetary Economics</em>, Vol. I. Sydney: Reserve Bank of Australia. Reprinted in Goodhart, <em>Monetary Theory and Practice</em> (Macmillan, 1984). https://doi.org/10.1007/978-1-349-17295-5_4</li>
+<li>Holmström, B., &amp; Milgrom, P. (1991). Multitask Principal–Agent Analyses: Incentive Contracts, Asset Ownership, and Job Design. <em>Journal of Law, Economics, &amp; Organization</em>, 7 (Special Issue), 24–52. https://doi.org/10.1093/jleo/7.special_issue.24. Holmström’s Nobel lecture (2016), which discusses this work: https://www.nobelprize.org/uploads/2018/06/holmstrom-lecture.pdf [free]</li>
+<li>Lambert, N., Pyatkin, V., Morrison, J., et al.&nbsp;(2025). RewardBench: Evaluating Reward Models for Language Modeling. In <em>Findings of the ACL: NAACL 2025</em>, pp.&nbsp;1755–1797. https://aclanthology.org/2025.findings-naacl.96/</li>
+<li>Lee, H., Phatale, S., Mansoor, H., et al.&nbsp;(2024). RLAIF vs.&nbsp;RLHF: Scaling Reinforcement Learning from Human Feedback with AI Feedback. In <em>Proceedings of the 41st International Conference on Machine Learning (ICML 2024)</em>, PMLR 235, pp.&nbsp;26874–26901. https://arxiv.org/abs/2309.00267</li>
+<li>Li, X., Zhang, T., Dubois, Y., Taori, R., Gulrajani, I., Guestrin, C., Liang, P., &amp; Hashimoto, T. B. (2023). <em>AlpacaEval: An Automatic Evaluator of Instruction-following Models</em> [GitHub repository]. https://github.com/tatsu-lab/alpaca_eval (state whether AlpacaEval or AlpacaEval 2.0 was used)</li>
+<li>Min, S., Krishna, K., Lyu, X., et al.&nbsp;(2023). FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation. In <em>Proceedings of EMNLP 2023</em>, pp.&nbsp;12076–12100. https://aclanthology.org/2023.emnlp-main.741/</li>
+<li>Panickssery, A., Bowman, S. R., &amp; Feng, S. (2024). LLM Evaluators Recognize and Favor Their Own Generations. <em>Advances in Neural Information Processing Systems 37 (NeurIPS 2024)</em>. https://arxiv.org/abs/2404.13076</li>
+<li>Strathern, M. (1997). ‘Improving ratings’: audit in the British University system. <em>European Review</em>, 5(3), 305–321. https://doi.org/10.1002/(SICI)1234-981X(199707)5:3&lt;305::AID-EURO184&gt;3.0.CO;2-4</li>
+<li>Wang, P., Li, L., Chen, L., et al.&nbsp;(2024). Large Language Models are not Fair Evaluators. In <em>Proceedings of the 62nd Annual Meeting of the ACL (Volume 1: Long Papers)</em>, pp.&nbsp;9440–9450. https://aclanthology.org/2024.acl-long.511/</li>
+<li>Wei, J., Wang, X., Schuurmans, D., et al.&nbsp;(2022). Chain-of-Thought Prompting Elicits Reasoning in Large Language Models. <em>Advances in Neural Information Processing Systems 35 (NeurIPS 2022)</em>. https://arxiv.org/abs/2201.11903</li>
+<li>Zheng, L., Chiang, W.-L., Sheng, Y., et al.&nbsp;(2023). Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena. <em>Advances in Neural Information Processing Systems 36 (NeurIPS 2023), Datasets and Benchmarks Track</em>. https://arxiv.org/abs/2306.05685</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./day04.html" class="pagination-link" aria-label="Day 4 — Human raters and agreement">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-title">Day 4 — Human raters and agreement</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./day06.html" class="pagination-link" aria-label="Day 6 — Validating judges and inference with an imperfect judge">
+        <span class="nav-page-text"><span class="chapter-title">Day 6 — Validating judges and inference with an imperfect judge</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>LLM Evaluation for Economist Interviews · Hitanshu Pandit</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    <div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/hitanshupandit/llm-eval-book/blob/main/day05.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/hitanshupandit/llm-eval-book/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+    <div class="nav-footer-right">
+<p>© 2026 Hitanshu Pandit · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+<script src="site_libs/quarto-html/zenscroll-min.js"></script>
+</body></html>
